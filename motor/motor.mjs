@@ -268,6 +268,7 @@ async function atenderAviso(av) {
   const fin = W.estado();
   await limpiarAvisosDrive(subc.avisos.id, av.pedido);
   if (fin.error) throw new Error('el pedido terminó con error: ' + (fin.error.texto || ''));
+  if (!fin.esperaAprobacion && !/lista/i.test(fin.estado || '')) throw new Fallo('El motor ha terminado el turno sin llegar a ninguna parada.', 'Pulsa «Reintentar». Si se repite, avisa a Claude para que mire registro-claude.txt del pedido.');
   if (/lista/i.test(fin.estado || '') && !fin.esperaAprobacion && dondeEsta === 'en curso') await mover(carpetaPedido.id, subc['en curso'].id, subc.terminados.id);
   return fin.esperaAprobacion ? `espera tu aprobación (${fin.esperaAprobacion.tipo})` : (fin.estado || '');
 }
