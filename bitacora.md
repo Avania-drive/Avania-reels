@@ -11,3 +11,7 @@
   Vídeo de 4,7 GB y 28 min: listo en 0,8 s, onda en segundo plano en 34 s, la página no se traba.
 - Publicación: Docker nginx `avania-reels` detrás de Traefik (HTTPS Let's Encrypt), usuario y contraseña de nginx,
   actualización automática cada minuto desde GitHub (temporizador systemd).
+
+## 4-dic-2026 · Acceso con correo
+- Usuario de acceso cambiado a `pascual.vila@avania.es` (como en Avania Setex), misma contraseña.
+- `cambiar-clave.sh` propone el correo por defecto y rechaza usuarios que no sean un correo.

@@ -3,7 +3,9 @@
 # La contraseña no se ve al escribirla y no se guarda en claro en ningún sitio.
 set -e
 FICHERO=/etc/avania-reels/htpasswd
-printf "Usuario [pascual]: "; read USUARIO; USUARIO=${USUARIO:-pascual}
+echo "Usuario: el correo con el que entras (como en Avania Setex)."
+printf "Pulsa Intro para usar pascual.vila@avania.es, o escribe otro correo: "; read USUARIO; USUARIO=${USUARIO:-pascual.vila@avania.es}
+case "$USUARIO" in *@*) ;; *) echo "Eso no parece un correo. No se ha cambiado nada."; exit 1;; esac
 stty -echo; printf "Contraseña nueva: "; read C1; printf "\nRepítela: "; read C2; stty echo; echo
 [ -n "$C1" ] || { echo "La contraseña no puede estar vacía."; exit 1; }
 [ "$C1" = "$C2" ] || { echo "No coinciden. No se ha cambiado nada."; exit 1; }

@@ -26,7 +26,8 @@ el editor (motor EDIT AI), marque errores por tiempo y exporte las correcciones 
   Arranque: `cd /var/www/avania-reels/deploy && docker compose -p avania-reels up -d`.
   Si cambia `nginx.conf`: `docker exec avania-reels nginx -s reload`.
 - Usuario y contraseña: `/etc/avania-reels/htpasswd` (fuera de git). Los pone Pascual con
-  `sh /var/www/avania-reels/deploy/cambiar-clave.sh`. **No leer ni pedir la contraseña.**
+  `sh /var/www/avania-reels/deploy/cambiar-clave.sh`. Usuario: correo, como en Avania Setex
+  (`pascual.vila@avania.es`). **No leer ni pedir la contraseña.**
 
 ## Pruebas
 
