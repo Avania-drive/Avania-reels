@@ -1,0 +1,25 @@
+/* Pantalla de entrada: la misma que Avania Setex (panel.html, #login) con el tema Warm Clinic. */
+@import url("/css/tema.css");
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--ink); }
+.muted { color: var(--muted); }
+#login { min-height: 100%; display: grid; place-items: center; padding: 16px; }
+#login form { width: 100%; max-width: 360px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 28px; display: grid; gap: 12px; }
+#login h1 { margin: 0 0 4px; font-size: 20px; }
+#login input { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); }
+#login .btn { width: 100%; }
+.err { color: var(--danger); font-size: 13px; min-height: 1em; }
+
+/* Logo: «avania» (claro u oscuro según el tema) + REVISOR en gris, como SETEX */
+.brand { display: flex; align-items: flex-end; gap: 6px; white-space: nowrap; }
+.brand img { height: 26px; width: auto; display: block; }
+.brand .logo-dark { display: none; }
+.brand b { font-weight: 800; font-size: 13px; letter-spacing: .06em; color: #8a8a8a; line-height: 1; padding-bottom: 1px; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .brand .logo-light { display: none; }
+  :root:not([data-theme="light"]) .brand .logo-dark { display: block; }
+}
+#login .brand { margin: 0 0 6px; }
+#login .brand img { height: 36px; }
+#login .brand b { font-size: 17px; }

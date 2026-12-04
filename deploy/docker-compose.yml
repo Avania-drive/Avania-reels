@@ -1,11 +1,13 @@
 # Revisor EDIT AI · reels.goavania.com
-# nginx sirve los archivos de /var/www/avania-reels/app (copia que se actualiza sola desde GitHub).
-# Usuario y contraseña: /etc/avania-reels/htpasswd (fuera de git). Se cambia con deploy/cambiar-clave.sh
+# web: nginx sirve /var/www/avania-reels/app (copia que se actualiza sola desde GitHub) y pide sesión.
+# auth: pantalla de entrada (email + contraseña, como Avania Setex) y sesión de 30 días.
+# Claves: /etc/avania-reels/htpasswd (fuera de git); se cambian con deploy/cambiar-clave.sh
 services:
-  avania-reels:
+  web:
     image: nginx:1.27-alpine
     container_name: avania-reels
     restart: unless-stopped
+    depends_on: [auth]
     ports:
       - "127.0.0.1:8083:80"   # solo localhost: Traefik hace de puerta de entrada
     volumes:
@@ -20,3 +22,11 @@ services:
       - "traefik.http.routers.avania-reels.tls.certresolver=letsencrypt"
       - "traefik.http.routers.avania-reels.service=avania-reels"
       - "traefik.http.services.avania-reels.loadbalancer.server.url=http://127.0.0.1:8083"
+  auth:
+    image: node:22-alpine
+    container_name: avania-reels-acceso
+    restart: unless-stopped
+    command: ["node", "/app/server.mjs"]
+    volumes:
+      - /var/www/avania-reels/auth:/app:ro
+      - /var/lib/avania-reels:/datos      # clave con la que se firman las sesiones (se crea sola)

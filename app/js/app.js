@@ -27,6 +27,67 @@ async function init() {
   await cargarLibs();
   enlazar();
   pintarRecientes();
+  estadoMenu();
+  quienSoy();
+}
+
+// ---------------------------------------------------------------- menú lateral (como Avania Setex)
+function estadoMenu() {
+  const hay = !!S.rec;
+  $$('#menu .need-video').forEach(b => { b.disabled = !hay; });
+  const inicio = !hay || app.classList.contains('ver-inicio');
+  $('#navInicio').classList.toggle('on', inicio);
+  $('#navRevision').classList.toggle('on', !inicio);
+  $('#menuOrg').textContent = hay ? S.rec.nombre : 'Revisor EDIT AI';
+  $('#menuAv').textContent = ((hay ? S.rec.cliente || S.rec.nombre : 'R') || 'R').trim().charAt(0).toUpperCase();
+  $('#menuAcct').classList.toggle('single', !hay);
+}
+async function quienSoy() {
+  try {
+    const r = await fetch('/acceso/yo', { credentials: 'same-origin', cache: 'no-store' });
+    const j = await r.json();
+    if (j.ok && j.email) $('#menuUser').textContent = j.email;
+  } catch { }
+}
+function verInicio(si) {
+  if (si && !v.paused) v.pause();
+  app.classList.toggle('ver-inicio', !!si && !!S.rec);
+  if (si) pintarRecientes();
+  else setTimeout(pintarOnda, 50);
+  estadoMenu();
+}
+async function salir() {
+  await guardarYa();
+  try { await fetch('/acceso/salir', { method: 'POST', credentials: 'same-origin' }); } catch { }
+  location.replace('/entrar');
+}
+function enlazarMenu() {
+  const html = document.documentElement;
+  $('#sideToggle').onclick = () => {
+    const min = !html.classList.contains('side-min');
+    html.classList.toggle('side-min', min);
+    try { localStorage.setItem('revisor-menu-plegado', min ? '1' : '0'); } catch { }
+    $('#sideToggle').setAttribute('aria-expanded', String(!min));
+    $('#sideToggle').title = min ? 'Desplegar el menú' : 'Plegar el menú';
+    setTimeout(pintarOnda, 60);
+  };
+  $('#menuBtn').onclick = () => document.body.classList.add('sideopen');
+  $('#sideBack').onclick = () => document.body.classList.remove('sideopen');
+  $('#sidebar').addEventListener('click', e => { if (e.target.closest('button') && !e.target.closest('#menuLib')) document.body.classList.remove('sideopen'); });
+  $('#menuAcct').onclick = () => { if (S.rec) abrirDatos(false); };
+  $('#navInicio').onclick = () => verInicio(true);
+  $('#navRevision').onclick = () => { if (S.rec) verInicio(false); };
+  $('#navGenerar').onclick = () => { if (S.rec) { verInicio(false); abrirExport(); } };
+  $('#navDatos').onclick = () => { if (S.rec) abrirDatos(false); };
+  $('#menuLib').onclick = () => {
+    if (html.classList.contains('side-min')) { pintarLib(); $('#dlgLib').showModal(); return; }
+    const abierto = $('#menuLib').getAttribute('aria-expanded') === 'true';
+    $('#menuLib').setAttribute('aria-expanded', String(!abierto));
+    $('#libSub').classList.toggle('hidden', abierto);
+  };
+  $('#libSub').addEventListener('click', e => { const b = e.target.closest('[data-lib]'); if (!b) return; libTab = b.dataset.lib; pintarLib(); $('#dlgLib').showModal(); });
+  $('#navAyuda').onclick = () => $('#dlgAyuda').showModal();
+  $('#menuLogout').onclick = salir;
 }
 
 async function cargarLibs() {
@@ -113,7 +174,7 @@ function cargarVideo(file) {
 
 function errorFormato(file, det) {
   S.rec = null;
-  app.classList.add('vacio');
+  app.classList.add('vacio'); app.classList.remove('ver-inicio'); estadoMenu();
   v.removeAttribute('src'); v.load();
   $('#errorDetalle').textContent = `${file.name}${det ? ' · ' + det : ''}`;
   $('#errorFormato').hidden = false;
@@ -140,7 +201,10 @@ function nuevoRec(id, file) {
 }
 
 function entrarRevision() {
-  app.classList.remove('vacio');
+  app.classList.remove('vacio', 'ver-inicio');
+  document.body.classList.remove('sideopen');
+  $('#errorFormato').hidden = true;
+  estadoMenu();
   const vert = v.videoHeight > v.videoWidth * 1.1;
   app.classList.toggle('vertical', vert);
   const hc = $('#hoverCanvas');
@@ -182,6 +246,7 @@ async function borrarReciente(id) {
   if (!r || !confirm(`¿Borrar la revisión de «${r.nombre}» (${r.version})? Se pierden sus ${r.anotaciones.length} correcciones.`)) return;
   for (const a of r.anotaciones) await db.del('capturas', a.id);
   await db.del('videos', id); await db.del('ondas', id); await db.del('accesos', id);
+  if (S.rec && S.rec.id === id) { S.rec = null; v.pause(); v.removeAttribute('src'); v.load(); app.classList.add('vacio'); app.classList.remove('ver-inicio'); document.title = 'Revisor EDIT AI'; estadoMenu(); }
   pintarRecientes();
 }
 
@@ -194,6 +259,7 @@ function pintarCabecera() {
   $('#chEstilo').textContent = r.estilo ? 'Estilo ' + r.estilo : 'Sin estilo';
   $('#titulo').title = 'Clic para cambiar el nombre: ' + r.nombre;
   document.title = `${r.nombre} · Revisor EDIT AI`;
+  estadoMenu();
 }
 
 function editarTitulo() {
@@ -709,8 +775,7 @@ function pintarLista() {
   $('#contador').textContent = anns.length;
   const usados = TIPOS.filter(t => anns.some(a => a.tipo === t.id));
   if (S.filtro && !usados.some(t => t.id === S.filtro)) S.filtro = '';
-  $('#filtro').innerHTML = `<option value="">Todos los tipos (${anns.length})</option>` + usados.map(t => `<option value="${t.id}">${esc(t.nombre)} (${anns.filter(a => a.tipo === t.id).length})</option>`).join('');
-  $('#filtro').value = S.filtro;
+  $('#filtro').innerHTML = !anns.length ? '' : `<button type="button" class="chipf${S.filtro ? '' : ' on'}" data-f="">Todas<span class="n">${anns.length}</span></button>` + usados.map(t => `<button type="button" class="chipf${S.filtro === t.id ? ' on' : ''}" data-f="${t.id}" style="--c:${t.color}"><i></i>${esc(t.nombre)}<span class="n">${anns.filter(a => a.tipo === t.id).length}</span></button>`).join('');
   const vis = anns.map((a, i) => ({ a, n: i + 1 })).filter(x => !S.filtro || x.a.tipo === S.filtro);
   let html = vis.length ? vis.map(({ a, n }) => itemHtml(a, n)).join('')
     : `<div class="vacia">${anns.length ? 'No hay correcciones de este tipo.' : 'Aún no hay correcciones.<br>Cuando veas algo que cambiar, pulsa <b>M</b> o «Marcar error».<br><span class="peq">S abre directamente una corrección de subtítulo.</span>'}</div>`;
@@ -883,6 +948,7 @@ async function descargarZip() {
 function enlazar() {
   $('#bAbrir').onclick = elegirArchivo;
   $('#bAbrir2').onclick = elegirArchivo;
+  enlazarMenu();
   $('#bErrorOk').onclick = () => { $('#errorFormato').hidden = true; elegirArchivo(); };
   $('#fileInput').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; abrirArchivo(f, null); });
 
@@ -911,7 +977,6 @@ function enlazar() {
   $('#titulo').addEventListener('click', editarTitulo);
   ['#chCliente', '#chVersion', '#chEstilo'].forEach(s => $(s).addEventListener('click', () => S.rec && abrirDatos(false)));
   $('#bGenerales').onclick = () => { if (!S.rec) return; pintarGenerales(); $('#dlgGenerales').showModal(); };
-  $('#bLibrerias').onclick = () => { pintarLib(); $('#dlgLib').showModal(); };
   $('#bGenerar').onclick = abrirExport;
 
   // controles
@@ -927,10 +992,10 @@ function enlazar() {
   $('#bFull').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => { }));
   document.addEventListener('fullscreenchange', () => { document.body.classList.toggle('fs', !!document.fullscreenElement); setTimeout(pintarOnda, 150); });
   // que los botones no se queden con el foco (si no, Espacio los volvería a pulsar)
-  document.addEventListener('click', e => { const b = e.target.closest('#controles button, header button'); if (b) b.blur(); });
+  document.addEventListener('click', e => { const b = e.target.closest('#controles button, header button, #sidebar button, .card-head button'); if (b) b.blur(); });
 
   // lista
-  $('#filtro').addEventListener('change', e => { S.filtro = e.target.value; pintarLista(); });
+  $('#filtro').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (!b) return; S.filtro = b.dataset.f; pintarLista(); });
   $('#lista').addEventListener('click', e => {
     const op = e.target.closest('[data-op]');
     if (op?.dataset.op === 'revisar') { abrirRevision(); return; }

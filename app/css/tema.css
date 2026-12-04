@@ -1,0 +1,14 @@
+/* Tema «Warm Clinic», el mismo de Avania Setex (copiado de avania-setex/public/warm-clinic.css, solo los colores):
+   crema cálido y teal de día; verde muy oscuro de noche (sigue el modo claro/oscuro del Mac). */
+:root {
+  --page: #faf7f2; --bg: #faf7f2; --panel: #ffffff; --line: #e7e2d9;
+  --ink: #1f2a2e; --muted: #5b6670; --soft: #e6f4f1; --seafoam: #a8dadc;
+  --radius: 12px; --radius-sm: 10px;
+  --hero: #0b3b38;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --page: #101a19; --bg: #101a19; --panel: #172625; --line: #2b3d3b; --ink: #eaf2f0; --muted: #9fb3af; --soft: #14302d; --seafoam: #2f6f70; }
+}
+:root[data-theme="dark"] { --page: #101a19; --bg: #101a19; --panel: #172625; --line: #2b3d3b; --ink: #eaf2f0; --muted: #9fb3af; --soft: #14302d; --seafoam: #2f6f70; }
+body { background: var(--bg); }
+a { color: var(--accent); }

@@ -2,7 +2,9 @@
 
 Revisa los vídeos que entrega el editor, marca cada error en su segundo exacto y genera un texto ordenado con todas las correcciones para pegárselo al editor.
 
-**Dónde está:** https://reels.goavania.com (pide usuario y contraseña). Pensado para Chrome en Mac.
+**Dónde está:** https://reels.goavania.com. Se entra con tu email y contraseña, igual que en Avania Setex, y la sesión dura 30 días. Pensado para Chrome en Mac.
+
+Tiene el mismo aspecto que Avania Setex: menú a la izquierda (se puede plegar con la flecha de arriba), tarjetas blancas sobre fondo crema y modo oscuro automático si el Mac está en oscuro.
 
 **El vídeo nunca sale de tu ordenador.** Se abre desde tu disco y se ve en el navegador; no se sube al servidor ni a GitHub. Las correcciones se guardan solas en Chrome, en ese mismo ordenador.
 
@@ -36,3 +38,4 @@ Si cierras Chrome, al volver a abrir el mismo archivo aparecen tus correcciones 
 - **Librerías**: estilos (R01, R08…) y efectos. Se pueden añadir, renombrar, describir y desactivar. Los cambios se guardan en ese ordenador; para llevarlos a otro, pulsa «Exportar librerías» e impórtalas allí (o pásale el archivo a Claude para dejarlas fijas en el proyecto).
 - **Formato que no se ve**: algunos MOV (ProRes) no se pueden ver en el navegador. La app lo avisa: pide al editor la versión MP4.
 - **Lista de correcciones**: clic en una para ir a ese momento (un segundo antes); al pasar el ratón, «Editar», «Duplicar» y «Borrar». Arriba puedes filtrar por tipo.
+- **Menú de la izquierda**: «Revisión» vuelve al vídeo abierto, «Revisiones guardadas» enseña las de este ordenador, «Librerías» abre estilos o efectos, «Atajos de teclado» los recuerda y «Salir» cierra la sesión.

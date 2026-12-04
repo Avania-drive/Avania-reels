@@ -4,7 +4,8 @@ App estática (HTML, CSS y JavaScript sin dependencias ni compilación) para que
 el editor (motor EDIT AI), marque errores por tiempo y exporte las correcciones en Markdown/JSON/ZIP de capturas.
 
 - **Regla de oro: el vídeo nunca sale del ordenador.** Se abre con `URL.createObjectURL` desde el disco. Nada de subir,
-  `fetch` a terceros ni CDN. La CSP de nginx (`deploy/nginx.conf`) solo permite `'self'` y `blob:`.
+  `fetch` a terceros ni CDN. La CSP de nginx (`deploy/nginx.conf`) solo permite `'self'` y `blob:`; única excepción,
+  la letra Inter de Google Fonts (la carga el estilo maestro, como en Avania Setex).
 - Datos en el navegador (IndexedDB `revisor-edit-ai`): `videos` (revisión por huella del archivo), `capturas` (JPG),
   `ondas`, `accesos` (FileSystemHandle para reabrir), `ajustes` (clientes, librerías, últimos valores).
 - La huella del vídeo = SHA-256 de tamaño + primer y último mega (no lee el archivo entero).
@@ -24,7 +25,15 @@ el editor (motor EDIT AI), marque errores por tiempo y exporte las correcciones 
   remoto de `/var/www/avania-reels` a `git@github-reels:Avania-drive/Avania-reels.git`.
 - Docker `avania-reels` (nginx:alpine, 127.0.0.1:8083) con etiquetas de Traefik y certificado Let's Encrypt.
   Arranque: `cd /var/www/avania-reels/deploy && docker compose -p avania-reels up -d`.
-  Si cambia `nginx.conf`: `docker exec avania-reels nginx -s reload`.
+  Si cambia `nginx.conf`: `docker restart avania-reels` (va montado como archivo; un reload seguiría leyendo el viejo).
+  Dos contenedores: `avania-reels` (nginx) y `avania-reels-acceso` (sesiones).
+- **Aspecto = Avania Setex** (lo pidió Pascual, 4-dic): menú lateral `#sidebar` con las medidas del de Setex, tarjetas,
+  Warm Clinic (`app/css/tema.css`) y estilo maestro `app/css/avania-ui.css` (copia de `/root/avania-brand`, se actualiza
+  con `sync.sh`; no editar aquí). Estilos propios en `app/css/app.css`.
+- **Entrada como Setex**: pantalla `/entrar` (email + contraseña) → servicio `auth/server.mjs` (contenedor
+  `avania-reels-acceso`, Node sin dependencias) que comprueba la clave preguntando al nginx interno (:8081, `auth_basic`
+  contra el htpasswd) y da una cookie firmada de 30 días. nginx protege todo con `auth_request`; públicos solo `/entrar`
+  y lo que necesita para pintarse. Freno: 8 fallos en 15 min por IP. Clave de firma en `/var/lib/avania-reels/sesion.key`.
 - Usuario y contraseña: `/etc/avania-reels/htpasswd` (fuera de git). Los pone Pascual con
   `sh /var/www/avania-reels/deploy/cambiar-clave.sh`. Usuario: correo, como en Avania Setex
   (`pascual.vila@avania.es`). **No leer ni pedir la contraseña.**
@@ -32,7 +41,8 @@ el editor (motor EDIT AI), marque errores por tiempo y exporte las correcciones 
 ## Pruebas
 
 Chromium sin pantalla con Playwright (`/usr/lib/node_modules/openclaw/node_modules/playwright-core`), vídeos de prueba
-hechos con ffmpeg. Probar escritorio 1360 y móvil 390. Este servidor decodifica vídeo por software: los saltos tardan
+hechos con ffmpeg. Para probar la entrada: copia local con un usuario temporal (correo inventado y clave aleatoria) en
+un htpasswd del scratchpad, nunca en el de producción. Probar escritorio 1360 y móvil 390. Este servidor decodifica vídeo por software: los saltos tardan
 más que en el Mac.
 
 Bitácora: `bitacora.md`.
