@@ -3,7 +3,7 @@
     "defaultMode": "acceptEdits",
     "allow": [
       "Read", "Edit", "Write", "Glob", "Grep",
-      "Bash(ffmpeg:*)", "Bash(ffprobe:*)", "Bash(/srv/edit-ai/.venv/bin/python:*)", "Bash(python3:*)", "Bash(node:*)",
+      "Bash(ffmpeg:*)", "Bash(ffprobe:*)", "Bash(/srv/avania-reels/.venv/bin/python:*)", "Bash(python3:*)", "Bash(node:*)",
       "Bash(mkdir:*)", "Bash(ls:*)", "Bash(cp:*)", "Bash(mv:*)", "Bash(rm:*)", "Bash(cat:*)", "Bash(head:*)", "Bash(tail:*)",
       "Bash(wc:*)", "Bash(du:*)", "Bash(sort:*)", "Bash(date:*)", "Bash(echo:*)", "Bash(sleep:*)", "Bash(find:*)", "Bash(stat:*)"
     ],

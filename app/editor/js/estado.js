@@ -39,7 +39,7 @@ export async function cargarAjustes() {
     S.ajustesId = f.id;
     try { const a = await D.leerJSON(f.id); S.ajustes = { ...AJUSTES_BASE(), ...a, rutas: { ...AJUSTES_BASE().rutas, ...(a.rutas || {}) } }; } catch { }
   }
-  S.ajustes.rutas.raiz = { tipo: 'drive', ruta: S.ajustes.rutas.raiz?.ruta || 'EDIT AI', id: S.raiz };
+  S.ajustes.rutas.raiz = { tipo: 'drive', ruta: S.ajustes.rutas.raiz?.ruta || 'Avania Reels', id: S.raiz };
   for (const [k, r] of Object.entries(S.ajustes.rutas)) if (r.tipo === 'drive' && r.id) S.ids[k] = r.id;
   try { localStorage.setItem('editor-sencillo', S.ajustes.sencillo ? '1' : '0'); } catch { }
   document.documentElement.classList.toggle('ed-sencillo', !!S.ajustes.sencillo);
@@ -48,7 +48,7 @@ export async function cargarAjustes() {
 export async function guardarAjustes() {
   if (!S.raiz) throw new Error('Primero elige o crea la carpeta raíz.');
   S.ajustes.actualizado = new Date().toISOString();
-  S.ajustes.nota = 'Rutas del Editor EDIT AI. Las lee el motor: no cambiar a mano salvo que sepas lo que haces.';
+  S.ajustes.nota = 'Rutas del Avania Reels · Editor. Las lee el motor: no cambiar a mano salvo que sepas lo que haces.';
   const f = await D.guardarArchivo(S.raiz, 'ajustes.json', S.ajustes, 'application/json', S.ajustesId || undefined);
   S.ajustesId = f.id;
 }

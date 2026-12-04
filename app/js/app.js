@@ -32,7 +32,7 @@ async function init() {
   abrirDesdeEditor();
 }
 
-// ---------------------------------------------------------------- abrir una versión que viene del Editor EDIT AI
+// ---------------------------------------------------------------- abrir una versión que viene del Editor de Avania Reels
 // /?drive=<id>&pedido=<carpeta de salida>&cliente=…&nombre=…&version=…&estilo=…
 // El vídeo se trae de Google Drive (a través del Editor) y se abre igual que uno del disco, con los datos ya puestos.
 async function abrirDesdeEditor() {
@@ -67,7 +67,7 @@ function estadoMenu() {
   const inicio = !hay || app.classList.contains('ver-inicio');
   $('#navInicio').classList.toggle('on', inicio);
   $('#navRevision').classList.toggle('on', !inicio);
-  $('#menuOrg').textContent = hay ? S.rec.nombre : 'Revisor EDIT AI';
+  $('#menuOrg').textContent = hay ? S.rec.nombre : 'Avania Reels · Revisor';
   $('#menuAv').textContent = ((hay ? S.rec.cliente || S.rec.nombre : 'R') || 'R').trim().charAt(0).toUpperCase();
   $('#menuAcct').classList.toggle('single', !hay);
 }
@@ -310,7 +310,7 @@ async function borrarReciente(id) {
   if (!r || !confirm(`¿Borrar la revisión de «${r.nombre}» (${r.version})? Se pierden sus ${r.anotaciones.length} correcciones.`)) return;
   for (const a of r.anotaciones) await db.del('capturas', a.id);
   await db.del('videos', id); await db.del('ondas', id); await db.del('accesos', id);
-  if (S.rec && S.rec.id === id) { S.rec = null; v.pause(); v.removeAttribute('src'); v.load(); app.classList.add('vacio'); app.classList.remove('ver-inicio'); document.title = 'Revisor EDIT AI'; estadoMenu(); }
+  if (S.rec && S.rec.id === id) { S.rec = null; v.pause(); v.removeAttribute('src'); v.load(); app.classList.add('vacio'); app.classList.remove('ver-inicio'); document.title = 'Avania Reels · Revisor'; estadoMenu(); }
   pintarRecientes();
 }
 
@@ -322,7 +322,7 @@ function pintarCabecera() {
   $('#chVersion').textContent = `${r.version} · ${r.formato}`;
   $('#chEstilo').textContent = r.estilo ? 'Estilo ' + r.estilo : 'Sin estilo';
   $('#titulo').title = 'Clic para cambiar el nombre: ' + r.nombre;
-  document.title = `${r.nombre} · Revisor EDIT AI`;
+  document.title = `${r.nombre} · Avania Reels · Revisor`;
   estadoMenu();
 }
 
@@ -931,10 +931,10 @@ export function generarMd() {
   L.push(`# Correcciones — ${r.cliente} · ${r.nombre} · ${ver}`, '');
   L.push(`Formato: ${r.formato} · Estilo: ${r.estilo || 'sin indicar'} · Duración: ${fmtDur(r.duracion)} · Revisado el ${fechaLarga()}`, '');
   L.push('## Instrucciones para el editor',
-    '- Aplica estas correcciones sobre el proyecto de edición que ya existe de este vídeo (motor EDIT AI del Mac Mini). No lo rehagas desde cero.',
+    '- Aplica estas correcciones sobre el proyecto de edición que ya existe de este vídeo (motor de Avania Reels). No lo rehagas desde cero.',
     `- Todos los tiempos se refieren a la versión ${ver} exportada, tal como la he visto.`,
     '- Si una corrección mueve el resto del vídeo (cortes), aplícalas de la última a la primera para que los tiempos no se desplacen.',
-    '- Los estilos y efectos citados con código (R01, R08…) son los de la librería del proyecto EDIT AI Video.',
+    '- Los estilos y efectos citados con código (R01, R08…) son los de la librería del proyecto Avania Reels.',
     '- Antes del render completo, mándame una muestra de los tramos corregidos.',
     '- Si algo no está claro, pregúntame antes de tocarlo.', '');
   L.push(`## Correcciones por momento (${anns.length} en total)`);
@@ -965,7 +965,7 @@ function datosJson() {
   const r = S.rec;
   const anns = [...r.anotaciones].sort((a, b) => a.start - b.start);
   return {
-    app: 'Revisor EDIT AI', formato_datos: 1, generado: new Date().toISOString(),
+    app: 'Avania Reels · Revisor', formato_datos: 1, generado: new Date().toISOString(),
     cliente: r.cliente, nombre: r.nombre, version: r.version, formato: r.formato, estilo: r.estilo || null,
     duracion: Math.round(r.duracion * 10) / 10, duracion_texto: fmtDur(r.duracion), fps: r.fps || null,
     archivo: r.archivo,

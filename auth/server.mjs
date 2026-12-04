@@ -1,4 +1,4 @@
-// Acceso de Revisor EDIT AI: pantalla de entrada con email y contraseña (como Avania Setex) y sesión de 30 días.
+// Acceso de Avania Reels · Revisor: pantalla de entrada con email y contraseña (como Avania Setex) y sesión de 30 días.
 // La contraseña no se guarda aquí: la comprueba nginx con su fichero de claves (servidor interno :8081).
 // Sin dependencias. Corre en el contenedor avania-reels-acceso.
 import http from 'node:http';

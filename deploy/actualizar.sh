@@ -15,11 +15,11 @@ echo "$CAMBIOS" | grep -q '^auth/' && docker restart avania-reels-acceso >/dev/n
 echo "$CAMBIOS" | grep -q '^editor/' && docker restart avania-reels-editor >/dev/null 2>&1
 # nginx.conf va montado como archivo: git lo sustituye por otro, así que hay que reiniciar (un reload seguiría viendo el viejo)
 echo "$CAMBIOS" | grep -q '^deploy/nginx.conf' && docker restart avania-reels >/dev/null 2>&1
-# Motor EDIT AI: si cambian sus servicios o su orden, se vuelven a copiar (el código del motor se usa directamente desde aquí)
-if echo "$CAMBIOS" | grep -q '^deploy/avania-motor' && [ -f /etc/systemd/system/avania-motor.path ]; then
-  cp "$DIR/deploy/avania-motor.service" "$DIR/deploy/avania-motor.path" /etc/systemd/system/
-  install -m 755 "$DIR/deploy/avania-motor" /usr/local/bin/avania-motor
-  systemctl daemon-reload; systemctl restart avania-motor.path
+# Motor de Avania Reels: si cambian sus servicios o su orden, se vuelven a copiar (el código del motor se usa directamente desde aquí)
+if echo "$CAMBIOS" | grep -q '^deploy/avania-reels-motor' && [ -f /etc/systemd/system/avania-reels-motor.path ]; then
+  cp "$DIR/deploy/avania-reels-motor.service" "$DIR/deploy/avania-reels-motor.path" /etc/systemd/system/
+  install -m 755 "$DIR/deploy/avania-reels-motor" /usr/local/bin/avania-reels-motor
+  systemctl daemon-reload; systemctl restart avania-reels-motor.path
 fi
-echo "$CAMBIOS" | grep -q '^motor/CLAUDE-raiz.md' && [ -d /srv/edit-ai ] && cp "$DIR/motor/CLAUDE-raiz.md" /srv/edit-ai/CLAUDE.md
+echo "$CAMBIOS" | grep -q '^motor/CLAUDE-raiz.md' && [ -d /srv/avania-reels ] && cp "$DIR/motor/CLAUDE-raiz.md" /srv/avania-reels/CLAUDE.md
 logger -t avania-reels "publicada la versión $(git rev-parse --short HEAD)"

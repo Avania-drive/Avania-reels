@@ -1,5 +1,5 @@
 [Unit]
-Description=Revisor EDIT AI: publicar la última versión de GitHub
+Description=Avania Reels · Revisor: publicar la última versión de GitHub
 
 [Service]
 Type=oneshot

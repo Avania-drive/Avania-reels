@@ -1,26 +1,26 @@
 #!/usr/bin/env node
-// Motor EDIT AI (en el servidor). Sin dependencias.
+// Motor de Avania Reels (en el servidor). Sin dependencias.
 //
-// Lo despierta systemd (avania-motor.path) cuando llega un aviso del Editor a la cola; no revisa nada cada X minutos.
+// Lo despierta systemd (avania-reels-motor.path) cuando llega un aviso del Editor a la cola; no revisa nada cada X minutos.
 // Atiende los avisos de uno en uno: baja el pedido y los brutos de Google Drive a una carpeta de trabajo, lanza
-// Claude Code sin pantalla (usuario «editai», que solo puede escribir en su carpeta y nunca ve las claves de Google)
+// Claude Code sin pantalla (usuario «avania-reels», que solo puede escribir en su carpeta y nunca ve las claves de Google)
 // y va subiendo a Drive el estado.json y los vídeos que deja en salida/. Los brutos se bajan en solo lectura y en
 // Drive solo se leen: el motor nunca los modifica ni los borra.
 //
-// Órdenes:  avania-motor            atiende la cola (lo usa systemd)
-//           avania-motor pausar     deja de trabajar (los avisos esperan)
-//           avania-motor seguir     vuelve a trabajar y atiende lo que esperaba
-//           avania-motor estado     cómo está
-//           avania-motor procesar   revisa Drive y procesa pedidos pendientes y aprobaciones nuevas
+// Órdenes:  avania-reels-motor            atiende la cola (lo usa systemd)
+//           avania-reels-motor pausar     deja de trabajar (los avisos esperan)
+//           avania-reels-motor seguir     vuelve a trabajar y atiende lo que esperaba
+//           avania-reels-motor estado     cómo está
+//           avania-reels-motor procesar   revisa Drive y procesa pedidos pendientes y aprobaciones nuevas
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 
 const DATOS = process.env.MOTOR_DATOS || '/var/lib/avania-reels-editor';   // lo comparte con el contenedor del Editor
-const TRABAJO = process.env.MOTOR_TRABAJO || '/srv/edit-ai';
+const TRABAJO = process.env.MOTOR_TRABAJO || '/srv/avania-reels';
 const GAPI = process.env.MOTOR_GAPI || 'https://www.googleapis.com';
-const USUARIO = process.env.MOTOR_USUARIO ?? 'editai';                     // '' = sin cambiar de usuario (pruebas)
+const USUARIO = process.env.MOTOR_USUARIO ?? 'avania-reels';                     // '' = sin cambiar de usuario (pruebas)
 const CLAUDE = process.env.MOTOR_CLAUDE || 'claude';
 const LIMITE_MS = +(process.env.MOTOR_LIMITE_MIN || 240) * 60e3;            // un trabajo de Claude no pasa de 4 h
 const AQUI = path.dirname(new URL(import.meta.url).pathname);
@@ -128,7 +128,7 @@ async function subir(padre, nombre, local, tipo, idExistente = null) {
     return fin;
   } finally { fs.closeSync(fd); }
 }
-async function porRuta(raizId, ruta) {          // «EDIT AI/02 Pedidos» → id (el primer tramo es la propia raíz)
+async function porRuta(raizId, ruta) {          // «Avania Reels/02 Pedidos» → id (el primer tramo es la propia raíz)
   let id = raizId;
   for (const parte of String(ruta).split('/').filter(Boolean).slice(1)) { const f = await hijo(id, parte, true); if (!f) return null; id = f.id; }
   return id;
@@ -137,7 +137,7 @@ async function porRuta(raizId, ruta) {          // «EDIT AI/02 Pedidos» → id
 // ───────────────────────── Ajustes (los mismos que usa la web) ─────────────────────────
 async function ajustes() {
   const m = leer(F_MOTOR, {});
-  if (!m.raiz) throw new Fallo('El motor no sabe cuál es la carpeta raíz.', 'Abre Ajustes del Editor, elige la raíz «EDIT AI» y pulsa Reintentar.');
+  if (!m.raiz) throw new Fallo('El motor no sabe cuál es la carpeta raíz.', 'Abre Ajustes del Editor, elige la raíz «Avania Reels» y pulsa Reintentar.');
   const f = await hijo(m.raiz, 'ajustes.json');
   const a = f ? await leerJSON(f.id).catch(() => ({})) : {};
   const rutas = a.rutas || {};
@@ -147,7 +147,7 @@ async function ajustes() {
     const r = rutas[k] || {};
     if (r.tipo === 'local') return (ids[k] = { local: r.ruta });
     const def = { brutos: '01 Brutos', pedidos: '02 Pedidos', recursos: '03 Recursos', miniaturas: '03 Recursos/miniaturas', tipografias: '04 Tipografias', iconos: '05 Iconos', musica: '06 Musica', sonidos: '07 Efectos de sonido', marcas: '08 Marcas', luts: '09 LUTs', salidas: '10 Salidas' }[k];
-    ids[k] = r.id || await porRuta(m.raiz, r.ruta || 'EDIT AI/' + def);
+    ids[k] = r.id || await porRuta(m.raiz, r.ruta || 'Avania Reels/' + def);
     return ids[k];
   };
   return { raiz: m.raiz, carpeta };
@@ -173,7 +173,7 @@ async function atender() {
     for (;;) {
       if (pausado()) {
         for (const f of enCola(COLA)) fs.renameSync(path.join(COLA, f), path.join(ESPERA, f));
-        log('Motor en pausa: los avisos esperan (avania-motor seguir).'); return;
+        log('Motor en pausa: los avisos esperan (avania-reels-motor seguir).'); return;
       }
       const lista = enCola(COLA);
       if (!lista.length) return;
@@ -207,7 +207,7 @@ async function registrar(linea) {
   log(linea);
   fs.mkdirSync(TRABAJO, { recursive: true });
   fs.appendFileSync(REGISTRO, linea + '\n');
-  try {   // copia en EDIT AI/registro-motor.txt (las últimas 2000 líneas)
+  try {   // copia en Avania Reels/registro-motor.txt (las últimas 2000 líneas)
     const { raiz } = await ajustes();
     const f = await hijo(raiz, 'registro-motor.txt');
     const lineas = fs.readFileSync(REGISTRO, 'utf8').trimEnd().split('\n').slice(-2000).join('\n') + '\n';
@@ -304,7 +304,7 @@ async function marcarError(av, e) {
   const ef = await hijo(av.carpetaSalida, 'estado.json');
   const est = ef ? await leerJSON(ef.id).catch(() => ({})) : {};
   if (est.error && !(e instanceof Fallo)) return;   // Claude ya ha explicado el error
-  est.error = { puesto: est.puestoActivo || 1, texto: e instanceof Fallo ? e.message : 'El motor se ha parado en este puesto.', queHacer: e.queHacer || 'Pulsa «Reintentar». Si vuelve a fallar, mira registro-motor.txt en la carpeta EDIT AI.' };
+  est.error = { puesto: est.puestoActivo || 1, texto: e instanceof Fallo ? e.message : 'El motor se ha parado en este puesto.', queHacer: e.queHacer || 'Pulsa «Reintentar». Si vuelve a fallar, mira registro-motor.txt en la carpeta Avania Reels.' };
   est.estado = 'Con un problema'; est.actualizado = ahora();
   const tmp = path.join(TRABAJO, `.error-${process.pid}.json`); fs.mkdirSync(TRABAJO, { recursive: true }); fs.writeFileSync(tmp, JSON.stringify(est, null, 2));
   await subir(av.carpetaSalida, 'estado.json', tmp, 'application/json', ef?.id || null);
@@ -519,22 +519,22 @@ if (orden === 'atender') {
   await atender();
 } else if (orden === 'pausar') {
   const m = leer(F_MOTOR, {}); m.pausado = true; escribir(F_MOTOR, m);
-  console.log('Motor EDIT AI en pausa. Los pedidos que lleguen esperan. Para volver: avania-motor seguir');
+  console.log('Motor de Avania Reels en pausa. Los pedidos que lleguen esperan. Para volver: avania-reels-motor seguir');
 } else if (orden === 'seguir') {
   const m = leer(F_MOTOR, {}); m.pausado = false; escribir(F_MOTOR, m);
   const n = enCola(ESPERA); for (const f of n) fs.renameSync(path.join(ESPERA, f), path.join(COLA, f));
-  console.log(`Motor EDIT AI trabajando otra vez.${n.length ? ` Atiende ahora ${n.length} aviso(s) que esperaban.` : ''}`);
+  console.log(`Motor de Avania Reels trabajando otra vez.${n.length ? ` Atiende ahora ${n.length} aviso(s) que esperaban.` : ''}`);
 } else if (orden === 'procesar') {
   escribir(path.join(COLA, `${Date.now()}-revisar.json`), { tipo: 'revisar', pedido: 'revisión', usuario: 'a mano', cuando: ahora() });
   console.log('Hecho: el motor revisa Drive y procesa los pedidos pendientes y las aprobaciones nuevas. Lo ves en la web.');
 } else if (orden === 'estado') {
   const u = leer(F_ULTIMO, null), enMarcha = fs.existsSync(F_CERROJO);
   console.log([
-    `Motor EDIT AI: ${pausado() ? 'EN PAUSA (avania-motor seguir para activarlo)' : 'activo'}${enMarcha ? ' · trabajando ahora' : ''}`,
+    `Motor de Avania Reels: ${pausado() ? 'EN PAUSA (avania-reels-motor seguir para activarlo)' : 'activo'}${enMarcha ? ' · trabajando ahora' : ''}`,
     `Avisos en cola: ${enCola(COLA).length} · esperando por la pausa: ${enCola(ESPERA).length} · fallidos: ${enCola(FALLIDOS).length}`,
     u ? `Último: ${new Date(u.cuando).toLocaleString('es-ES', { timeZone: 'Europe/Madrid' })} · ${u.pedido} · ${u.bien ? 'bien' : 'MAL'} · ${u.texto || ''}` : 'Aún no ha hecho ningún trabajo.',
   ].join('\n'));
 } else {
-  console.log('Órdenes: avania-motor [pausar | seguir | estado | procesar]');
+  console.log('Órdenes: avania-reels-motor [pausar | seguir | estado | procesar]');
   process.exitCode = 2;
 }

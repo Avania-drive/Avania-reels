@@ -1,6 +1,6 @@
-# Motor EDIT AI · cómo procesar un pedido
+# Motor de Avania Reels · cómo procesar un pedido
 
-Te lanza el motor EDIT AI del servidor, sin pantalla, dentro de la carpeta de **un** pedido. Nadie te contesta en
+Te lanza el motor de Avania Reels del servidor, sin pantalla, dentro de la carpeta de **un** pedido. Nadie te contesta en
 directo: Pascual mira lo que haces en la web (la «sala de edición»), que lee `salida/estado.json`.
 **Todo en español de España** (textos en pantalla, subtítulos, notas y estado), aunque algún documento del proyecto
 diga otra cosa (la guía del modo celular habla de español latinoamericano: aquí no se aplica). Las partes de esas guías
@@ -16,7 +16,7 @@ cambios, el motor te vuelve a lanzar.
 |---|---|---|
 | `pedido.json` / `pedido.md` | El pedido (datos, brutos en orden con su papel y nota, estilo, tipografías, paleta, iconos, música, opciones) | leer |
 | `brutos/` | Los brutos, numerados en el orden del pedido (`01 …`, `02 …`) | **solo leer** (nunca los modifiques: trabaja con copias en `trabajo/`) |
-| `biblioteca/recursos/` | Documentos del proyecto EDIT AI: CELULAR-CLAUDE.md, guía del editor, R01–R10, estilos aprobados, pautas | leer |
+| `biblioteca/recursos/` | Documentos del proyecto Avania Reels: CELULAR-CLAUDE.md, guía del editor, R01–R10, estilos aprobados, pautas | leer |
 | `biblioteca/tipografias/` · `iconos/<ICx>/` · `musica/` · `efectos de sonido/` · `luts/` · `marcas/<cliente>/` | Recursos del pedido | leer |
 | `salida/` | Lo que ve Pascual: `estado.json`, `estado.md`, `intermedias/`, `finales/` | escribir |
 | `salida/respuestas.json` · `salida/correcciones/` | Lo que escribe Pascual desde la web y el Revisor | solo leer |
@@ -28,8 +28,8 @@ cambios, el motor te vuelve a lanzar.
 1. **Los brutos no se tocan.** Ni en `brutos/` ni en Drive. Nunca los modifiques, muevas ni borres.
 2. Escribe **solo** en `salida/` y `trabajo/`. Nada de internet, correos ni otras carpetas.
 3. Herramientas **ya instaladas** (no descargues ni instales nada, aunque alguna guía lo diga): ffmpeg/ffprobe,
-   Python `/srv/edit-ai/.venv/bin/python` (faster-whisper con el modelo `small` ya bajado, Pillow, numpy y
-   opencv-python-headless) y Node. Detector de caras YuNet: `/srv/edit-ai/modelos/face_detection_yunet_2023mar.onnx`
+   Python `/srv/avania-reels/.venv/bin/python` (faster-whisper con el modelo `small` ya bajado, Pillow, numpy y
+   opencv-python-headless) y Node. Detector de caras YuNet: `/srv/avania-reels/modelos/face_detection_yunet_2023mar.onnx`
    (si falla, el Haar cascade de OpenCV). Úsalo para que ningún texto tape un rostro.
    Tipografías: `biblioteca/tipografias/` (las del pedido que no estaban en Drive, en `google/`).
 4. **`salida/estado.json` en cada paso** (contrato exacto en `estado-json.md`). Escríbelo siempre entero y de golpe:
@@ -49,7 +49,7 @@ cambios, el motor te vuelve a lanzar.
    subtítulos), la llamada a la acción, la duración objetivo y las opciones (densidad de animaciones, color, subtítulos,
    muestra antes).
 2. El documento del estilo elegido en `biblioteca/recursos/` (p. ej. el de R08) y, si hay, los complementos (R09…).
-3. `CELULAR-CLAUDE.md` y la guía del editor (en `biblioteca/recursos/`): el método de edición de EDIT AI. Léelos al
+3. `CELULAR-CLAUDE.md` y la guía del editor (en `biblioteca/recursos/`): el método de edición de Avania Reels. Léelos al
    empezar cada pedido; si no están, dilo en `estado.md` y sigue con lo demás.
 4. Estas instrucciones.
 

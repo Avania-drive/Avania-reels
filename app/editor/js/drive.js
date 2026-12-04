@@ -67,7 +67,7 @@ export async function crearCarpeta(padre, nombre) {
 export async function asegurarCarpeta(padre, nombre) {
   return (await hijo(padre, nombre, true)) || crearCarpeta(padre, nombre);
 }
-// «EDIT AI/01 Brutos» desde «Mi unidad» (o desde otra carpeta)
+// «Avania Reels/01 Brutos» desde «Mi unidad» (o desde otra carpeta)
 export async function porRuta(ruta, { crear = false, desde = 'root' } = {}) {
   let id = desde, ultimo = null;
   for (const parte of ruta.split('/').map(s => s.trim()).filter(Boolean)) {

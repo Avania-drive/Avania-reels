@@ -1,0 +1,10 @@
+# Motor de Avania Reels: se despierta solo cuando el Editor deja un aviso en la cola (sin revisiones periódicas).
+[Unit]
+Description=Motor de Avania Reels · vigila la cola de avisos del Editor
+
+[Path]
+DirectoryNotEmpty=/var/lib/avania-reels-editor/avisos
+Unit=avania-reels-motor.service
+
+[Install]
+WantedBy=multi-user.target

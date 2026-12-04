@@ -1,4 +1,4 @@
-// Editor EDIT AI · servicio del servidor (contenedor avania-reels-editor). Sin dependencias.
+// Avania Reels · Editor · servicio del servidor (contenedor avania-reels-editor). Sin dependencias.
 // - Conexión con Google Drive: inicio de sesión con Google (solo cuentas permitidas), guarda el permiso
 //   (refresh token) en /datos (fuera de git) y da al navegador accesos de 1 hora para hablar con Drive.
 // - Recibe los avisos de la web («pedido enviado», «aprobado»…) y despierta al motor (cola, uno a la vez).

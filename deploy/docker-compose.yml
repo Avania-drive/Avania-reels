@@ -1,4 +1,4 @@
-# Revisor EDIT AI · reels.goavania.com
+# Avania Reels · Revisor · reels.goavania.com
 # web: nginx sirve /var/www/avania-reels/app (copia que se actualiza sola desde GitHub) y pide sesión.
 # auth: pantalla de entrada (email + contraseña, como Avania Setex) y sesión de 30 días.
 # Claves: /etc/avania-reels/htpasswd (fuera de git); se cambian con deploy/cambiar-clave.sh

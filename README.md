@@ -1,13 +1,13 @@
-# Editor y Revisor EDIT AI
+# Avania Reels
 
 Dos herramientas en **https://reels.goavania.com**, con la misma entrada (tu email y contraseña, como en Avania Setex) y una barra arriba para pasar de una a otra: **Editor** · **Revisor**. Comparten las librerías de estilos y efectos.
 
-- **Editor** (reels.goavania.com/editor): preparas la edición de un vídeo a partir de los brutos y se la encargas al motor EDIT AI, que la monta en el servidor. Sigues el trabajo en directo y apruebas cada paso.
+- **Editor** (reels.goavania.com/editor): preparas la edición de un vídeo a partir de los brutos y se la encargas al motor de Avania Reels, que la monta en el servidor. Sigues el trabajo en directo y apruebas cada paso.
 - **Revisor** (reels.goavania.com): revisas el vídeo que sale, marcas cada error en su segundo exacto y generas las correcciones.
 
-## Editor EDIT AI
+## Avania Reels · Editor
 
-**La primera vez** (solo una): en **Ajustes**, conecta Google Drive, pulsa «Crear estructura en Drive» y luego «Comprobar». Todo vive en la carpeta **EDIT AI** de tu Drive (brutos, recursos, música, salidas…).
+**La primera vez** (solo una): en **Ajustes**, conecta Google Drive, pulsa «Crear estructura en Drive» y luego «Comprobar». Todo vive en la carpeta **Avania Reels** de tu Drive (brutos, recursos, música, salidas…).
 
 1. **Nuevo pedido**: arrastra de 1 a 5 brutos (se suben a Drive; si se corta la conexión, siguen donde iban) y rellena cliente, nombre y lo que quieras pedir. Arrastra los brutos para ordenarlos y dile a cada uno su papel.
 2. **Elige el estilo** (y, si quieres, complementos), **las letras**, **los colores**, **los iconos** y **la música**. La barra de abajo te dice lo que falta.
@@ -23,14 +23,14 @@ Más cosas:
 
 ### El motor
 
-Trabaja en el servidor, de uno en uno, y solo cuando llega un pedido o una respuesta tuya (no está mirando cada rato). Nunca modifica ni borra los brutos. Deja un registro de cada trabajo en **EDIT AI/registro-motor.txt**.
+Trabaja en el servidor, de uno en uno, y solo cuando llega un pedido o una respuesta tuya (no está mirando cada rato). Nunca modifica ni borra los brutos. Deja un registro de cada trabajo en **Avania Reels/registro-motor.txt**.
 
 - **Pausarlo y activarlo**: en Ajustes del Editor, botón «Pausar el motor» / «Activar el motor» (o pídeselo a Claude). Lo que llegue mientras está en pausa espera y no se pierde.
 - **Procesar a mano lo pendiente**: dile a Claude «procesa los pedidos pendientes».
 
 ---
 
-# Revisor EDIT AI
+## Avania Reels · Revisor
 
 Revisa los vídeos que entrega el editor, marca cada error en su segundo exacto y genera un texto ordenado con todas las correcciones para pegárselo al editor.
 

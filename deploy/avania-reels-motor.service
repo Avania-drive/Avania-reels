@@ -1,7 +1,7 @@
-# Motor EDIT AI: atiende los avisos de uno en uno y termina. Lo lanza avania-motor.path.
+# Motor de Avania Reels: atiende los avisos de uno en uno y termina. Lo lanza avania-reels-motor.path.
 # Con prioridad baja y límites de procesador y memoria para no molestar a los servicios de los clientes.
 [Unit]
-Description=Motor EDIT AI · procesa los pedidos del Editor
+Description=Motor de Avania Reels · procesa los pedidos del Editor
 After=network-online.target docker.service
 Wants=network-online.target
 

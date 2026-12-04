@@ -61,3 +61,10 @@
   antigua sin «levantar servicios nuevos», así que no se creó `avania-reels-editor` y nginx no arrancaba (no encontraba
   «editor»). El Revisor estuvo caído 1–2 min. Arreglado levantando los servicios a mano; `instalar-motor.sh` deja el
   actualizador al día. Lección: si cambia `actualizar.sh`, copiarlo al servidor **antes** de publicar.
+
+## 4-dic-2026 · Todo se llama Avania Reels
+- A petición de Pascual («absolutamente, para todo»): producto **Avania Reels** con dos apps, Editor y Revisor. Títulos,
+  marca del menú («avania REELS»), entrada, exportación, documentos y la carpeta raíz de Drive por defecto
+  («Avania Reels» en vez de «EDIT AI»). Motor: orden `avania-reels-motor`, servicios `avania-reels-motor.*`, usuario
+  `avania-reels`, carpeta `/srv/avania-reels`. Se mantiene el nombre interno de la base del navegador del Revisor
+  (`revisor-edit-ai`) para no perder las revisiones guardadas. La exportación ya no dice «del Mac Mini».

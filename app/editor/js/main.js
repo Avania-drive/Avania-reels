@@ -1,4 +1,4 @@
-// Editor EDIT AI · núcleo: menú, vistas, Ajustes, conexión con Google Drive.
+// Avania Reels · Editor · núcleo: menú, vistas, Ajustes, conexión con Google Drive.
 import * as D from './drive.js';
 import * as K from './catalogo.js';
 import { S, $, $$, esc, aviso, fallo, cargarAjustes, guardarAjustes, cargarLibs, cargarBorrador, AJUSTES_BASE, guardarClientes } from './estado.js';
@@ -80,7 +80,7 @@ export async function refrescarConexion() {
   if (S.drive) {
     S.raiz = m.raiz || null;
     if (S.raiz) { const f = await D.info(S.raiz).catch(() => null); if (!f || f.trashed) S.raiz = null; }   // la raíz guardada ya no existe
-    if (!S.raiz) { const f = await D.porRuta('EDIT AI').catch(() => null); if (f) S.raiz = f.id; }
+    if (!S.raiz) { const f = await D.porRuta('Avania Reels').catch(() => null); if (f) S.raiz = f.id; }
     await cargarAjustes();
   } else S.ajustes = S.ajustes || AJUSTES_BASE();
 }
@@ -105,7 +105,7 @@ async function vistaAjustes(caja) {
   if (!S.ajustes) S.ajustes = AJUSTES_BASE();
   const aj = S.ajustes;
   caja.innerHTML = `
-  <div class="ed-cab"><h1>Ajustes</h1><p class="muted">Dónde vive cada cosa. Por defecto, todo dentro de la carpeta «EDIT AI» de tu Google Drive. Se guarda en <b>ajustes.json</b> dentro de la raíz, y el motor usa exactamente estas rutas.</p></div>
+  <div class="ed-cab"><h1>Ajustes</h1><p class="muted">Dónde vive cada cosa. Por defecto, todo dentro de la carpeta «Avania Reels» de tu Google Drive. Se guarda en <b>ajustes.json</b> dentro de la raíz, y el motor usa exactamente estas rutas.</p></div>
 
   <section class="col ed-card">
     <h2>1 · Google Drive</h2>
@@ -196,7 +196,7 @@ async function vistaAjustes(caja) {
     leerTabla();
     const b = $('#rCrear'); b.disabled = true; b.textContent = 'Creando…';
     try {
-      if (!S.raiz) { const f = await D.porRuta(aj.rutas.raiz.ruta || 'EDIT AI', { crear: true }); S.raiz = f.id; aj.rutas.raiz.id = f.id; if (await fijarRaiz(f.id)) return aviso('Esa carpeta ya tenía ajustes: los he cargado. Pulsa otra vez «Crear estructura» si falta algo.', 'ok', 8000); }
+      if (!S.raiz) { const f = await D.porRuta(aj.rutas.raiz.ruta || 'Avania Reels', { crear: true }); S.raiz = f.id; aj.rutas.raiz.id = f.id; if (await fijarRaiz(f.id)) return aviso('Esa carpeta ya tenía ajustes: los he cargado. Pulsa otra vez «Crear estructura» si falta algo.', 'ok', 8000); }
       let creadas = 0;
       for (const r of K.RUTAS) {
         const x = aj.rutas[r.k]; if (x.tipo !== 'drive') continue;
@@ -245,7 +245,7 @@ async function fijarRaiz(id) {
 export function elegirCarpeta(titulo = 'Elegir carpeta', { archivos = null } = {}) {
   return new Promise(resolver => {
     const dlg = $('#dlg'), form = $('#dlgForm');
-    let pila = [{ id: S.raiz || 'root', nombre: S.raiz ? 'EDIT AI' : 'Mi unidad' }];
+    let pila = [{ id: S.raiz || 'root', nombre: S.raiz ? 'Avania Reels' : 'Mi unidad' }];
     if (S.raiz) pila.unshift({ id: 'root', nombre: 'Mi unidad' });
     const ruta = () => pila.slice(1).map(p => p.nombre).join('/') || '';
     async function dibujar() {

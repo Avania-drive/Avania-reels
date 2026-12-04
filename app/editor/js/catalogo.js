@@ -1,20 +1,20 @@
-// Catálogo del Editor EDIT AI. Todo sale del encargo de Pascual (4-dic-2026) y de los documentos de EDIT AI.
+// Catálogo del Avania Reels · Editor. Todo sale del encargo de Pascual (4-dic-2026) y de los documentos de Avania Reels.
 // Los estilos (R01…, E01…) se comparten con el Revisor: viven en /data/librerias.json (y en el navegador si se editan).
 
 // ───────── Rutas (Ajustes) ─────────
 export const RUTAS = [
-  { k: 'raiz', nombre: 'Raíz', para: 'Carpeta madre de todo', def: 'EDIT AI' },
-  { k: 'brutos', nombre: 'Brutos', para: 'Los vídeos en bruto de cada pedido', def: 'EDIT AI/01 Brutos' },
-  { k: 'pedidos', nombre: 'Pedidos', para: 'Fichas de pedido que lee el motor', def: 'EDIT AI/02 Pedidos', subs: ['pendientes', 'en curso', 'terminados', 'avisos'] },
-  { k: 'recursos', nombre: 'Recursos y estilos', para: 'Documentos de estilo (R01…, estilos aprobados, pautas) y vídeos de referencia', def: 'EDIT AI/03 Recursos' },
-  { k: 'miniaturas', nombre: 'Miniaturas de estilos', para: 'La imagen de muestra de cada estilo', def: 'EDIT AI/03 Recursos/miniaturas' },
-  { k: 'tipografias', nombre: 'Tipografías', para: 'Archivos de fuentes .ttf / .otf', def: 'EDIT AI/04 Tipografias' },
-  { k: 'iconos', nombre: 'Iconos', para: 'Bibliotecas de iconos por modelo', def: 'EDIT AI/05 Iconos', subs: ['IC1', 'IC2', 'IC3', 'IC4', 'IC5'] },
-  { k: 'musica', nombre: 'Música', para: 'Pistas de música con su ficha', def: 'EDIT AI/06 Musica' },
-  { k: 'sonidos', nombre: 'Efectos de sonido', para: 'Whoosh, pop, ding, golpe, tic-tac…', def: 'EDIT AI/07 Efectos de sonido' },
-  { k: 'marcas', nombre: 'Marcas y logos', para: 'Logos y fichas de marca de cada cliente', def: 'EDIT AI/08 Marcas' },
-  { k: 'luts', nombre: 'LUTs', para: 'Tablas de color de cámara (p. ej., DJI D-Log a Rec.709)', def: 'EDIT AI/09 LUTs' },
-  { k: 'salidas', nombre: 'Salidas', para: 'Todo lo que genera el motor', def: 'EDIT AI/10 Salidas' },
+  { k: 'raiz', nombre: 'Raíz', para: 'Carpeta madre de todo', def: 'Avania Reels' },
+  { k: 'brutos', nombre: 'Brutos', para: 'Los vídeos en bruto de cada pedido', def: 'Avania Reels/01 Brutos' },
+  { k: 'pedidos', nombre: 'Pedidos', para: 'Fichas de pedido que lee el motor', def: 'Avania Reels/02 Pedidos', subs: ['pendientes', 'en curso', 'terminados', 'avisos'] },
+  { k: 'recursos', nombre: 'Recursos y estilos', para: 'Documentos de estilo (R01…, estilos aprobados, pautas) y vídeos de referencia', def: 'Avania Reels/03 Recursos' },
+  { k: 'miniaturas', nombre: 'Miniaturas de estilos', para: 'La imagen de muestra de cada estilo', def: 'Avania Reels/03 Recursos/miniaturas' },
+  { k: 'tipografias', nombre: 'Tipografías', para: 'Archivos de fuentes .ttf / .otf', def: 'Avania Reels/04 Tipografias' },
+  { k: 'iconos', nombre: 'Iconos', para: 'Bibliotecas de iconos por modelo', def: 'Avania Reels/05 Iconos', subs: ['IC1', 'IC2', 'IC3', 'IC4', 'IC5'] },
+  { k: 'musica', nombre: 'Música', para: 'Pistas de música con su ficha', def: 'Avania Reels/06 Musica' },
+  { k: 'sonidos', nombre: 'Efectos de sonido', para: 'Whoosh, pop, ding, golpe, tic-tac…', def: 'Avania Reels/07 Efectos de sonido' },
+  { k: 'marcas', nombre: 'Marcas y logos', para: 'Logos y fichas de marca de cada cliente', def: 'Avania Reels/08 Marcas' },
+  { k: 'luts', nombre: 'LUTs', para: 'Tablas de color de cámara (p. ej., DJI D-Log a Rec.709)', def: 'Avania Reels/09 LUTs' },
+  { k: 'salidas', nombre: 'Salidas', para: 'Todo lo que genera el motor', def: 'Avania Reels/10 Salidas' },
 ];
 
 // ───────── Pedido ─────────
