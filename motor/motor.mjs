@@ -13,7 +13,7 @@
 //           avania-reels-motor estado     cómo está
 //           avania-reels-motor procesar   revisa Drive y procesa pedidos pendientes y aprobaciones nuevas
 //
-// En el Mac Mini (modo «equipo»: existe ~/AvaniaReels/.motor/equipo.json) el mismo programa se queda escuchando al
+// En un Mac (Mac Mini, MacBook…; modo «equipo»: existe ~/AvaniaReels/.motor/equipo.json) el mismo programa se queda escuchando al
 // servidor (avania-reels-motor escuchar, lo arranca launchd): una conexión abierta por la que llegan los avisos de los
 // pedidos que se editan en el Mac. El permiso de Google lo sigue guardando el servidor: el Mac le pide accesos de 1 hora.
 import fs from 'node:fs';
@@ -23,8 +23,8 @@ import { spawn, execFileSync } from 'node:child_process';
 
 const HOME = process.env.HOME || '/root';
 const F_EQUIPO = process.env.MOTOR_EQUIPO || path.join(HOME, 'AvaniaReels', '.motor', 'equipo.json');
-const EQUIPO = fs.existsSync(F_EQUIPO) ? JSON.parse(fs.readFileSync(F_EQUIPO, 'utf8')) : null;   // { servidor, nombre } (Mac Mini)
-const MI_MOTOR = EQUIPO ? 'mac' : 'servidor';
+const EQUIPO = fs.existsSync(F_EQUIPO) ? JSON.parse(fs.readFileSync(F_EQUIPO, 'utf8')) : null;   // { servidor, nombre } (un Mac)
+const NOMBRE_EQ = EQUIPO?.nombre || 'Mac';
 const DATOS = process.env.MOTOR_DATOS || (EQUIPO ? path.dirname(F_EQUIPO) : '/var/lib/avania-reels-editor');   // servidor: lo comparte con el contenedor del Editor
 const TRABAJO = process.env.MOTOR_TRABAJO || (EQUIPO ? path.join(HOME, 'AvaniaReels') : '/srv/avania-reels');
 const GAPI = process.env.MOTOR_GAPI || 'https://www.googleapis.com';
@@ -39,10 +39,12 @@ const FALLIDOS = path.join(DATOS, 'avisos-fallidos');
 const F_MOTOR = path.join(DATOS, 'motor.json');
 const F_ULTIMO = path.join(DATOS, 'motor-ultimo.json');
 const F_CERROJO = path.join(DATOS, 'motor.cerrojo');
+const F_CANCELADOS = path.join(DATOS, 'cancelados.json');   // pedidos cancelados desde la web: { "<pedido>": fecha, "s:<salidaId>": fecha }
+const cancelado = av => { const c = leer(F_CANCELADOS, {}); return !!(av && (c[av.pedido] || (av.carpetaSalida && c['s:' + av.carpetaSalida]))); };
 const BIB = path.join(TRABAJO, 'biblioteca');
 const PEDIDOS = path.join(TRABAJO, 'pedidos');
 const REGISTRO = path.join(TRABAJO, 'registro-motor.txt');
-const REGISTRO_DRIVE = EQUIPO ? 'registro-motor-mac.txt' : 'registro-motor.txt';
+const REGISTRO_DRIVE = EQUIPO ? `registro-motor-${NOMBRE_EQ.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'mac'}.txt` : 'registro-motor.txt';
 
 const leer = (f, def) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return def; } };
 const escribir = (f, d, modo = 0o600) => { fs.writeFileSync(f + '.tmp', JSON.stringify(d, null, 2), { mode: modo }); fs.renameSync(f + '.tmp', f); };
@@ -53,21 +55,22 @@ const seguro = s => String(s || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '-').repla
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
 class Fallo extends Error { constructor(texto, queHacer) { super(texto); this.queHacer = queHacer; } }
+class Cancelado extends Error { constructor() { super('pedido cancelado'); } }
 
 // ───────────────────────── Google Drive (con el permiso que Pascual dio en Ajustes) ─────────────────────────
 let acceso = null;
-// ───────────────────────── Mac Mini: hablar con el servidor ─────────────────────────
+// ───────────────────────── Mac: hablar con el servidor ─────────────────────────
 let llaveCache = null;
 function llave() {          // en el Mac va en el Llavero (Claude Code no puede leerlo); en pruebas, en equipo.json
   if (llaveCache) return llaveCache;
   if (EQUIPO?.llave) return (llaveCache = EQUIPO.llave);
   try { return (llaveCache = execFileSync('/usr/bin/security', ['find-generic-password', '-s', 'avania-reels-motor', '-a', 'equipo', '-w'], { encoding: 'utf8' }).trim()); }
-  catch { throw new Fallo('El Mac no encuentra su llave en el Llavero.', 'Vuelve a emparejar el Mac: Ajustes del Editor → «Añadir Mac Mini».'); }
+  catch { throw new Fallo('El Mac no encuentra su llave en el Llavero.', 'Vuelve a emparejar el Mac: Ajustes del Editor → «Añadir un Mac».'); }
 }
 async function alServidor(ruta, datos) {
   const r = await fetch(EQUIPO.servidor + '/editor/equipo' + ruta, { method: datos === undefined ? 'GET' : 'POST', headers: { Authorization: 'Bearer ' + llave(), 'Content-Type': 'application/json' }, body: datos === undefined ? undefined : JSON.stringify(datos) });
   const d = await r.json().catch(() => ({}));
-  if (r.status === 401 && ruta !== '/token') throw new Fallo('El servidor no reconoce este Mac.', 'Vuelve a emparejar el Mac: Ajustes del Editor → «Añadir Mac Mini».');
+  if (r.status === 401 && ruta !== '/token') throw new Fallo('El servidor no reconoce este Mac.', 'Vuelve a emparejar el Mac: Ajustes del Editor → «Añadir un Mac».');
   if (!r.ok) throw new Fallo(d.error || `El servidor contesta ${r.status}.`, 'Comprueba en Ajustes del Editor que Google Drive está conectado y pulsa Reintentar.');
   return d;
 }
@@ -208,6 +211,10 @@ async function atender() {
       const av = leer(ruta, null);
       // Avisos repetidos del mismo pedido y tipo (doble clic): se atienden de una vez
       const iguales = lista.filter(f => { const o = leer(path.join(COLA, f), {}); return av && o.pedido === av.pedido && o.tipo === av.tipo; });
+      if (av?.tipo !== 'cancelar' && cancelado(av)) {   // pedido cancelado: sus avisos se descartan (menos el de limpiar)
+        for (const f of iguales) fs.rmSync(path.join(COLA, f), { force: true });
+        await registrar(`${hora()} · ${av.pedido} · aviso descartado (pedido cancelado)`); continue;
+      }
       const t0 = Date.now();
       let bien = true, texto = '';
       if (EQUIPO) alServidor('/ultimo', { trabajando: av?.pedido || nombre }).catch(() => {});
@@ -215,16 +222,21 @@ async function atender() {
         if (!av) throw new Error('aviso ilegible');
         texto = await atenderAviso(av);
       } catch (e) {
-        bien = false; texto = e.message;
-        log('✘', e.stack || e.message);
-        if (av?.carpetaSalida) await marcarError(av, e).catch(x => log('No he podido escribir el error en estado.json:', x.message));
+        if (e instanceof Cancelado || cancelado(av)) {
+          texto = 'cancelado desde la web';
+          if (av?.carpetaSalida) await marcarCancelado(av).catch(x => log('No he podido escribir «Cancelado» en estado.json:', x.message));
+        } else {
+          bien = false; texto = e.message;
+          log('✘', e.stack || e.message);
+          if (av?.carpetaSalida) await marcarError(av, e).catch(x => log('No he podido escribir el error en estado.json:', x.message));
+        }
       }
       for (const f of iguales) {
         const r = path.join(COLA, f);
         if (bien) fs.rmSync(r, { force: true }); else if (fs.existsSync(r)) fs.renameSync(r, path.join(FALLIDOS, f));
       }
       const min = Math.max(1, Math.round((Date.now() - t0) / 60e3));
-      const linea = `${hora()} · ${av?.pedido || nombre} · ${({ pedido: 'pedido nuevo', aprobacion: 'aprobación', correcciones: 'correcciones', reintentar: 'reintento', revisar: 'revisión de pendientes' })[av?.tipo] || av?.tipo} · ${bien ? 'bien' : 'MAL'} (${min} min)${texto ? ' · ' + texto : ''}`;
+      const linea = `${hora()} · ${av?.pedido || nombre} · ${({ pedido: 'pedido nuevo', aprobacion: 'aprobación', correcciones: 'correcciones', reintentar: 'reintento', revisar: 'revisión de pendientes', cancelar: 'cancelado: limpieza' })[av?.tipo] || av?.tipo} · ${bien ? 'bien' : 'MAL'} (${min} min)${texto ? ' · ' + texto : ''}`;
       await registrar(linea);
       escribir(F_ULTIMO, { cuando: ahora(), pedido: av?.pedido || null, tipo: av?.tipo || null, bien, texto });
       if (EQUIPO) await alServidor('/ultimo', { trabajando: null, ultimo: { pedido: av?.pedido, tipo: av?.tipo, bien, texto } }).catch(() => {});
@@ -255,6 +267,7 @@ const ORDENES = {
 
 async function atenderAviso(av) {
   if (av.tipo === 'revisar') return revisarPendientes();
+  if (av.tipo === 'cancelar') return limpiarCancelado(av);
   if (!ORDENES[av.tipo]) throw new Error('tipo de aviso desconocido: ' + av.tipo);
   const A = await ajustes();
   const pedidos = await A.carpeta('pedidos');
@@ -274,6 +287,8 @@ async function atenderAviso(av) {
   if (dondeEsta === 'pendientes') { await mover(carpetaPedido.id, subc.pendientes.id, subc['en curso'].id); dondeEsta = 'en curso'; }
   else if (dondeEsta === 'terminados' && av.tipo !== 'aprobacion') { await mover(carpetaPedido.id, subc.terminados.id, subc['en curso'].id); dondeEsta = 'en curso'; }
 
+  const parar = () => { if (cancelado(av)) throw new Cancelado(); };
+  parar();
   const W = await prepararCarpeta(A, av, carpetaPedido);
   const est = W.estado();
   if (av.tipo === 'pedido' && (!est.estado || est.estado === 'Pendiente')) {
@@ -283,15 +298,15 @@ async function atenderAviso(av) {
   }
   if (av.tipo === 'reintentar') { est.error = null; W.guardarEstado(est); await W.sincronizar(true); }
 
-  await W.bajarBrutos(av.tipo === 'pedido');
-  await W.bajarBiblioteca();
+  await W.bajarBrutos(av.tipo === 'pedido'); parar();
+  await W.bajarBiblioteca(); parar();
   const e2 = W.estado();
   if (e2.puestoActivo === 1 && e2.puestos?.[1]?.estado === 'activo') {
     e2.puestos[1] = { estado: 'hecho', linea: 'Brutos recibidos y comprobados', dato: `${W.pedido.brutos.length} ${W.pedido.brutos.length === 1 ? 'bruto' : 'brutos'} · ${W.gbBrutos()}` };
     e2.puestoActivo = 2; e2.estado = 'En edición'; W.guardarEstado(e2); await W.sincronizar(true);
   }
 
-  await W.claude(ORDENES[av.tipo]);
+  await W.claude(ORDENES[av.tipo], av); parar();
   await W.sincronizar(true);
 
   const fin = W.estado();
@@ -313,8 +328,9 @@ async function revisarPendientes() {
   const pend = await asegurarCarpeta(pedidos, 'pendientes'), curso = await asegurarCarpeta(pedidos, 'en curso');
   const nuevos = [];
   // Cada motor solo recoge sus pedidos (destinos.json del servidor: los que se editan en el Mac)
-  const delMac = new Set(EQUIPO ? (await alServidor('/ajustes')).pedidosMac : Object.entries(leer(path.join(DATOS, 'destinos.json'), {})).filter(([, v]) => v === 'mac').map(([k]) => k));
-  const esMio = (id, sid) => (delMac.has(id) || delMac.has('s:' + sid)) === (MI_MOTOR === 'mac');
+  const marcados = EQUIPO ? new Set((await alServidor('/ajustes')).misPedidos || [])                                   // los de este Mac
+    : new Set(Object.entries(leer(path.join(DATOS, 'destinos.json'), {})).filter(([, v]) => v && v !== 'servidor').map(([k]) => k));   // los de algún Mac
+  const esMio = (id, sid) => (marcados.has(id) || marcados.has('s:' + sid)) === !!EQUIPO && !cancelado({ pedido: id, carpetaSalida: sid });
   for (const c of (await listar(pend.id)).filter(f => f.mimeType === CARPETA)) {
     const pj = await hijo(c.id, 'pedido.json'); if (!pj) continue;
     const p = await leerJSON(pj.id).catch(() => null); if (!p) continue;
@@ -333,11 +349,35 @@ async function revisarPendientes() {
   return nuevos.length ? `${nuevos.length} trabajo(s) en cola` : 'nada pendiente';
 }
 
+// Pedido cancelado: fuera los archivos temporales. Carpeta de trabajo de este equipo (copias de los brutos, transcripción,
+// recortes…) borrada; vídeos intermedios de Drive (cortes, muestras, miniaturas) a la papelera (30 días para recuperarlos).
+// Los brutos de Drive y las versiones finales NO se tocan.
+async function limpiarCancelado(av) {
+  const W = path.join(PEDIDOS, seguro(av.pedido)), hechos = [];
+  if (W.startsWith(PEDIDOS + path.sep) && fs.existsSync(W)) { fs.rmSync(W, { recursive: true, force: true }); hechos.push('carpeta de trabajo borrada'); }
+  if (av.carpetaSalida) {
+    const im = await hijo(av.carpetaSalida, 'intermedias', true).catch(() => null);
+    if (im) { await aPapelera(im.id); hechos.push('intermedias a la papelera de Drive'); }
+    await marcarCancelado(av).catch(() => {});
+  }
+  return hechos.join(' · ') || 'nada que limpiar en este equipo';
+}
+
+async function marcarCancelado(av) {
+  const ef = await hijo(av.carpetaSalida, 'estado.json');
+  const est = ef ? await leerJSON(ef.id).catch(() => ({})) : {};
+  Object.assign(est, { estado: 'Cancelado', esperaAprobacion: null, error: null, restanteSeg: 0, cancelado: est.cancelado || ahora(), actualizado: ahora() });
+  for (const p of Object.values(est.puestos || {})) if (p?.estado === 'activo') { p.estado = 'pendiente'; p.linea = 'Cancelado'; }
+  const tmp = path.join(TRABAJO, `.cancelado-${process.pid}.json`); fs.mkdirSync(TRABAJO, { recursive: true }); fs.writeFileSync(tmp, JSON.stringify(est, null, 2));
+  await subir(av.carpetaSalida, 'estado.json', tmp, 'application/json', ef?.id || null);
+  fs.rmSync(tmp, { force: true });
+}
+
 async function marcarError(av, e) {
   const ef = await hijo(av.carpetaSalida, 'estado.json');
   const est = ef ? await leerJSON(ef.id).catch(() => ({})) : {};
   if (est.error && !(e instanceof Fallo)) return;   // Claude ya ha explicado el error
-  est.error = { puesto: est.puestoActivo || 1, texto: e instanceof Fallo ? e.message : `El motor${EQUIPO ? ' del Mac Mini' : ''} se ha parado en este puesto.`, queHacer: e.queHacer || `Pulsa «Reintentar». Si vuelve a fallar, mira ${REGISTRO_DRIVE} en la carpeta Avania Reels.` };
+  est.error = { puesto: est.puestoActivo || 1, texto: e instanceof Fallo ? e.message : `El motor${EQUIPO ? ` de «${NOMBRE_EQ}»` : ''} se ha parado en este puesto.`, queHacer: e.queHacer || `Pulsa «Reintentar». Si vuelve a fallar, mira ${REGISTRO_DRIVE} en la carpeta Avania Reels.` };
   est.estado = 'Con un problema'; est.actualizado = ahora();
   const tmp = path.join(TRABAJO, `.error-${process.pid}.json`); fs.mkdirSync(TRABAJO, { recursive: true }); fs.writeFileSync(tmp, JSON.stringify(est, null, 2));
   await subir(av.carpetaSalida, 'estado.json', tmp, 'application/json', ef?.id || null);
@@ -487,17 +527,19 @@ async function prepararCarpeta(A, av, carpetaPedido) {
     }
   }
 
-  function claude(orden) {
+  function claude(orden, av = null) {
     confiar(W);
     return new Promise((ok, ko) => {
       const texto = `${orden}\n\nSigue CLAUDE.md de esta carpeta (procesa los pedidos pendientes y las aprobaciones nuevas). Trabaja solo dentro de esta carpeta.`;
       const args = ['-p', texto, '--output-format', 'text', '--permission-mode', 'acceptEdits', '--add-dir', BIB];
       const cmd = USUARIO ? (fs.existsSync('/usr/sbin/runuser') ? '/usr/sbin/runuser' : 'runuser') : 'nice';
       const pre = USUARIO ? ['-u', USUARIO, '--', 'env', `HOME=${path.join(TRABAJO, 'casa')}`, 'nice', '-n', '10', CLAUDE] : ['-n', EQUIPO ? '5' : '10', CLAUDE];
-      const salidaLog = fs.openSync(path.join(W, 'registro-claude.txt'), 'a');
+      const F_REG = path.join(W, 'registro-claude.txt');
+      const desde = fs.existsSync(F_REG) ? fs.statSync(F_REG).size : 0;   // para leer solo lo de este turno
+      const salidaLog = fs.openSync(F_REG, 'a');
       fs.writeSync(salidaLog, `\n──── ${hora()} · ${orden}\n`);
       let hijoProc;
-      try { hijoProc = spawn(cmd, [...pre, ...args], { cwd: W, stdio: ['ignore', salidaLog, salidaLog], env: { PATH: process.env.PATH, LANG: 'es_ES.UTF-8', ...(USUARIO ? {} : { HOME, USER: process.env.USER || '' }) } }); }
+      try { hijoProc = spawn(cmd, [...pre, ...args], { cwd: W, detached: true, stdio: ['ignore', salidaLog, salidaLog], env: { PATH: process.env.PATH, LANG: 'es_ES.UTF-8', ...(USUARIO ? {} : { HOME, USER: process.env.USER || '' }) } }); }
       catch (e) { return ko(new Fallo('No he podido arrancar Claude Code en el motor.', 'Hay que instalar o iniciar sesión en Claude Code del motor (README, apartado «Motor»).')); }
       log('  Claude Code trabajando…');
       // En el Mac: que no se duerma mientras edita (caffeinate se va solo cuando Claude termina)
@@ -508,14 +550,22 @@ async function prepararCarpeta(A, av, carpetaPedido) {
         if (!f || /^(respuestas\.json|correcciones)/.test(f) || /\.(tmp|part)$/.test(f)) return;
         clearTimeout(espera); espera = setTimeout(() => sincronizar(false).catch(e => log('  subida:', e.message)), 2500);
       });
-      const reloj = setTimeout(() => { hijoProc.kill('SIGTERM'); }, LIMITE_MS);
-      hijoProc.on('error', () => { clearTimeout(reloj); vigia.close(); ko(new Fallo('Claude Code no está instalado en el motor.', 'Hay que instalarlo e iniciar sesión (README, apartado «Motor»).')); });
+      // Matar a Claude y a todo lo que haya lanzado (ffmpeg, python…): van en su propio grupo de procesos
+      const matar = () => { try { process.kill(-hijoProc.pid, 'SIGTERM'); } catch { try { hijoProc.kill('SIGTERM'); } catch { } } setTimeout(() => { try { process.kill(-hijoProc.pid, 'SIGKILL'); } catch { } }, 10e3).unref(); };
+      const reloj = setTimeout(matar, LIMITE_MS);
+      // Cancelación desde la web: la web (servidor) o el aviso «cancelar» (Mac) escriben cancelados.json
+      let porCancelar = false;
+      const vigiaCancelar = fs.watch(DATOS, (_, f) => { if (f === 'cancelados.json' && !porCancelar && cancelado(av)) { porCancelar = true; log('  Pedido cancelado desde la web: paro a Claude.'); matar(); } });
+      hijoProc.on('error', () => { clearTimeout(reloj); vigia.close(); vigiaCancelar.close(); ko(new Fallo('Claude Code no está instalado en el motor.', 'Hay que instalarlo e iniciar sesión (README, apartado «Motor»).')); });
       hijoProc.on('exit', (codigo, senal) => {
-        clearTimeout(reloj); clearTimeout(espera); vigia.close(); fs.closeSync(salidaLog);
-        const reg = fs.readFileSync(path.join(W, 'registro-claude.txt'), 'utf8').slice(-3000);
+        clearTimeout(reloj); clearTimeout(espera); vigia.close(); vigiaCancelar.close(); fs.closeSync(salidaLog);
+        if (porCancelar) return ko(new Cancelado());
+        const reg = fs.readFileSync(F_REG).subarray(desde).toString('utf8').slice(-3000);
         if (codigo === 0) return ok();
-        if (/log ?in|login|authenticat|API key/i.test(reg)) return ko(new Fallo('Claude Code del motor no tiene la sesión iniciada.', 'Inicia sesión en Claude Code del motor (README, apartado «Motor») y pulsa Reintentar.'));
-        ko(new Error(senal ? `Claude Code se ha pasado de tiempo (${LIMITE_MS / 60e3} min)` : `Claude Code ha terminado con error (${codigo})`));
+        if (/not logged in|please run \/login|invalid api key|authentication_error|OAuth token has expired/i.test(reg)) return ko(new Fallo('Claude Code del motor no tiene la sesión iniciada.', 'Inicia sesión en Claude Code del motor (README, apartado «Motor») y pulsa Reintentar.'));
+        if (senal) return ko(new Error(`Claude Code se ha pasado de tiempo (${LIMITE_MS / 60e3} min)`));
+        const ultimo = reg.trim().split('\n').slice(-3).join(' ').slice(0, 220);
+        ko(new Fallo(`Claude Code ha terminado con error (${codigo}).`, `Pulsa «Reintentar». Si se repite, avisa a Claude. Último mensaje de Claude Code: «${ultimo || 'ninguno'}»`));
       });
     });
   }
@@ -553,7 +603,11 @@ function confiar(W) {
   const casa = USUARIO ? path.join(TRABAJO, 'casa') : HOME;
   const f = process.env.MOTOR_CONFIG_CLAUDE || path.join(casa, '.claude.json');   // MOTOR_CONFIG_CLAUDE: solo pruebas
   fs.mkdirSync(path.dirname(f), { recursive: true });
-  const c = leer(f, {});
+  let c = {};
+  if (fs.existsSync(f)) {   // es la configuración de Claude Code (en el Mac, la de Pascual, con su sesión): si no se lee bien, no se toca
+    try { c = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { log('  No puedo leer ' + f + ': no marco la carpeta como de confianza.'); return; }
+    if (!c || typeof c !== 'object' || Array.isArray(c)) return;
+  }
   c.projects = c.projects || {};
   const p = c.projects[W] = c.projects[W] || {};
   if (p.hasTrustDialogAccepted === true) return;
@@ -570,8 +624,8 @@ function confiar(W) {
 function instrucciones(W) {
   const rutas = t => t.split('/srv/avania-reels').join(TRABAJO);
   let md = rutas(fs.readFileSync(path.join(AQUI, 'CLAUDE.md'), 'utf8'));
-  if (EQUIPO) md = md.replace('Te lanza el motor de Avania Reels del servidor', 'Te lanza el motor de Avania Reels del **Mac Mini** de Pascual')
-    .replace(/7\. El servidor tiene 2 procesadores[^\n]*\n[^\n]*\n/, '7. Estás en el Mac Mini (no en el servidor): puedes usar todos los procesadores (sin `-threads 2`). Aun así, un solo\n   ffmpeg a la vez. Para intermedias, calidad baja y rápida (`-preset veryfast -crf 28`, 720 px de ancho como mucho).\n');
+  if (EQUIPO) md = md.replace('Te lanza el motor de Avania Reels del servidor', `Te lanza el motor de Avania Reels de un **Mac** de Pascual («${NOMBRE_EQ}»)`)
+    .replace(/7\. El servidor tiene 2 procesadores[^\n]*\n[^\n]*\n/, '7. Estás en un Mac de Pascual (no en el servidor): puedes usar todos los procesadores (sin `-threads 2`). Aun así, un solo\n   ffmpeg a la vez. Para intermedias, calidad baja y rápida (`-preset veryfast -crf 28`, 720 px de ancho como mucho).\n');
   fs.writeFileSync(path.join(W, 'CLAUDE.md'), md);
   fs.copyFileSync(path.join(AQUI, 'estado-json.md'), path.join(W, 'estado-json.md'));
   const per = JSON.parse(rutas(fs.readFileSync(path.join(AQUI, 'permisos-claude.json'), 'utf8')));
@@ -591,12 +645,12 @@ function instrucciones(W) {
   fs.writeFileSync(path.join(W, '.claude', 'settings.json'), JSON.stringify(per, null, 2));
 }
 
-// ───────────────────────── Mac Mini: escuchar al servidor ─────────────────────────
+// ───────────────────────── Mac: escuchar al servidor ─────────────────────────
 // Una conexión que se queda abierta (Server-Sent Events). Si se corta (wifi, reinicio del servidor), se vuelve a abrir.
 // No pregunta cada X minutos: los avisos llegan solos por la conexión.
 function versionLocal() { try { return execFileSync('git', ['-C', path.dirname(AQUI), 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(); } catch { return ''; } }
 async function escuchar() {
-  if (!EQUIPO) { console.log('Este equipo no está emparejado como Mac Mini (falta ' + F_EQUIPO + ').'); process.exitCode = 2; return; }
+  if (!EQUIPO) { console.log('Este equipo no está emparejado (falta ' + F_EQUIPO + ').'); process.exitCode = 2; return; }
   let trabajando = null, otraVuelta = false, espera = 5e3;
   const despertar = () => {
     if (trabajando) { otraVuelta = true; return; }
@@ -634,6 +688,12 @@ async function escuchar() {
             await alServidor('/recibido', { nombre: d.nombre }).catch(() => {});
             log('Aviso recibido:', d.aviso.tipo, d.aviso.pedido);
             despertar();
+          } else if (ev === 'cancelar' || (ev === 'hola' && d.cancelados)) {
+            const c = leer(F_CANCELADOS, {}); Object.assign(c, ev === 'hola' ? d.cancelados : { [d.pedido]: ahora(), ...(d.carpetaSalida ? { ['s:' + d.carpetaSalida]: ahora() } : {}) });
+            escribir(F_CANCELADOS, c);
+            for (const f of enCola(COLA)) { const x = leer(path.join(COLA, f), null); if (x?.tipo !== 'cancelar' && cancelado(x)) fs.rmSync(path.join(COLA, f), { force: true }); }
+            if (ev === 'cancelar') log('Pedido cancelado desde la web:', d.pedido);
+            if (ev === 'hola') nueva(d.version);
           } else if (ev === 'hola' || ev === 'version') nueva(d.version);
         }
       }
@@ -708,7 +768,7 @@ if (orden === 'atender') {
 } else if (orden === 'estado') {
   const u = leer(F_ULTIMO, null), enMarcha = fs.existsSync(F_CERROJO);
   console.log([
-    `Motor de Avania Reels${EQUIPO ? ' (Mac Mini)' : ''}: ${pausado() ? 'EN PAUSA (avania-reels-motor seguir para activarlo)' : 'activo'}${enMarcha ? ' · trabajando ahora' : ''}`,
+    `Motor de Avania Reels${EQUIPO ? ` (${NOMBRE_EQ})` : ''}: ${pausado() ? 'EN PAUSA (avania-reels-motor seguir para activarlo)' : 'activo'}${enMarcha ? ' · trabajando ahora' : ''}`,
     `Avisos en cola: ${enCola(COLA).length} · esperando por la pausa: ${enCola(ESPERA).length} · fallidos: ${enCola(FALLIDOS).length}`,
     u ? `Último: ${new Date(u.cuando).toLocaleString('es-ES', { timeZone: 'Europe/Madrid' })} · ${u.pedido} · ${u.bien ? 'bien' : 'MAL'} · ${u.texto || ''}` : 'Aún no ha hecho ningún trabajo.',
   ].join('\n'));

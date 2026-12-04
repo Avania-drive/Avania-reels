@@ -2,7 +2,7 @@
 import * as D from './drive.js';
 import * as K from './catalogo.js';
 import { analizar, tam, dur, esVideo } from './brutos.js';
-import { S, $, $$, esc, uid, slug, hoy, aviso, fallo, carpeta, guardarBorrador, nuevoBorrador, estilo, paleta, guardarClientes } from './estado.js';
+import { S, $, $$, esc, uid, slug, hoy, aviso, fallo, carpeta, guardarBorrador, nuevoBorrador, estilo, paleta, guardarClientes, equipos, equipo } from './estado.js';
 import { ir, elegirCarpeta, avisoSinDrive } from './main.js';
 
 const RT = new Map();   // uid → { file, estado, cargado, total, vel, ctrl }
@@ -44,18 +44,18 @@ export async function vistaNuevo(caja) {
     <div class="ed-opciones">${Object.entries(K.OPCIONES).map(([k, o]) => `<div class="opc"><b>${o.titulo}</b><div class="seg">${o.valores.map(v => `<button type="button" data-o="${k}" data-val="${esc(v)}" class="${b.opciones[k] === v ? 'on' : ''}">${esc(v)}</button>`).join('')}</div></div>`).join('')}</div>
     <p class="muted peq">Regla fija: los colores elegidos son de los gráficos, no de la imagen. Si eliges «No tocar», el motor no corrige la grabación.</p>
   </section>
-  ${S.servidor?.mac ? `<section class="col ed-card">
+  ${equipos().length ? `<section class="col ed-card">
     <h2>Dónde se edita</h2>
-    <div class="seg" id="oMotor"><button type="button" data-m="servidor">Servidor</button><button type="button" data-m="mac"><span class="punto ${S.servidor.mac.conectado ? 'on' : ''}"></span>${esc(S.servidor.mac.nombre || 'Mac Mini')}</button></div>
+    <div class="seg" id="oMotor"><button type="button" data-m="servidor">Servidor</button>${equipos().map(e => `<button type="button" data-m="${esc(e.id)}"><span class="punto ${e.conectado ? 'on' : ''}"></span>${esc(e.nombre)}</button>`).join('')}</div>
     <p class="muted peq" id="oMotorNota"></p>
   </section>` : ''}`;
   if ($('#oMotor')) {
     const pintaMotor = () => {
-      const m = motorDe(b), mac = S.servidor.mac;
+      const m = motorDe(b), e = equipo(m);
       $$('#oMotor [data-m]').forEach(x => x.classList.toggle('on', x.dataset.m === m));
-      $('#oMotorNota').textContent = m === 'servidor' ? 'Siempre encendido. Va algo más lento que el Mac Mini.'
-        : mac.conectado ? `El Mac Mini está conectado${mac.trabajando ? ` (ahora edita «${mac.trabajando}»; este pedido esperará su turno)` : ''}.`
-        : 'El Mac Mini no está conectado ahora. Si lo eliges, el pedido espera a que se encienda (o lo pasas al servidor desde la sala de edición).';
+      $('#oMotorNota').textContent = !e ? 'Siempre encendido. Va algo más lento que un Mac.'
+        : e.conectado ? `«${e.nombre}» está conectado${e.trabajando ? ` (ahora edita «${e.trabajando}»; este pedido esperará su turno)` : ''}.`
+        : `«${e.nombre}» no está conectado ahora. Si lo eliges, el pedido espera a que se encienda (o lo pasas a otro equipo desde la sala de edición).`;
     };
     $$('#oMotor [data-m]').forEach(x => x.onclick = () => { b.motor = x.dataset.m; try { localStorage.setItem('editor-motor', b.motor); } catch { } guardarBorrador(); pintaMotor(); pintarSeleccion(); });
     pintaMotor();
@@ -226,7 +226,7 @@ export function pintarBarra(ver) {
   const subiendo = b.brutos.filter(x => !x.driveId).length;
   bar.innerHTML = `<div class="resumen">
       <span><b>${esc(b.datos.nombre || 'Pedido sin nombre')}</b>${b.datos.cliente ? ' · ' + esc(b.datos.cliente) : ''}</span>
-      <span class="muted">${b.brutos.length} bruto(s)${subiendo ? ` · ${subiendo} sin subir` : ''} · ${esc(b.estilo.principal || 'sin estilo')} · ${b.colores.paleta ? esc(paleta(b.colores.paleta)?.nombre || '') : 'sin paleta'}${motorDe(b) === 'mac' ? ' · en el Mac Mini' : ''}</span>
+      <span class="muted">${b.brutos.length} bruto(s)${subiendo ? ` · ${subiendo} sin subir` : ''} · ${esc(b.estilo.principal || 'sin estilo')} · ${b.colores.paleta ? esc(paleta(b.colores.paleta)?.nombre || '') : 'sin paleta'}${equipo(motorDe(b)) ? ` · en «${esc(equipo(motorDe(b)).nombre)}»` : ''}</span>
     </div>
     <span class="faltan" title="${esc(faltan.join('\n'))}">${faltan.length ? `Falta: ${esc(faltan[0])}${faltan.length > 1 ? ` (+${faltan.length - 1})` : ''}` : '<span class="ok-txt">Todo listo</span>'}</span>
     <button type="button" class="btn ghost" id="bDescartar" title="Empezar un pedido nuevo desde cero">Descartar</button>
@@ -250,10 +250,10 @@ export function queFalta() {
 }
 
 // ───────── Enviar a edición ─────────
-// Motor elegido: el del borrador o, si no, el último que se usó. Sin Mac Mini emparejado, siempre el servidor.
+// Motor elegido: el del borrador o, si no, el último que se usó. Si ese equipo ya no existe, el servidor.
 export function motorDe(b) {
   let m = b.motor; if (!m) try { m = localStorage.getItem('editor-motor'); } catch { }
-  return S.servidor?.mac && m === 'mac' ? 'mac' : 'servidor';
+  return equipo(m) ? m : 'servidor';
 }
 export function pedidoJSON(b, rutas) {
   const p = paleta(b.colores.paleta);
@@ -327,7 +327,7 @@ async function enviar() {
     await anotarPedido({ id: b.id, cliente: p.cliente, nombre: p.nombre, enviado: p.enviado, salidaId: salida.id, pedidoCarpetaId: carpetaPedido.id, motor: p.motor, estilo: [p.estilo.principal, ...p.estilo.complementos].join(' + ') });
     localStorage.setItem('editor-ultimo-pedido', JSON.stringify(p));
     nuevoBorrador(); RT.clear();
-    aviso(p.motor === 'mac' && !S.servidor?.mac?.conectado ? 'Pedido enviado al Mac Mini. Empezará en cuanto el Mac se conecte.' : `Pedido enviado${p.motor === 'mac' ? ' al Mac Mini' : ''}. El motor empieza en cuanto recibe el aviso (normalmente en menos de un minuto).`, 'ok', 9000);
+    { const e = equipo(p.motor); aviso(e && !e.conectado ? `Pedido enviado a «${e.nombre}». Empezará en cuanto se conecte.` : `Pedido enviado${e ? ` a «${e.nombre}»` : ''}. El motor empieza en cuanto recibe el aviso (normalmente en menos de un minuto).`, 'ok', 9000); }
     ir('pedido/' + encodeURIComponent(b.id));
   } catch (e) { fallo(e); btn.disabled = false; btn.textContent = 'Enviar a edición'; }
 }

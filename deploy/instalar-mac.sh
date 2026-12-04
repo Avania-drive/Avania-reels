@@ -1,5 +1,5 @@
 #!/bin/bash
-# Avania Reels · instala (o pone al día) el motor en el Mac Mini. Se ejecuta en el Terminal del Mac, con tu usuario normal:
+# Avania Reels · instala (o pone al día) el motor en un Mac (Mac Mini, MacBook…). Se ejecuta en el Terminal del Mac, con tu usuario normal:
 #
 #   curl -fsSL https://raw.githubusercontent.com/Avania-drive/Avania-reels/main/deploy/instalar-mac.sh | bash
 #
@@ -18,7 +18,7 @@ PLIST="$HOME/Library/LaunchAgents/$ETQ.plist"
 paso() { printf '\n\033[1;36m▸ %s\033[0m\n' "$1"; }
 pregunta() { local r; read -r -p "$1 " r </dev/tty; echo "$r"; }
 
-[ "$(uname)" = Darwin ] || { echo "Esto es para el Mac Mini (macOS)."; exit 1; }
+[ "$(uname)" = Darwin ] || { echo "Esto es para un Mac (macOS)."; exit 1; }
 [ "$(id -u)" != 0 ] || { echo "Ejecútalo con tu usuario normal, sin sudo."; exit 1; }
 
 paso "1/7 · Herramientas (Homebrew)"
@@ -54,9 +54,9 @@ paso "5/7 · Emparejar este Mac con $SERVIDOR"
 if [ -f "$M/equipo.json" ] && security find-generic-password -s avania-reels-motor -a equipo >/dev/null 2>&1 && [ "$1" != "--emparejar" ]; then
   echo "Ya estaba emparejado (para emparejarlo otra vez: añade --emparejar al final de la orden)."
 else
-  echo "En el Editor (reels.goavania.com/editor) → Ajustes → «Motor en el Mac Mini» → «Añadir Mac Mini» te sale un código."
+  echo "En el Editor (reels.goavania.com/editor) → Ajustes → «Motor en tus Mac» → «Añadir un Mac» te sale un código."
   CODIGO="$(pregunta 'Escribe aquí ese código:')"
-  NOMBRE="$(scutil --get ComputerName 2>/dev/null || echo 'Mac Mini')"
+  NOMBRE="$(scutil --get ComputerName 2>/dev/null || echo 'Mac')"
   RESP="$(curl -fsS -X POST -H 'Content-Type: application/json' --data "$(node -e 'console.log(JSON.stringify({codigo:process.argv[1],nombre:process.argv[2]}))' "$CODIGO" "$NOMBRE")" "$SERVIDOR/editor/equipo/emparejar")" \
     || { echo "El servidor no acepta el código (¿caducado o mal escrito?). Pide otro en Ajustes y vuelve a lanzar el instalador."; exit 1; }
   LLAVE="$(printf '%s' "$RESP" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>process.stdout.write(JSON.parse(d).llave||""))')"
@@ -102,7 +102,7 @@ launchctl bootstrap "gui/$(id -u)" "$PLIST"
 
 paso "7/7 · Que el Mac no se duerma"
 echo "Mientras edita, el motor ya impide que el Mac se duerma. Pero si se duerme sin trabajo, los pedidos esperan a que lo despiertes."
-R="$(pregunta '¿Quieres que el Mac Mini no se duerma nunca con corriente (la pantalla sí se apaga)? Te pedirá la contraseña del Mac. [s/n]')"
+R="$(pregunta '¿Quieres que este Mac no se duerma nunca con corriente (la pantalla sí se apaga)? Te pedirá la contraseña del Mac. [s/n]')"
 case "$R" in s|S|si|sí|Sí) sudo pmset -c sleep 0 disksleep 0 && echo "Hecho.";; *) echo "Lo dejo como estaba.";; esac
 
 echo
@@ -111,5 +111,5 @@ if [ -d "$HOME/.claude" ] && "$CLAUDE_BIN" -p "Responde solo: listo" >/dev/null 
 else
   echo "Falta un paso (solo una vez): escribe  claude  , dentro escribe  /login  , entra con tu cuenta de Claude y sal con  /exit ."
 fi
-echo "✓ Motor del Mac Mini instalado. En el Editor, Ajustes → «Motor en el Mac Mini» tiene que salir «conectado»."
+echo "✓ Motor instalado en este Mac. En el Editor, Ajustes → «Motor en tus Mac» tiene que salir «conectado»."
 echo "  Comprobación completa: avania-reels-motor prueba     ·     Registro: $T/motor.log"

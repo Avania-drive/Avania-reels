@@ -2,8 +2,8 @@
 // - Conexión con Google Drive: inicio de sesión con Google (solo cuentas permitidas), guarda el permiso
 //   (refresh token) en /datos (fuera de git) y da al navegador accesos de 1 hora para hablar con Drive.
 // - Recibe los avisos de la web («pedido enviado», «aprobado»…) y despierta al motor (cola, uno a la vez).
-// - Motor en el Mac Mini (opcional): el Mac se conecta a /editor/equipo/escuchar (conexión que se queda abierta, sin
-//   preguntar cada X minutos) y recibe por ahí los avisos de los pedidos que se editan en el Mac.
+// - Motor en los Mac (opcional, uno o varios: Mac Mini, MacBook…): cada uno se conecta a /editor/equipo/escuchar (conexión
+//   que se queda abierta, sin preguntar cada X minutos) y recibe por ahí los avisos de los pedidos que se editan en él.
 // Todo va detrás de la sesión de reels.goavania.com (nginx auth_request); la cabecera X-Usuario la pone nginx.
 // Excepción: /editor/equipo/* (lo usa el Mac, sin sesión): se entra con la llave del equipo que se da al emparejarlo.
 import http from 'node:http';
@@ -18,16 +18,15 @@ const F_TOKENS = path.join(DIR, 'google-tokens.json');    // { email: { refresh,
 const F_CUENTAS = path.join(DIR, 'cuentas.json');         // cuentas de Google permitidas
 const F_MOTOR = path.join(DIR, 'motor.json');             // { cuenta, pausado }
 const COLA = path.join(DIR, 'avisos');                    // avisos recibidos (los atiende el motor del servidor)
-const COLA_MAC = path.join(DIR, 'avisos-mac');            // avisos para el motor del Mac Mini (se le mandan al conectarse)
-const F_EQUIPOS = path.join(DIR, 'equipos.json');         // { mac: { nombre, huella (sha256 de su llave), alta } }
-const F_DESTINOS = path.join(DIR, 'destinos.json');       // dónde se edita cada pedido: { "<pedido>": "mac", "s:<salidaId>": "mac" }
-const F_VERSION = path.join(DIR, 'version');              // commit publicado (lo escribe actualizar.sh): el Mac se actualiza solo
-const F_ULTIMO_MAC = path.join(DIR, 'motor-ultimo-mac.json');
-const MOTORES = ['servidor', 'mac'];
+const F_EQUIPOS = path.join(DIR, 'equipos.json');         // { <id>: { nombre, huella (sha256 de su llave), alta } } · cola de cada uno: avisos-<id>/
+const F_DESTINOS = path.join(DIR, 'destinos.json');       // dónde se edita cada pedido: { "<pedido>": "<id>", "s:<salidaId>": "<id>" } (sin entrada = servidor)
+const F_VERSION = path.join(DIR, 'version');              // commit publicado (lo escribe actualizar.sh): los Mac se actualizan solos
+const F_ULTIMOS = path.join(DIR, 'equipos-ultimo.json');  // último trabajo de cada equipo
+const F_CANCELADOS = path.join(DIR, 'cancelados.json');   // pedidos cancelados: { "<pedido>": fecha, "s:<salidaId>": fecha } (el motor lo vigila)
 const BASE = process.env.BASE_URL || 'https://reels.goavania.com';
 const VUELTA = BASE + '/editor/api/google/vuelta';
 const SCOPES = 'openid email https://www.googleapis.com/auth/drive';
-fs.mkdirSync(COLA, { recursive: true }); fs.mkdirSync(COLA_MAC, { recursive: true });
+fs.mkdirSync(COLA, { recursive: true });
 
 const leer = (f, def) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return def; } };
 const escribir = (f, d) => { fs.writeFileSync(f + '.tmp', JSON.stringify(d, null, 2), { mode: 0o600 }); fs.renameSync(f + '.tmp', f); };
@@ -75,74 +74,96 @@ function cuentaPara() {
 }
 
 // ───────── Dónde se edita cada pedido y cola de cada motor ─────────
-const destinoDe = (pedido, salidaId) => { const d = leer(F_DESTINOS, {}); return d[pedido] || (salidaId && d['s:' + salidaId]) || 'servidor'; };
+// Motores: «servidor» o el id de un equipo emparejado (Mac Mini, MacBook…). Cada equipo tiene su cola.
+const listaEquipos = () => leer(F_EQUIPOS, {});
+const esMotor = m => m === 'servidor' || (typeof m === 'string' && /^[\w-]{2,40}$/.test(m) && !!listaEquipos()[m]);
+const colaDe = m => m === 'servidor' ? COLA : path.join(DIR, m === 'mac' ? 'avisos-mac' : 'avisos-' + m);
+const colas = () => ['servidor', ...Object.keys(listaEquipos())];
+const enCola = m => { try { return fs.readdirSync(colaDe(m)).filter(f => f.endsWith('.json')).sort(); } catch { return []; } };
+const destinoDe = (pedido, salidaId) => { const d = leer(F_DESTINOS, {}); const m = d[pedido] || (salidaId && d['s:' + salidaId]); return esMotor(m) ? m : 'servidor'; };
 function fijarDestino(pedido, salidaId, motor) {
-  if (!MOTORES.includes(motor)) return;
+  if (!esMotor(motor)) return;
   const d = leer(F_DESTINOS, {});
   for (const k of [pedido, salidaId && 's:' + salidaId]) if (k) { if (motor === 'servidor') delete d[k]; else d[k] = motor; }
   escribir(F_DESTINOS, d);
 }
+const canceladoP = (pedido, salidaId) => { const c = leer(F_CANCELADOS, {}); return !!(c[pedido] || (salidaId && c['s:' + salidaId])); };
 const nombreAviso = () => `${Date.now()}-${crypto.randomBytes(3).toString('hex')}.json`;
 function encolar(av, motor) {
-  motor = MOTORES.includes(motor) ? motor : destinoDe(av.pedido, av.carpetaSalida);
-  const nombre = nombreAviso();
-  escribir(path.join(motor === 'mac' ? COLA_MAC : COLA, nombre), av);
-  if (motor === 'mac') mandarAlMac();
+  if (canceladoP(av.pedido, av.carpetaSalida)) return null;   // pedido cancelado: nada más para el motor
+  motor = esMotor(motor) ? motor : destinoDe(av.pedido, av.carpetaSalida);
+  fs.mkdirSync(colaDe(motor), { recursive: true });
+  escribir(path.join(colaDe(motor), nombreAviso()), av);
+  if (motor !== 'servidor') mandarA(motor);
   return motor;
 }
-// Al cambiar de motor, lo que esperaba en la cola del otro se pasa a la nueva
+// Al cambiar de motor, lo que esperaba en otra cola pasa a la nueva
 function pasarCola(pedido, salidaId, motor) {
-  const [de, a] = motor === 'mac' ? [COLA, COLA_MAC] : [COLA_MAC, COLA];
   let n = 0;
-  for (const f of fs.readdirSync(de).filter(x => x.endsWith('.json'))) {
-    const av = leer(path.join(de, f), null);
-    if (av && (av.pedido === pedido || (salidaId && av.carpetaSalida === salidaId))) { fs.renameSync(path.join(de, f), path.join(a, f)); n++; }
+  fs.mkdirSync(colaDe(motor), { recursive: true });
+  for (const m of colas()) {
+    if (m === motor) continue;
+    for (const f of enCola(m)) {
+      const av = leer(path.join(colaDe(m), f), null);
+      if (av && (av.pedido === pedido || (salidaId && av.carpetaSalida === salidaId))) { fs.renameSync(path.join(colaDe(m), f), path.join(colaDe(motor), f)); n++; }
+    }
   }
-  if (n && motor === 'mac') mandarAlMac();
+  if (n && motor !== 'servidor') mandarA(motor);
   return n;
 }
 
-// ───────── Equipos (Mac Mini) ─────────
+// ───────── Equipos (Macs con el motor) ─────────
 const huella = k => crypto.createHash('sha256').update(String(k)).digest('hex');
 const codigos = new Map();          // código de emparejar → { hasta, intentos }
-const conexiones = new Set();       // respuestas abiertas de /editor/equipo/escuchar
-const enviados = new Set();         // avisos ya mandados por la conexión actual (se repiten al reconectar hasta que el Mac dice «recibido»)
-const macVivo = { visto: null, trabajando: null, version: null };
+const vivos = new Map();            // id → { res (conexión abierta), enviados, visto, trabajando, version }
+const vivo = id => { if (!vivos.has(id)) vivos.set(id, { res: null, enviados: new Set(), visto: null, trabajando: null, version: null }); return vivos.get(id); };
 function equipoDe(req) {
   const k = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
   if (!/^[a-f0-9]{64}$/.test(k)) return null;
-  const e = leer(F_EQUIPOS, {}).mac;
-  if (!e || !crypto.timingSafeEqual(Buffer.from(huella(k)), Buffer.from(e.huella))) return null;
-  return e;
+  const h = Buffer.from(huella(k));
+  for (const [id, e] of Object.entries(listaEquipos())) if (e.huella && crypto.timingSafeEqual(h, Buffer.from(e.huella))) return { id, ...e };
+  return null;
 }
 const version = () => { try { return fs.readFileSync(F_VERSION, 'utf8').trim(); } catch { return null; } };
 function sse(res, evento, datos) { try { res.write(`event: ${evento}\ndata: ${JSON.stringify(datos)}\n\n`); } catch { } }
-function mandarAlMac() {
-  if (!conexiones.size || leer(F_MOTOR, {}).pausado) return;
-  for (const f of fs.readdirSync(COLA_MAC).filter(x => x.endsWith('.json')).sort()) {
-    if (enviados.has(f)) continue;
-    const av = leer(path.join(COLA_MAC, f), null); if (!av) continue;
-    enviados.add(f);
-    for (const r of conexiones) sse(r, 'aviso', { nombre: f, aviso: av });
+function mandarA(id) {
+  const v = vivos.get(id);
+  if (!v?.res || leer(F_MOTOR, {}).pausado) return;
+  for (const f of enCola(id)) {
+    if (v.enviados.has(f)) continue;
+    const av = leer(path.join(colaDe(id), f), null); if (!av) continue;
+    v.enviados.add(f); sse(v.res, 'aviso', { nombre: f, aviso: av });
   }
 }
-function estadoMac() {
-  const e = leer(F_EQUIPOS, {}).mac;
-  if (!e) return null;
-  return { nombre: e.nombre, alta: e.alta, conectado: conexiones.size > 0, visto: conexiones.size ? new Date().toISOString() : macVivo.visto,
-    trabajando: conexiones.size ? macVivo.trabajando : null, ultimo: leer(F_ULTIMO_MAC, null),
-    enCola: fs.readdirSync(COLA_MAC).filter(f => f.endsWith('.json')).length, actualizado: !macVivo.version || !version() || macVivo.version === version() };
+const mandarATodos = () => { for (const id of Object.keys(listaEquipos())) mandarA(id); };
+function estadoEquipos() {
+  const ult = leer(F_ULTIMOS, {});
+  return Object.entries(listaEquipos()).map(([id, e]) => {
+    const v = vivos.get(id) || {}, con = !!v.res;
+    return { id, nombre: e.nombre, alta: e.alta, conectado: con, visto: con ? new Date().toISOString() : v.visto || e.visto || null,
+      trabajando: con ? v.trabajando || null : null, ultimo: ult[id] || null, enCola: enCola(id).length,
+      actualizado: !v.version || !version() || v.version === version() };
+  });
 }
 // Latido cada 25 s (que ningún intermediario corte la conexión) y aviso de versión nueva
 let versionVista = version();
 setInterval(() => {
   const v = version();
-  for (const r of conexiones) { try { r.write(': latido\n\n'); } catch { } if (v && v !== versionVista) sse(r, 'version', { version: v }); }
+  for (const x of vivos.values()) if (x.res) { try { x.res.write(': latido\n\n'); } catch { } if (v && v !== versionVista) sse(x.res, 'version', { version: v }); }
   versionVista = v;
 }, 25e3).unref();
+function quitarEquipo(id) {
+  const eq = listaEquipos(); if (!eq[id]) return;
+  delete eq[id]; escribir(F_EQUIPOS, eq);
+  const v = vivos.get(id); if (v?.res) v.res.end(); vivos.delete(id);
+  // sus pedidos y lo que esperaba en su cola vuelven al servidor
+  const d = leer(F_DESTINOS, {}); for (const k of Object.keys(d)) if (d[k] === id) delete d[k]; escribir(F_DESTINOS, d);
+  try { for (const f of fs.readdirSync(colaDe(id))) fs.renameSync(path.join(colaDe(id), f), path.join(COLA, f)); fs.rmdirSync(colaDe(id)); } catch { }
+}
 
 async function rutaEquipo(req, res, p) {
-  // Emparejar: el Mac manda el código de un solo uso que enseña Ajustes y recibe su llave (solo se ve aquí, una vez)
+  // Emparejar: el Mac manda el código de un solo uso que enseña Ajustes y recibe su llave (solo se ve aquí, una vez).
+  // Si ya había un equipo con el mismo nombre (se vuelve a emparejar el mismo Mac), se le cambia la llave.
   if (p === '/emparejar' && req.method === 'POST') {
     const { codigo, nombre } = await cuerpo(req, 2048);
     const c = String(codigo || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -150,34 +171,41 @@ async function rutaEquipo(req, res, p) {
     const x = codigos.get(c);
     if (!x) { for (const v of codigos.values()) if (++v.intentos > 10) codigos.clear(); return json(res, 403, { ok: false, error: 'Código no válido o caducado. Pide otro en Ajustes del Editor.' }); }
     codigos.clear();
+    const nom = String(nombre || 'Mac').replace(/[\x00-\x1f]/g, '').trim().slice(0, 60) || 'Mac';
+    const eq = listaEquipos();
+    const id = Object.keys(eq).find(k => eq[k].nombre === nom) || 'eq' + crypto.randomBytes(3).toString('hex');
     const llave = crypto.randomBytes(32).toString('hex');
-    const eq = leer(F_EQUIPOS, {});
-    eq.mac = { nombre: String(nombre || 'Mac Mini').slice(0, 60), huella: huella(llave), alta: new Date().toISOString() };
+    eq[id] = { nombre: nom, huella: huella(llave), alta: new Date().toISOString() };
     escribir(F_EQUIPOS, eq);
-    for (const r of conexiones) r.end();   // si había otro Mac conectado con la llave anterior, fuera
-    return json(res, 200, { ok: true, llave });
+    const v = vivos.get(id); if (v?.res) v.res.end();   // si estaba conectado con la llave anterior, fuera
+    return json(res, 200, { ok: true, llave, id });
   }
   const eq = equipoDe(req);
   if (!eq) return json(res, 401, { ok: false, error: 'Este Mac no está emparejado (o lo han quitado en Ajustes).' });
+  const v = vivo(eq.id);
   if (p === '/escuchar') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
-    for (const r of conexiones) r.end();   // una sola conexión por Mac: la nueva manda
-    conexiones.clear(); enviados.clear(); conexiones.add(res);
-    macVivo.version = String(req.headers['x-version'] || '') || null;
-    sse(res, 'hola', { version: version(), pausado: !!leer(F_MOTOR, {}).pausado });
-    mandarAlMac();
-    req.on('close', () => { conexiones.delete(res); macVivo.visto = new Date().toISOString(); if (!conexiones.size) enviados.clear(); });
+    if (v.res) v.res.end();   // una sola conexión por equipo: la nueva manda
+    v.res = res; v.enviados = new Set();
+    v.version = String(req.headers['x-version'] || '') || null;
+    sse(res, 'hola', { version: version(), pausado: !!leer(F_MOTOR, {}).pausado, id: eq.id, nombre: eq.nombre, cancelados: leer(F_CANCELADOS, {}) });
+    mandarA(eq.id);
+    req.on('close', () => { if (v.res === res) { v.res = null; v.visto = new Date().toISOString(); } });
     return;
   }
   if (p === '/recibido' && req.method === 'POST') {
     const { nombre } = await cuerpo(req, 2048);
-    if (/^[\w.-]{5,80}\.json$/.test(String(nombre || ''))) fs.rmSync(path.join(COLA_MAC, nombre), { force: true });
+    if (/^[\w.-]{5,80}\.json$/.test(String(nombre || ''))) fs.rmSync(path.join(colaDe(eq.id), nombre), { force: true });
     return json(res, 200, { ok: true });
   }
   if (p === '/ultimo' && req.method === 'POST') {
     const d = await cuerpo(req, 8192);
-    macVivo.trabajando = d.trabajando ? String(d.trabajando).slice(0, 140) : null;
-    if (d.ultimo && typeof d.ultimo === 'object') escribir(F_ULTIMO_MAC, { cuando: new Date().toISOString(), pedido: String(d.ultimo.pedido || '').slice(0, 140), tipo: String(d.ultimo.tipo || '').slice(0, 30), bien: !!d.ultimo.bien, texto: String(d.ultimo.texto || '').slice(0, 300) });
+    v.trabajando = d.trabajando ? String(d.trabajando).slice(0, 140) : null;
+    if (d.ultimo && typeof d.ultimo === 'object') {
+      const u = leer(F_ULTIMOS, {});
+      u[eq.id] = { cuando: new Date().toISOString(), pedido: String(d.ultimo.pedido || '').slice(0, 140), tipo: String(d.ultimo.tipo || '').slice(0, 30), bien: !!d.ultimo.bien, texto: String(d.ultimo.texto || '').slice(0, 300) };
+      escribir(F_ULTIMOS, u);
+    }
     return json(res, 200, { ok: true });
   }
   if (p === '/token' && req.method === 'POST') {
@@ -186,8 +214,8 @@ async function rutaEquipo(req, res, p) {
     return json(res, 200, { ok: true, token: a.token, hasta: a.hasta });
   }
   if (p === '/ajustes') {
-    const m = leer(F_MOTOR, {}), d = leer(F_DESTINOS, {});
-    return json(res, 200, { ok: true, raiz: m.raiz || null, pausado: !!m.pausado, version: version(), pedidosMac: Object.keys(d).filter(k => d[k] === 'mac') });
+    const m = leer(F_MOTOR, {}), d = leer(F_DESTINOS, {}), mios = Object.keys(d).filter(k => d[k] === eq.id);
+    return json(res, 200, { ok: true, raiz: m.raiz || null, pausado: !!m.pausado, version: version(), id: eq.id, nombre: eq.nombre, misPedidos: mios, pedidosMac: mios });
   }
   json(res, 404, { ok: false });
 }
@@ -206,7 +234,7 @@ http.createServer(async (req, res) => {
       const c = cliente(), tokens = leer(F_TOKENS, {}), m = leer(F_MOTOR, {});
       return json(res, 200, { ok: true, usuario, clienteGoogle: !!c, clientId: c ? c.clientId : null,
         conectadas: Object.keys(tokens).filter(e => cuentas().includes(e)), cuentas: cuentas(), motor: { cuenta: cuentaPara(), pausado: !!m.pausado, raiz: m.raiz || null, ultimo: leer(path.join(DIR, 'motor-ultimo.json'), null) },
-        avisosEnCola: fs.readdirSync(COLA).filter(f => f.endsWith('.json')).length, mac: estadoMac(), destinos: leer(F_DESTINOS, {}) });
+        avisosEnCola: fs.readdirSync(COLA).filter(f => f.endsWith('.json')).length, equipos: estadoEquipos(), destinos: leer(F_DESTINOS, {}) });
     }
     if (p === '/google/cliente' && req.method === 'POST') {
       const { clientId, clientSecret } = await cuerpo(req);
@@ -265,7 +293,7 @@ http.createServer(async (req, res) => {
         const esp = path.join(DIR, 'avisos-en-espera');
         try { for (const f of fs.readdirSync(esp)) fs.renameSync(path.join(esp, f), path.join(COLA, f)); } catch { }
       }
-      if (pausado === false) setImmediate(mandarAlMac);
+      if (pausado === false) setImmediate(mandarATodos);
       if (typeof raiz === 'string' && /^[\w-]{10,100}$/.test(raiz)) m.raiz = raiz;
       if (cuenta && leer(F_TOKENS, {})[cuenta]) m.cuenta = cuenta;
       escribir(F_MOTOR, m); return json(res, 200, { ok: true });
@@ -276,19 +304,43 @@ http.createServer(async (req, res) => {
       const tipo = String(a.tipo || ''), pedido = String(a.pedido || '');
       if (!['pedido', 'aprobacion', 'correcciones', 'reintentar'].includes(tipo) || !/^[\w .\-áéíóúñÁÉÍÓÚÑ]{1,140}$/.test(pedido)) return json(res, 400, { ok: false });
       const carpetaSalida = String(a.carpetaSalida || '').slice(0, 100);
-      if (MOTORES.includes(a.motor)) fijarDestino(pedido, carpetaSalida, a.motor);   // el pedido nuevo dice dónde se edita
+      if (canceladoP(pedido, carpetaSalida)) return json(res, 409, { ok: false, error: 'Este pedido está cancelado. Para retomarlo, usa «Duplicar pedido».' });
+      if (esMotor(a.motor)) fijarDestino(pedido, carpetaSalida, a.motor);   // el pedido nuevo dice dónde se edita
       const motor = encolar({ tipo, pedido, carpetaSalida, usuario, cuando: new Date().toISOString() });
       return json(res, 200, { ok: true, motor });
     }
-    // Cambiar de motor un pedido (servidor ↔ Mac Mini): lo que esperaba en la otra cola pasa a esta
+    // Cancelar un pedido: fuera de todas las colas, y el motor que lo esté editando para (vigila cancelados.json / aviso a los Mac)
+    if (p === '/cancelar' && req.method === 'POST') {
+      const a = await cuerpo(req, 4096);
+      const pedido = String(a.pedido || ''), salidaId = String(a.carpetaSalida || '');
+      if (!/^[\w .\-áéíóúñÁÉÍÓÚÑ]{1,140}$/.test(pedido)) return json(res, 400, { ok: false });
+      const c = leer(F_CANCELADOS, {}), cuando = new Date().toISOString();
+      c[pedido] = cuando; if (/^[\w-]{10,100}$/.test(salidaId)) c['s:' + salidaId] = cuando;
+      const claves = Object.keys(c).sort((x, y) => c[x] < c[y] ? -1 : 1); for (const k of claves.slice(0, Math.max(0, claves.length - 400))) delete c[k];   // que no crezca sin fin
+      escribir(F_CANCELADOS, c);
+      let quitados = 0;
+      for (const dir of [...colas().map(colaDe), path.join(DIR, 'avisos-en-espera')]) {
+        let l = []; try { l = fs.readdirSync(dir).filter(x => x.endsWith('.json')); } catch { }
+        for (const f of l) { const av = leer(path.join(dir, f), null); if (av && (av.pedido === pedido || (salidaId && av.carpetaSalida === salidaId))) { fs.rmSync(path.join(dir, f), { force: true }); quitados++; } }
+      }
+      for (const v of vivos.values()) if (v.res) sse(v.res, 'cancelar', { pedido, carpetaSalida: salidaId });
+      // Limpieza: cada motor (servidor y Macs) borra su carpeta de trabajo del pedido; el primero manda a la papelera las intermedias
+      for (const m of colas()) {
+        fs.mkdirSync(colaDe(m), { recursive: true });
+        escribir(path.join(colaDe(m), nombreAviso()), { tipo: 'cancelar', pedido, carpetaSalida: /^[\w-]{10,100}$/.test(salidaId) ? salidaId : '', usuario, cuando });
+        if (m !== 'servidor') mandarA(m);
+      }
+      return json(res, 200, { ok: true, quitados });
+    }
+    // Cambiar de motor un pedido (servidor ↔ un Mac): lo que esperaba en la otra cola pasa a esta
     if (p === '/destino' && req.method === 'POST') {
       const a = await cuerpo(req, 4096);
       const pedido = String(a.pedido || ''), salidaId = String(a.carpetaSalida || '');
-      if (!MOTORES.includes(a.motor) || !/^[\w .\-áéíóúñÁÉÍÓÚÑ]{1,140}$/.test(pedido)) return json(res, 400, { ok: false });
+      if (!esMotor(a.motor) || !/^[\w .\-áéíóúñÁÉÍÓÚÑ]{1,140}$/.test(pedido)) return json(res, 400, { ok: false });
       fijarDestino(pedido, /^[\w-]{10,100}$/.test(salidaId) ? salidaId : '', a.motor);
       return json(res, 200, { ok: true, movidos: pasarCola(pedido, salidaId, a.motor) });
     }
-    // Emparejar el Mac Mini: código de un solo uso (15 min) que se teclea en el Mac al instalar el motor
+    // Emparejar un Mac: código de un solo uso (15 min) que se teclea en el Mac al instalar el motor
     if (p === '/equipos/codigo' && req.method === 'POST') {
       const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
       const c = [...crypto.randomBytes(8)].map(b => ABC[b % 32]).join('');
@@ -296,11 +348,8 @@ http.createServer(async (req, res) => {
       return json(res, 200, { ok: true, codigo: c.slice(0, 4) + '-' + c.slice(4), minutos: 15 });
     }
     if (p === '/equipos/quitar' && req.method === 'POST') {
-      const eq = leer(F_EQUIPOS, {}); delete eq.mac; escribir(F_EQUIPOS, eq);
-      for (const r of conexiones) r.end(); conexiones.clear();
-      // lo que esperaba al Mac vuelve al servidor
-      const d = leer(F_DESTINOS, {}); for (const k of Object.keys(d)) if (d[k] === 'mac') delete d[k]; escribir(F_DESTINOS, d);
-      for (const f of fs.readdirSync(COLA_MAC)) fs.renameSync(path.join(COLA_MAC, f), path.join(COLA, f));
+      const { id } = await cuerpo(req, 1024);
+      quitarEquipo(String(id || ''));
       return json(res, 200, { ok: true });
     }
     // Correcciones del Revisor → carpeta correcciones/ del pedido en Drive, y aviso al motor

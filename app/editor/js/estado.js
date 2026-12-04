@@ -113,3 +113,8 @@ export function nuevoBorrador(base = null) { S.borrador = base || BORRADOR_BASE(
 // ───────── Contraste (WCAG) ─────────
 const lum = hex => { const n = hex.replace('#', ''); const v = [0, 2, 4].map(i => parseInt(n.slice(i, i + 2), 16) / 255).map(c => c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
 export const contraste = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+
+// ───────── Motores: servidor y equipos emparejados (Mac Mini, MacBook…) ─────────
+export const equipos = () => S.servidor?.equipos || [];
+export const equipo = id => equipos().find(e => e.id === id) || null;
+export const nombreMotor = id => id === 'servidor' || !id ? 'el servidor' : `«${equipo(id)?.nombre || 'un Mac'}»`;

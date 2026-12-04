@@ -51,7 +51,13 @@ vídeo y la web enseña la «sala de edición» (9 personajes = 9 puestos) leyen
   `avania-reels-motor prueba` comprueba sesión, ffmpeg/Python y que Claude no lee la carpeta del motor.
   `avania-reels-motor biblioteca` dice qué carpeta de Drive usa para cada recurso y qué hay dentro.
 
-## Motor en el Mac Mini (pedido de Pascual del 4-dic)
+## Motor en los Mac (Mac Mini, MacBook…; pedido de Pascual del 4-dic)
+
+- Varios equipos: `equipos.json` `{ <id>: { nombre, huella } }` (el primero emparejado conserva el id `mac` y la cola
+  `avisos-mac/`; los demás `avisos-<id>/`). Destino de cada pedido = `servidor` o el id del equipo.
+- Cancelar: `/editor/api/cancelar` → `cancelados.json` (el motor del servidor lo vigila con `fs.watch` y para a Claude
+  matando su grupo de procesos; los Mac reciben el evento `cancelar`) + aviso `cancelar` a cada motor, que borra su carpeta
+  de trabajo; las `intermedias/` de Drive van a la papelera. Brutos y finales no se tocan.
 
 - Mismo `motor/motor.mjs` en «modo equipo» (existe `~/AvaniaReels/.motor/equipo.json`): `avania-reels-motor escuchar`
   (launchd `com.avania.reels-motor`, KeepAlive) abre una conexión SSE a `/editor/equipo/escuchar` y recibe los avisos de

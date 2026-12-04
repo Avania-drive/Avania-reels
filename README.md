@@ -28,12 +28,15 @@ Trabaja en el servidor, de uno en uno, y solo cuando llega un pedido o una respu
 - **Pausarlo y activarlo**: en Ajustes del Editor, botón «Pausar el motor» / «Activar el motor» (o pídeselo a Claude). Lo que llegue mientras está en pausa espera y no se pierde.
 - **Procesar a mano lo pendiente**: dile a Claude «procesa los pedidos pendientes».
 
-### El motor en el Mac Mini (opcional)
+### El motor en tus Mac (opcional: Mac Mini, MacBook…)
+
+Puedes emparejar varios Mac y elegir en cada pedido (y en la sala, con el desplegable «Editar en») dónde se edita.
 
 El mismo motor puede trabajar también en tu Mac Mini, que va más rápido cuando estás en casa. **En cada pedido eliges dónde se edita** («Dónde se edita: Servidor · Mac Mini», con un punto verde si el Mac está conectado). Las aprobaciones y las correcciones van al mismo sitio que su pedido. Si el Mac está apagado, el pedido espera a que se encienda; en la sala de edición, «Pasar al servidor» lo manda al servidor (y «Pasar al Mac Mini», al revés). Solo se puede cambiar en una parada, no a mitad de un turno.
 
 - **Instalarlo (una vez)**: Ajustes del Editor → «Motor en el Mac Mini» → «Añadir Mac Mini». Te da un código y una orden para pegar en el Terminal del Mac. El instalador pone las herramientas (con Homebrew), el motor en `~/AvaniaReels` y lo deja arrancado siempre; luego, si te lo pide, `claude` → `/login`.
 - **Comprobarlo**: en el Terminal del Mac, `avania-reels-motor prueba`.
+- **Cancelar un pedido**: botón «Cancelar pedido» en la sala. El motor se para y borra los temporales (su carpeta de trabajo y los vídeos intermedios, a la papelera de Drive). Los brutos y las versiones finales se quedan.
 - Se actualiza solo cuando se publica una versión nueva. Registro: `~/AvaniaReels/motor.log` y **Avania Reels/registro-motor-mac.txt**.
 - El permiso de Google Drive sigue solo en el servidor: el Mac le pide accesos de 1 hora con su llave (guardada en el Llavero). «Quitar el Mac Mini» en Ajustes la anula.
 

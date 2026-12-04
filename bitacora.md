@@ -85,3 +85,15 @@
   código de un solo uso desde Ajustes y guarda su llave en el Llavero. El permiso de Google sigue solo en el servidor.
 - Instalador `deploy/instalar-mac.sh`; se actualiza solo al publicar. Prueba completa: 47 de 47 (simulando el Mac en
   el servidor). Pendiente: instalarlo en el Mac de verdad y probar allí el sandbox de macOS.
+
+## 4-dic-2026 · Varios Mac, cancelar pedido y avisos de sesión más fiables
+- Pascual quiere alternar entre servidor, MacBook y Mac Mini: ahora se emparejan los Mac que haga falta (cada uno con su
+  llave y su cola; volver a emparejar el mismo Mac lo reconoce por su nombre). En cada pedido y en la sala se elige el
+  equipo con un desplegable.
+- Botón «Cancelar pedido» en la sala: el motor que lo edita para a Claude (y a lo que haya lanzado), el pedido queda
+  «Cancelado», su carpeta va a «02 Pedidos/cancelados» y se borran los temporales (pidió Pascual): carpeta de trabajo de
+  cada equipo y vídeos intermedios a la papelera de Drive. Brutos y versiones finales no se tocan.
+- «Claude Code no tiene la sesión iniciada» salía también por fallos de intentos anteriores (se leía todo el registro
+  del pedido): ahora solo cuenta lo de ese intento y, si es otro fallo, se enseña el último mensaje de Claude Code.
+  En el Mac, si la configuración de Claude no se lee bien, el motor ya no la reescribe.
+- Pruebas: Mac 67 de 67 (dos Mac a la vez, cancelar mientras edita), motor del servidor con su usuario 22 de 22.

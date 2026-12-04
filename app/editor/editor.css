@@ -290,3 +290,14 @@ html.ed-sencillo .muneco *, html.ed-sencillo .mIC2 > span { animation: none !imp
 .ed-pasos li { min-width: 0; overflow-wrap: anywhere; }
 .ed-orden code { max-width: 100%; }
 .ed-codigo { white-space: nowrap; display: inline-block; overflow-wrap: normal; }
+
+/* Cancelado y selector de equipo en la sala */
+.ped.cancelado { border-left-color: var(--line); opacity: .7; }
+.pe-est.cancelado { color: var(--muted); }
+.btn.peligro { color: var(--danger, #b91c1c); }
+.sel-motor { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.sel-motor select { width: auto; min-width: 150px; }
+
+.ed-equipos { display: grid; gap: 8px; margin: 10px 0; }
+.ed-equipo { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 13.5px; line-height: 1.5; }
+.ed-equipo > div { min-width: 0; }
