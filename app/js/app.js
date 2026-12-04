@@ -23,6 +23,7 @@ window.__revisor = S; // para pruebas
 init();
 async function init() {
   db.persistir();
+  await Promise.race([db.sincronizarAjustes(), new Promise(r => setTimeout(r, 4000))]);   // ajustes del servidor (sin esperar más de 4 s)
   S.clientes = await db.ajuste('clientes', CLIENTES_INICIO);
   S.ultimo = await db.ajuste('ultimo', {});
   await cargarLibs();

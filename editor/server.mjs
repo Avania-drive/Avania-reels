@@ -125,6 +125,7 @@ async function base() {
   return pg;
 }
 const ID_REV = /^[\w-]{4,128}$/;
+const CLAVES_AJUSTES = new Set(['clientes', 'librerias', 'ultimo']);
 const resumenRev = r => ({ id: r.id, actualizado: Number(r.actualizado), borrado: r.borrado, nombre: r.datos?.nombre || '', cliente: r.datos?.cliente || '',
   version: r.datos?.version || '', archivo: r.datos?.archivo?.nombre || '', correcciones: (r.datos?.anotaciones || []).length });
 
@@ -427,6 +428,26 @@ http.createServer(async (req, res) => {
         return json(res, 200, { ok: true });
       }
       return json(res, 405, { ok: false });
+    }
+    // Ajustes del navegador (clientes, librerías, últimos valores) en Postgres: los mismos en cualquier ordenador.
+    if (p === '/ajustes' && req.method === 'GET') {
+      const sql = await base();
+      const filas = await sql`select clave, valor, actualizado from ajustes`;
+      return json(res, 200, { ok: true, ajustes: Object.fromEntries(filas.map(f => [f.clave, { v: f.valor, t: Number(f.actualizado) }])) });
+    }
+    const ma = p.match(/^\/ajustes\/([a-z]+)$/);
+    if (ma && req.method === 'PUT') {
+      const clave = ma[1];
+      if (!CLAVES_AJUSTES.has(clave)) return json(res, 400, { ok: false });
+      const d = await cuerpo(req, 3_500_000), t = Math.round(Number(d.t));
+      if (d.v === undefined || !Number.isFinite(t)) return json(res, 400, { ok: false, error: 'Ajuste no válido.' });
+      const sql = await base();
+      const [r] = await sql`
+        insert into ajustes (clave, valor, actualizado, usuario) values (${clave}, ${sql.json(d.v)}, ${t}, ${usuario || null})
+        on conflict (clave) do update set valor = excluded.valor, actualizado = excluded.actualizado, usuario = excluded.usuario, cambiado = now()
+          where excluded.actualizado >= ajustes.actualizado
+        returning actualizado`;
+      return json(res, 200, { ok: true, guardado: !!r });
     }
     // Ver un vídeo de Drive (corte, muestra, final) en la web, con saltos: el servidor lo pide a Drive con el permiso guardado.
     const mv = p.match(/^\/(?:video|medio)\/([\w-]{10,100})$/);

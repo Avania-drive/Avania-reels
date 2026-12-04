@@ -65,6 +65,7 @@ export async function carpeta(k, { crear = false } = {}) {
 // ───────── Librerías compartidas con el Revisor ─────────
 // Misma lógica que el Revisor: si se han editado en el navegador mandan esas; si no, las del proyecto.
 export async function cargarLibs() {
+  await Promise.race([db.sincronizarAjustes(), new Promise(r => setTimeout(r, 4000))]);   // ajustes del servidor (sin esperar más de 4 s)
   let proyecto = null;
   try { const r = await fetch('/data/librerias.json', { cache: 'no-cache' }); if (r.ok) proyecto = await r.json(); } catch { }
   const local = await db.ajuste('librerias', null);

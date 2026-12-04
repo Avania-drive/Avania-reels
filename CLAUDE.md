@@ -16,6 +16,11 @@ el editor (motor de Avania Reels), marque errores por tiempo y exporte las corre
   al abrir un vídeo se trae la versión del servidor si es más nueva y las capturas que falten se sacan del vídeo
   (`rehacerCapturas`). Cliente de Postgres sin dependencias copiado en `editor/vendor/postgres`. El contenedor del
   Editor está también en la red `avania-db_default`. Copias: cada noche con las demás bases (`/root/avania-db/copia.sh`).
+- **Ajustes también en el servidor** (4-dic): `clientes`, `librerias` y `ultimo` se guardan en la tabla `ajustes`
+  (`/editor/api/ajustes`, `deploy/sql/002_ajustes.sql`) desde `guardarAjuste()` de `app/js/db.js`; al abrir el Revisor o
+  el Editor, `sincronizarAjustes()` trae los más nuevos y sube los que solo estaban en el navegador (manda `t`, ms).
+  Lo demás del Editor sigue en archivos de `/var/lib/avania-reels-editor` a propósito: permisos de Google y llaves de
+  equipos (secretos, solo root) y colas/`cancelados.json`/`destinos.json` (los vigila el motor). Pedidos y estados, en Drive.
 - La huella del vídeo = SHA-256 de tamaño + primer y último mega (no lee el archivo entero).
 - Forma de onda (`app/js/onda.js`): en MP4/MOV lee el índice `moov` y el audio AAC por trozos del disco y lo descodifica
   con WebCodecs; con WebM < 700 MB usa `decodeAudioData`. Probado con 4,7 GB / 28 min sin colgarse.

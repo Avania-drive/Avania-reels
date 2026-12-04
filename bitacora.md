@@ -165,3 +165,14 @@
   documentos de cada estilo aún no están en Drive.
 - En el Editor (Estilos y la ficha de cada estilo) salen estas si no hay una propia en Drive
   (`03 Recursos/miniaturas/<CÓDIGO>`). La de Drive manda.
+
+## 4-dic · Ajustes también en la base de datos
+- Pascual: «guarda todo lo que consideres que debes guardar en la base de datos». Lo que aún vivía solo en el navegador
+  y conviene ver igual en el Mac Mini y en cualquier ordenador: **lista de clientes, librerías de estilos y efectos
+  editadas y últimos valores** del formulario. Ahora se guardan también en `avania_reels` (tabla nueva `ajustes`).
+  Al abrir el Revisor o el Editor se traen los más nuevos y se suben los que solo estaban en ese navegador; si dos
+  ordenadores cambian lo mismo, gana el último cambio. Sin conexión se guardan en el navegador y se suben al volver.
+- Se quedan fuera a propósito: vídeos y capturas (regla de Pascual), permisos de Google y llaves de los equipos
+  (secretos, en archivos solo de root), colas del motor (las vigila el motor) y pedidos (viven en Drive).
+- Probado con dos navegadores (escritorio 1360 y móvil 390) contra la base real con una copia aparte del servicio,
+  5 de 5, sin errores; datos de prueba borrados.
