@@ -168,6 +168,11 @@ textarea { width: 100%; resize: vertical; }
 .turno { border: 2px solid #d50037; }
 .turno h2 { color: #d50037; font-size: 20px; }
 .turno video { width: 100%; max-height: 60vh; background: #000; border-radius: 10px; }
+.rev-puntos { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 320px; overflow: auto; }
+.rev-puntos li { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 1.4; }
+.rev-puntos li > span { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 800; color: #fff; background: #16a34a; }
+.rev-puntos li.no > span { background: #f59e0b; }
+.rev-puntos small { display: block; color: var(--muted); font-size: 12px; }
 .turno.hecho { border-color: #16a34a; flex-direction: row; align-items: center; }
 .version { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .version:last-child { border-bottom: 0; }
@@ -201,34 +206,46 @@ textarea { width: 100%; resize: vertical; }
 .saltado .icono3d .v-cartel { display: inline; } .saltado .icono3d .o-rueda { filter: saturate(.35); }
 .st-hecho .icono3d .v-icono { filter: saturate(1.05); }
 /* Mientras trabaja (solo el puesto activo): flota, brillo que pasa por el cristal y cada pieza a lo suyo */
-.st-activo .icono3d .v-icono { animation: v3-flotar 3.2s ease-in-out infinite; }
-.st-activo .icono3d .v-sombra { animation: v3-sombra 3.2s ease-in-out infinite; }
-.st-activo .icono3d .v-brillo { animation: v3-brillo 3.2s ease-in-out infinite; }
-.st-activo .i-recepcion .r-caja { animation: v3-caer 2.4s cubic-bezier(.5,0,.3,1.4) infinite; }
-.st-activo .i-recepcion .r-punto { animation: v3-latir 1.2s ease-in-out infinite; } .st-activo .i-recepcion .r-punto:nth-of-type(2n) { animation-delay: .3s; }
-.st-activo .i-escucha .e-barra { animation: v3-onda .9s ease-in-out infinite alternate; }
-.st-activo .i-escucha .e-barra:nth-of-type(2) { animation-delay: -.3s; } .st-activo .i-escucha .e-barra:nth-of-type(3) { animation-delay: -.6s; } .st-activo .i-escucha .e-barra:nth-of-type(4) { animation-delay: -.15s; } .st-activo .i-escucha .e-barra:nth-of-type(5) { animation-delay: -.45s; } .st-activo .i-escucha .e-barra:nth-of-type(6) { animation-delay: -.75s; }
-.st-activo .i-escucha .e-bola { animation: v3-latir 1.8s ease-in-out infinite; } .st-activo .i-escucha .e-bola2 { animation: v3-orbita 4s linear infinite; }
-.st-activo .i-corte .c-hojaA { transform-box: view-box; transform-origin: 60px 46px; animation: v3-hojaA .5s ease-in-out infinite alternate; }
-.st-activo .i-corte .c-hojaB { transform-box: view-box; transform-origin: 60px 46px; animation: v3-hojaB .5s ease-in-out infinite alternate; }
-.st-activo .i-corte .c-pelicula { animation: v3-pelicula 1.6s linear infinite; }
-.st-activo .i-subtitulos .t-l1 { transform-origin: left center; animation: v3-escribir 2.6s ease-out infinite; }
-.st-activo .i-subtitulos .t-l2 { transform-origin: left center; animation: v3-escribir2 2.6s ease-out infinite; }
-.st-activo .i-subtitulos .t-cursor { animation: v3-parpadeo .8s steps(1) infinite; }
-.st-activo .i-subtitulos .t-cuadro { animation: v3-balanceo 3.2s ease-in-out infinite; }
-.st-activo .i-graficos .g-bola { animation: v3-orbita 3.6s linear infinite; } .st-activo .i-graficos .g-tri { animation: v3-balanceo 2.4s ease-in-out infinite; }
-.st-activo .i-graficos .g-chispa { animation: v3-chispa 1.6s ease-in-out infinite; } .st-activo .i-graficos .g-chispa2 { animation: v3-chispa 1.6s ease-in-out .5s infinite; } .st-activo .i-graficos .g-chispa3 { animation: v3-chispa 1.6s ease-in-out 1s infinite; }
-.st-activo .i-sonido .s-nota { animation: v3-bote .8s ease-in-out infinite alternate; } .st-activo .i-sonido .s-bola { animation: v3-latir .8s ease-in-out infinite; }
-.st-activo .i-sonido .s-m1 { animation: v3-mando 1.1s ease-in-out infinite alternate; } .st-activo .i-sonido .s-m2 { animation: v3-mando 1.1s ease-in-out -.5s infinite alternate-reverse; } .st-activo .i-sonido .s-m3 { animation: v3-mando .8s ease-in-out -.2s infinite alternate; }
-.st-activo .i-color .o-rueda { transform-origin: center; animation: v3-girar 5s linear infinite, v3-tono 5s linear infinite; }
-.st-activo .i-render .h-sol { animation: v3-latir 1.4s ease-in-out infinite; } .st-activo .i-render .h-chispa { animation: v3-orbita 3s linear infinite; }
-.st-activo .i-render .h-anillo { animation: v3-progreso 2s ease-in-out infinite; }
-.st-activo .i-calidad .q-lupa { animation: v3-escanear 3.4s ease-in-out infinite; } .st-activo .i-calidad .q-dentro { animation: v3-escanear-inv 3.4s ease-in-out infinite; }
-.st-activo .i-calidad .q-check { stroke-dasharray: 40; animation: v3-trazo 3.4s ease-out infinite; }
+:is(.st-activo, .st-espera) .icono3d .v-icono { animation: v3-flotar 3.2s ease-in-out infinite; }
+:is(.st-activo, .st-espera) .icono3d .v-sombra { animation: v3-sombra 3.2s ease-in-out infinite; }
+:is(.st-activo, .st-espera) .icono3d .v-brillo { animation: v3-brillo 3.2s ease-in-out infinite; }
+:is(.st-activo, .st-espera) .i-recepcion .r-caja { animation: v3-caer 2.4s cubic-bezier(.5,0,.3,1.4) infinite; }
+:is(.st-activo, .st-espera) .i-recepcion .r-punto { animation: v3-latir 1.2s ease-in-out infinite; } :is(.st-activo, .st-espera) .i-recepcion .r-punto:nth-of-type(2n) { animation-delay: .3s; }
+:is(.st-activo, .st-espera) .i-escucha .e-barra { animation: v3-onda .9s ease-in-out infinite alternate; }
+:is(.st-activo, .st-espera) .i-escucha .e-barra:nth-of-type(2) { animation-delay: -.3s; } :is(.st-activo, .st-espera) .i-escucha .e-barra:nth-of-type(3) { animation-delay: -.6s; } :is(.st-activo, .st-espera) .i-escucha .e-barra:nth-of-type(4) { animation-delay: -.15s; } :is(.st-activo, .st-espera) .i-escucha .e-barra:nth-of-type(5) { animation-delay: -.45s; } :is(.st-activo, .st-espera) .i-escucha .e-barra:nth-of-type(6) { animation-delay: -.75s; }
+:is(.st-activo, .st-espera) .i-escucha .e-bola { animation: v3-latir 1.8s ease-in-out infinite; } :is(.st-activo, .st-espera) .i-escucha .e-bola2 { animation: v3-orbita 4s linear infinite; }
+:is(.st-activo, .st-espera) .i-corte .c-hojaA { transform-box: view-box; transform-origin: 60px 46px; animation: v3-hojaA .5s ease-in-out infinite alternate; }
+:is(.st-activo, .st-espera) .i-corte .c-hojaB { transform-box: view-box; transform-origin: 60px 46px; animation: v3-hojaB .5s ease-in-out infinite alternate; }
+:is(.st-activo, .st-espera) .i-corte .c-pelicula { animation: v3-pelicula 1.6s linear infinite; }
+:is(.st-activo, .st-espera) .i-subtitulos .t-l1 { transform-origin: left center; animation: v3-escribir 2.6s ease-out infinite; }
+:is(.st-activo, .st-espera) .i-subtitulos .t-l2 { transform-origin: left center; animation: v3-escribir2 2.6s ease-out infinite; }
+:is(.st-activo, .st-espera) .i-subtitulos .t-cursor { animation: v3-parpadeo .8s steps(1) infinite; }
+:is(.st-activo, .st-espera) .i-subtitulos .t-cuadro { animation: v3-balanceo 3.2s ease-in-out infinite; }
+:is(.st-activo, .st-espera) .i-graficos .g-bola { animation: v3-orbita 3.6s linear infinite; } :is(.st-activo, .st-espera) .i-graficos .g-tri { animation: v3-balanceo 2.4s ease-in-out infinite; }
+:is(.st-activo, .st-espera) .i-graficos .g-chispa { animation: v3-chispa 1.6s ease-in-out infinite; } :is(.st-activo, .st-espera) .i-graficos .g-chispa2 { animation: v3-chispa 1.6s ease-in-out .5s infinite; } :is(.st-activo, .st-espera) .i-graficos .g-chispa3 { animation: v3-chispa 1.6s ease-in-out 1s infinite; }
+:is(.st-activo, .st-espera) .i-sonido .s-nota { animation: v3-bote .8s ease-in-out infinite alternate; } :is(.st-activo, .st-espera) .i-sonido .s-bola { animation: v3-latir .8s ease-in-out infinite; }
+:is(.st-activo, .st-espera) .i-sonido .s-m1 { animation: v3-mando 1.1s ease-in-out infinite alternate; } :is(.st-activo, .st-espera) .i-sonido .s-m2 { animation: v3-mando 1.1s ease-in-out -.5s infinite alternate-reverse; } :is(.st-activo, .st-espera) .i-sonido .s-m3 { animation: v3-mando .8s ease-in-out -.2s infinite alternate; }
+:is(.st-activo, .st-espera) .i-color .o-rueda { transform-origin: center; animation: v3-girar 5s linear infinite, v3-tono 5s linear infinite; }
+:is(.st-activo, .st-espera) .i-render .h-sol { animation: v3-latir 1.4s ease-in-out infinite; } :is(.st-activo, .st-espera) .i-render .h-chispa { animation: v3-orbita 3s linear infinite; }
+:is(.st-activo, .st-espera) .i-render .h-anillo { animation: v3-progreso 2s ease-in-out infinite; }
+:is(.st-activo, .st-espera) .i-calidad .q-lupa { animation: v3-escanear 3.4s ease-in-out infinite; } :is(.st-activo, .st-espera) .i-calidad .q-dentro { animation: v3-escanear-inv 3.4s ease-in-out infinite; }
+:is(.st-activo, .st-espera) .i-calidad .q-check { stroke-dasharray: 40; animation: v3-trazo 3.4s ease-out infinite; }
 /* Parada para aprobar: todos quietos y a la vista */
 .sala.esperando .puesto { filter: none; opacity: 1; }
-.sala.esperando .icono3d * { animation: none !important; }
+/* Todos los iconos flotan suaves (cada uno a su ritmo); el que trabaja o te espera, con su animación completa (Pascual, 4-dic) */
+.icono3d .v-icono { animation: v3-flotar 6s ease-in-out infinite; }
+.icono3d .v-sombra { animation: v3-sombra 6s ease-in-out infinite; }
+.puesto:nth-child(2n) .icono3d .v-icono, .puesto:nth-child(2n) .icono3d .v-sombra { animation-delay: -2s; }
+.puesto:nth-child(3n) .icono3d .v-icono, .puesto:nth-child(3n) .icono3d .v-sombra { animation-delay: -4s; }
+.puesto.st-pendiente .icono3d .v-icono, .puesto.st-pendiente .icono3d .v-sombra { animation-duration: 9s; }
+:is(.st-activo, .st-espera) .icono3d .v-icono, :is(.st-activo, .st-espera) .icono3d .v-sombra { animation-duration: 3.2s; animation-delay: 0s; }
+.puesto.st-error .icono3d .v-icono { animation: v3-temblor .5s ease-in-out 2; }
 .sala.esperando::before { content: "Te toca"; position: absolute; top: -12px; left: 50%; transform: translateX(-50%); background: #d50037; color: #fff; font-weight: 800; padding: 4px 14px; border-radius: 99px; font-size: 13px; z-index: 2; }
+:is(.st-activo, .st-espera) .i-revision .w-lapiz { animation: v3-lapiz 1.4s ease-in-out infinite alternate; }
+:is(.st-activo, .st-espera) .i-revision .w-tick { stroke-dasharray: 20; animation: v3-trazo 3s ease-out infinite; }
+:is(.st-activo, .st-espera) .i-revision .w-t2 { animation-delay: .5s; } :is(.st-activo, .st-espera) .i-revision .w-t3 { animation-delay: 1s; }
+:is(.st-activo, .st-espera) .i-revision .w-bola { animation: v3-latir 1.6s ease-in-out infinite; }
+@keyframes v3-lapiz { from { transform: translate(0, 0) rotate(0); } to { transform: translate(-6px, 4px) rotate(-5deg); } }
 @keyframes v3-flotar { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-5px) rotate(-1.5deg); } }
 @keyframes v3-sombra { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(.82); opacity: .6; } }
 @keyframes v3-brillo { 0%, 35% { transform: skewX(-22deg) translateX(0); opacity: 0; } 40% { opacity: .55; } 75%, 100% { transform: skewX(-22deg) translateX(230px); opacity: 0; } }

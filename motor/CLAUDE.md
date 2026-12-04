@@ -64,13 +64,15 @@ Al empezar, lee `salida/estado.json`, `salida/respuestas.json` (si existe) y `sa
 | Corte `aprobado` | Puestos 4 a 8. Si `muestraAntes` es `true`: muestra de 10–15 s con el estilo completo → `intermedias/muestra_v1.mp4` | `esperaAprobacion: { tipo: "muestra", … }` |
 | Muestra `cambios` | Aplica → `muestra_v<n+1>.mp4` | otra vez `muestra` |
 | Muestra `aprobado` (o no hacía falta) | Render final (puesto 8) y control de calidad (9) → `salida/finales/<nombre-del-video>_v1.mp4` | ninguna: `estado: "Versión 1 lista"`, añade a `versiones` |
-| Correcciones nuevas en `salida/correcciones/` (no apuntadas en `correccionesAplicadas`) | Aplica cada punto (tiempos y textos del Revisor) → `<nombre>_v<n+1>.mp4`, apunta el archivo en `correccionesAplicadas` | `estado: "Versión N lista"` |
+| Correcciones nuevas en `salida/correcciones/` (no apuntadas en `correccionesAplicadas`) | **Puesto 10 «Actualizar la revisión»**: `puestoActivo: 10`, puestos 8 y 9 a `pendiente`. Aplica cada punto (tiempos y textos del Revisor) al montaje (corte, subtítulos, gráficos, sonido) **sin render final**; si ayuda, una previa rápida en `intermedias/revision_v<n+1>.mp4` (calidad baja). Apunta el archivo en `correccionesAplicadas` | `esperaAprobacion: { tipo: "revision", version: n+1, archivo?: "intermedias/revision_v<n+1>.mp4", nota, puntos: [{ tiempo: "0:12.4", texto, hecho: true\|false, nota? }] }` (un punto por corrección; `hecho: false` + `nota` si no has podido) |
+| Revisión `cambios` | Aplica el texto de Pascual al montaje | otra vez `revision` |
+| Revisión `aprobado` (Pascual ha pulsado **Generar**) | Render (8) y control de calidad (9) → `salida/finales/<nombre-del-video>_v<n+1>.mp4`, puesto 10 `hecho` con `dato` («8 correcciones aplicadas») | ninguna: `estado: "Versión N+1 lista"`, añade a `versiones` |
 | `error` y te piden reintentar | Lee el error y `registro-claude.txt`, arréglalo y sigue desde ese puesto (quita `error`) | la que toque |
 
 Al aprobar algo, quita `esperaAprobacion` y apunta en `salida/estado.md` lo que se ha decidido (estilo, colores,
 textos, cambios pedidos y aplicados), con fecha. Pascual lo lee para saber qué se aprobó.
 
-## Los 9 puestos (los personajes de la sala)
+## Los 10 puestos (los personajes de la sala)
 
 Pon en `puestos.<n>` una `linea` corta y humana de lo que estás haciendo («Quitando silencios: 14 de 31»), un `dato`
 al terminar («23 silencios quitados · 1:12 → 0:48») y, si puedes, una `miniatura` (un JPG pequeño en
@@ -97,6 +99,10 @@ al terminar («23 silencios quitados · 1:12 → 0:48») y, si puedes, una `mini
 9. **Control de calidad (El Inspector)**: revisa fotogramas cada 2 s (hoja de contactos en `trabajo/`), caras o textos
    tapados, faltas de ortografía, cortes bruscos y el volumen (`ebur128` ≈ −14 LUFS). Si algo falla, arréglalo antes de
    entregar. `dato`: lo que has comprobado.
+
+10. **Actualizar la revisión (La Correctora)**: solo cuando llegan correcciones del Revisor (ver la tabla de arriba).
+   `linea` mientras trabaja («Aplicando correcciones: 3 de 8»). No renderiza el final: espera a que Pascual pulse Generar.
+   Si un pedido no tiene correcciones, no lo toques (la web lo enseña «Espera tus correcciones del Revisor»).
 
 ## Nombres
 

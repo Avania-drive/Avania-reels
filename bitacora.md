@@ -134,3 +134,15 @@
   el reproductor lo pide directamente al Editor, y la huella, la forma de onda y las capturas leen solo lo que necesitan.
   Misma huella que el archivo del disco, así que recupera la misma revisión. Forma de onda «simple» solo hasta 80 MB.
 - Probado en Chromium como móvil 390: abre, reproduce, captura, forma de onda y datos del pedido, sin errores.
+
+## 4-dic · Iconos siempre animados y puesto 10 «Actualizar la revisión»
+- Iconos de la sala: antes solo se movía el del puesto que trabajaba, y en «Te toca» se quedaban todos quietos
+  (Pascual: «no están animados»). Ahora todos flotan suaves, cada uno a su ritmo, y el que trabaja o te espera
+  tiene su animación completa. Siguen quietos con «reducir movimiento» del sistema y en el modo sencillo.
+- Idea de Pascual: las correcciones que se mandan desde el Revisor no se veían en la sala. Nuevo **puesto 10
+  «Actualizar la revisión» (La Correctora)**: al llegar correcciones, el motor las aplica al montaje sin render final
+  y para en «Te toca: revisión actualizada» con la lista de puntos (✓ aplicada / ! no se ha podido y por qué).
+  **Generar** → render (8) y control de calidad (9) → versión siguiente. «Pedir cambios» para retocar antes.
+  Contrato: `esperaAprobacion.tipo = "revision"` con `puntos` (`motor/estado-json.md`, tabla de `motor/CLAUDE.md`).
+- El Revisor, al enviar las correcciones, dice dónde mirarlas (Editor → Pedidos → el pedido → puesto 10).
+- Probado con la prueba completa del Editor (Drive de mentira) más 6 comprobaciones nuevas del puesto 10.

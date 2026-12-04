@@ -1234,7 +1234,7 @@ function enlazar() {
         body: JSON.stringify({ salidaId: S.rec.pedido.salidaId, pedido: S.rec.pedido.nombre, nombre: baseNombre(), md: $('#expTexto').value, json: datosJson() }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || 'No se han podido guardar en Drive.');
-      aviso('Guardadas en la carpeta del pedido. El motor ya está avisado para sacar la versión siguiente.', 'ok');
+      aviso('Enviadas al pedido. Míralas en el Editor → Pedidos → este pedido → puesto 10 «Actualizar la revisión»; cuando estén aplicadas, pulsa «Generar».', 'ok', 12000);
     } catch (e) { aviso(e.message, 'error'); } finally { b.disabled = false; }
   };
   $('#expJson').onclick = () => descargar(new Blob([JSON.stringify(datosJson(), null, 2)], { type: 'application/json' }), baseNombre() + '.json');

@@ -107,8 +107,8 @@ export async function zip(files) {
 }
 
 let toastT;
-export function aviso(msg, tipo = '') {
+export function aviso(msg, tipo = '', ms = 3200) {
   const el = $('#toast');
   el.textContent = msg; el.className = 'show ' + tipo;
-  clearTimeout(toastT); toastT = setTimeout(() => (el.className = ''), 3200);
+  clearTimeout(toastT); toastT = setTimeout(() => (el.className = ''), ms);
 }

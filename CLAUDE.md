@@ -27,7 +27,7 @@ el editor (motor de Avania Reels), marque errores por tiempo y exporte las corre
 
 Panel de pedidos de edición: Pascual sube de 1 a 5 brutos a **Google Drive** (subida reanudable por trozos de 32 MB
 desde el navegador), elige estilo, letras, colores, iconos y música y envía; el **motor** (en este servidor) monta el
-vídeo y la web enseña la «sala de edición» (9 personajes = 9 puestos) leyendo `estado.json` de la carpeta de salida.
+vídeo y la web enseña la «sala de edición» (10 puestos; el 10, «Actualizar la revisión», aplica las correcciones del Revisor y espera a «Generar») leyendo `estado.json` de la carpeta de salida.
 
 - Web: `app/editor/` (JS sin compilación: `main.js` rutas y Ajustes, `pedido.js` nuevo pedido y envío, `pedidos.js`
   panel y sala, `librerias.js` estilos/letras/colores/iconos/música, `drive.js` API de Drive desde el navegador,

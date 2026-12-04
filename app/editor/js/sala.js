@@ -1,4 +1,4 @@
-// La «sala de edición»: un puesto por fase con su icono de cristal en 3D (SVG propio) que se anima cuando le toca.
+// La «sala de edición»: un puesto por fase (10: «Actualizar la revisión», las correcciones del Revisor) con su icono de cristal en 3D (SVG propio) que se anima cuando le toca.
 // Lee el estado.json que escribe el motor (ver docs/estado-json.md).
 import { PUESTOS } from './catalogo.js';
 
@@ -17,6 +17,7 @@ const COLORES = {
   color: [['#ffa6c9', '#ff3d7f', '#c0124f'], ['#fff09a', '#ffc93c', '#e09400'], ['#8ff0dc', '#16c2a3', '#0b7d6e']],
   render: [['#ffe6a0', '#ff8a1f', '#e0303a'], ['#ffd0a8', '#ff6a3d', '#b81d2f']],
   calidad: [['#b0f5cf', '#25c48f', '#0d7a66'], ['#7b8ba3', '#33425a', '#141d2c']],
+  revision: [['#ffd9a3', '#ff9f43', '#d9622b'], ['#c9b8ff', '#7d5cff', '#4126b8']],
 };
 let uid = 0;
 const pon = (el, attrs) => el.replace(/\/>\s*$/, ` ${attrs}/>`);
@@ -123,6 +124,14 @@ const ICONOS = {
       <circle cx="76" cy="66" r="20" fill="url(#vi${u})" fill-opacity=".55" stroke="url(#bo${u})" stroke-width="3"/>
       <path d="M63 58 A15 15 0 0 1 74 50" stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none" opacity=".85"/></g></g>`;
   },
+  revision: u => {
+    // Lápiz que corrige detrás y una hoja de cristal con la lista de correcciones que se van marcando
+    const lapiz = `<g class="w-lapiz"><g transform="rotate(32 84 40)"><rect x="78" y="4" width="13" height="54" rx="4" fill="url(#a${u})"/><rect x="78" y="4" width="13" height="54" rx="4" fill="url(#br${u})"/>
+      <rect x="78" y="4" width="13" height="9" rx="4" fill="url(#b${u})"/><path d="M78 58 L84.5 72 L91 58Z" fill="url(#a${u})"/><path d="M82.3 67 L84.5 72 L86.7 67Z" fill="#33425a"/></g></g>` + esfera(u, 'b', 28, 22, 9, 'w-bola');
+    const filas = [44, 60, 76].map((y, i) => `<path class="w-tick w-t${i + 1}" d="M30 ${y} l4.5 4.5 l8 -9" stroke="#fff" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="48" y="${y - 2.5}" width="${[28, 21, 25][i]}" height="5.5" rx="2.75" fill="#fff" opacity=".92"/>`).join('');
+    return lapiz + vidrio(u, 1, '<rect x="18" y="28" width="68" height="64" rx="15"/>', lapiz, filas);
+  },
 };
 
 export function figura(id, datos = {}) {
@@ -145,10 +154,12 @@ export function pintarSala(caja, est, { brutos = 1, sencillo = false, miniatura 
   caja.innerHTML = PUESTOS.map(p => {
     const d = pu[p.n] || pu[p.id] || {};
     let st = d.estado || (p.n < activo ? 'hecho' : p.n === activo ? 'activo' : 'pendiente');
+    // Puesto 10 (correcciones del Revisor): solo trabaja cuando el motor lo marca; con la versión lista, hecho si ya hubo correcciones
+    if (p.id === 'revision' && !d.estado) st = activo === 10 && !/lista/i.test(est?.estado || '') ? 'activo' : (est?.correccionesAplicadas || []).length ? 'hecho' : 'pendiente';
     if (error && Number(error.puesto) === p.n) st = 'error';
     if (st === 'activo' && espera) st = 'espera';
     const saltado = st === 'saltado' || (p.id === 'color' && d.colorOriginal);
-    const linea = st === 'error' ? (error?.texto || d.linea) : d.linea || (st === 'hecho' ? 'Hecho' : st === 'pendiente' ? 'En espera' : p.hace);
+    const linea = st === 'error' ? (error?.texto || d.linea) : d.linea || (st === 'hecho' ? 'Hecho' : st === 'pendiente' ? (p.id === 'revision' ? 'Espera tus correcciones del Revisor' : 'En espera') : p.hace);
     const pct = st === 'activo' && d.porcentaje != null ? `<div class="p-barra"><i style="width:${Math.max(0, Math.min(100, d.porcentaje))}%"></i></div>` : '';
     const mini = d.miniatura ? miniatura(d.miniatura) : '';
     return `<article class="puesto st-${st}${saltado ? ' saltado' : ''}" data-n="${p.n}">

@@ -62,7 +62,7 @@ export async function vistaPedidos(caja) {
           <b>${esc(p.nombre)}</b><span class="muted">${esc(p.cliente)} · ${esc(p.estilo || '')}</span>
           <span class="muted peq">Enviado ${hace(p.enviado)}${e?.actualizado && e.actualizado !== p.enviado ? ` · última noticia ${hace(e.actualizado)}` : ''}${equipo(motorPedido(p)) ? ` · <span class="pe-motor">${esc(equipo(motorPedido(p)).nombre)}</span>` : ''}</span>
           ${t ? '<span class="pe-aviso">El motor no responde: avísame y lo miro (el servidor debería contestar en menos de un minuto).</span>' : ''}
-          ${e?.esperaAprobacion ? `<span class="pe-aviso tu">Te toca: aprueba ${e.esperaAprobacion.tipo === 'muestra' ? 'la muestra' : 'el corte'}</span>` : ''}
+          ${e?.esperaAprobacion ? `<span class="pe-aviso tu">${e.esperaAprobacion.tipo === 'revision' ? 'Te toca: revisión actualizada, pulsa Generar' : `Te toca: aprueba ${e.esperaAprobacion.tipo === 'muestra' ? 'la muestra' : 'el corte'}`}</span>` : ''}
           ${e?.error ? `<span class="pe-aviso">${esc(e.error.texto || 'Ha fallado algo')}</span>` : ''}
         </button>`;
       }).join('') : '<div class="empty"><b>Aún no hay pedidos</b>Pulsa «Nuevo pedido» para empezar.</div>';
@@ -189,7 +189,19 @@ export async function vistaDetalle(caja, id) {
   async function pintarTurno(e) {
     const caja = $('#tuTurno'), esp = e.esperaAprobacion;
     if (!esp) { caja.innerHTML = ''; return; }
-    const vid = await idDe(esp);
+    const vid = esp.archivo || esp.fileId ? await idDe(esp) : null;
+    if (esp.tipo === 'revision') {
+      // Puesto 10 «Actualizar la revisión»: las correcciones del Revisor ya están aplicadas al montaje; «Generar» = render (8) + control de calidad (9)
+      const puntos = Array.isArray(esp.puntos) ? esp.puntos : [];
+      caja.innerHTML = `<section class="col ed-card turno"><h2>Te toca: revisión actualizada</h2>
+        <p class="muted">Correcciones del Revisor aplicadas al montaje${esp.version ? ` para la versión ${esc(esp.version)}` : ''}. Al pulsar <b>Generar</b>, vuelve al render y al control de calidad.</p>
+        ${vid ? `<video src="${medio(vid)}" controls preload="metadata" playsinline></video>` : ''}
+        ${esp.nota ? `<p>${esc(esp.nota)}</p>` : ''}
+        ${puntos.length ? `<ul class="rev-puntos">${puntos.map(x => `<li class="${x.hecho === false ? 'no' : 'si'}"><span>${x.hecho === false ? '!' : '✓'}</span><div>${x.tiempo ? `<b>${esc(x.tiempo)}</b> ` : ''}${esc(x.texto || '')}${x.nota ? `<small>${esc(x.nota)}</small>` : ''}</div></li>`).join('')}</ul>` : ''}
+        <div class="fila"><button type="button" class="btn" id="tAprobar">Generar</button><button type="button" class="btn ghost" id="tCambios">Pedir cambios</button></div>
+        <div id="tCambiosCaja" hidden><textarea id="tTexto" rows="3" placeholder="Qué más quieres cambiar antes de generar…"></textarea><button type="button" class="btn" id="tEnviarCambios">Enviar los cambios</button></div>
+      </section>`;
+    } else {
     const que = esp.tipo === 'muestra' ? 'la muestra' : 'el corte';
     caja.innerHTML = `<section class="col ed-card turno"><h2>Te toca: aprueba ${que}</h2>
       ${vid ? `<video src="${medio(vid)}" controls preload="metadata" playsinline></video>` : '<p class="muted">El vídeo aún se está sincronizando con Drive…</p>'}
@@ -197,6 +209,7 @@ export async function vistaDetalle(caja, id) {
       <div class="fila"><button type="button" class="btn" id="tAprobar">Aprobar</button><button type="button" class="btn ghost" id="tCambios">Pedir cambios</button></div>
       <div id="tCambiosCaja" hidden><textarea id="tTexto" rows="3" placeholder="Qué quieres cambiar (p. ej., quita la toma del minuto 0:42, empieza por la frase del precio…)"></textarea><button type="button" class="btn" id="tEnviarCambios">Enviar los cambios</button></div>
     </section>`;
+    }
     $('#tAprobar').onclick = () => responder(esp, 'aprobado', '');
     $('#tCambios').onclick = () => { $('#tCambiosCaja').hidden = false; $('#tTexto').focus(); };
     $('#tEnviarCambios').onclick = () => { const t = $('#tTexto').value.trim(); if (!t) return aviso('Escribe qué quieres cambiar.', 'error'); responder(esp, 'cambios', t); };
@@ -213,8 +226,9 @@ export async function vistaDetalle(caja, id) {
       const ef = await D.hijo(p.salidaId, 'estado.json');
       if (ef) { const e = await D.leerJSON(ef.id); e.respuestas = [...(e.respuestas || []), r]; e.ultimaRespuesta = r; await D.guardarArchivo(p.salidaId, 'estado.json', e, 'application/json', ef.id); }
       await avisar('aprobacion');
-      aviso(decision === 'aprobado' ? 'Aprobado. El motor sigue.' : 'Cambios enviados. El motor los aplica y te lo vuelve a enseñar.', 'ok');
-      $('#tuTurno').innerHTML = `<section class="col ed-card turno hecho"><b>${decision === 'aprobado' ? '✓ Aprobado' : '✓ Cambios enviados'}</b> <span class="muted">Esperando al motor…</span></section>`;
+      const gen = esp.tipo === 'revision' && decision === 'aprobado';
+      aviso(gen ? 'Generando: vuelve al render y al control de calidad.' : decision === 'aprobado' ? 'Aprobado. El motor sigue.' : 'Cambios enviados. El motor los aplica y te lo vuelve a enseñar.', 'ok');
+      $('#tuTurno').innerHTML = `<section class="col ed-card turno hecho"><b>${gen ? '✓ Generando la versión nueva' : decision === 'aprobado' ? '✓ Aprobado' : '✓ Cambios enviados'}</b> <span class="muted">Esperando al motor…</span></section>`;
     } catch (e) { fallo(e); $$('#tuTurno button').forEach(b => b.disabled = false); }
   }
   async function pintarVersiones(e) {

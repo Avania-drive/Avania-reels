@@ -261,7 +261,7 @@ async function registrar(linea) {
 const ORDENES = {
   pedido: 'Procesa el pedido nuevo de esta carpeta desde el principio.',
   aprobacion: 'Ha llegado una respuesta de Pascual en salida/respuestas.json. Sigue el pedido desde donde se quedó.',
-  correcciones: 'Han llegado correcciones del Revisor en salida/correcciones/. Aplícalas y saca la versión siguiente.',
+  correcciones: 'Han llegado correcciones del Revisor en salida/correcciones/. Puesto 10 «Actualizar la revisión»: aplícalas al montaje y para en esperaAprobacion tipo «revision» (sin render final: eso va cuando Pascual pulse Generar).',
   reintentar: 'El último intento falló (mira el error en salida/estado.json y registro-claude.txt). Arréglalo y sigue desde ese puesto.',
 };
 

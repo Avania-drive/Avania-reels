@@ -9,7 +9,7 @@ La web (sala de edición y panel de pedidos) lee este archivo cada 15–20 s. Es
   "pedido": "2026-12-04 reel-implantes-a1b2",        // no lo cambies
   "cliente": "…", "nombre": "…",                      // no los cambies
   "estado": "En edición",                             // texto corto que ve Pascual. Con «lista» dentro = versión terminada
-  "puestoActivo": 3,                                  // 1–9
+  "puestoActivo": 3,                                  // 1–10 (10 = actualizar la revisión con las correcciones del Revisor)
   "puestos": {
     "1": { "estado": "hecho", "linea": "Brutos recibidos y comprobados", "dato": "2 brutos · 1,4 GB" },
     "2": { "estado": "hecho", "dato": "1.214 palabras" },
@@ -19,6 +19,10 @@ La web (sala de edición y panel de pedidos) lee este archivo cada 15–20 s. Es
   },                                                  // estado: hecho | activo | pendiente | error | saltado
   "esperaAprobacion": { "tipo": "corte", "archivo": "intermedias/corte_v1.mp4",
                         "nota": "He quitado 23 silencios y la toma repetida del principio." },   // o null
+  // con correcciones del Revisor (puesto 10): { "tipo": "revision", "version": 2, "nota": "…",
+  //   "puntos": [ { "tiempo": "0:12.4", "texto": "Subtítulo: «implante» bien escrito", "hecho": true },
+  //               { "tiempo": "0:31.0", "texto": "Quitar el icono", "hecho": false, "nota": "No hay icono en ese momento" } ] }
+  // La web enseña los puntos y el botón «Generar» (= decision "aprobado") → render (8) y control de calidad (9).
   "error": { "puesto": 3, "texto": "El bruto 2 no tiene audio.", "queHacer": "Súbelo otra vez con audio y pulsa Reintentar." },  // o null
   "inicio": "2026-12-04T10:02:00Z",                   // lo pone el motor
   "actualizado": "2026-12-04T10:14:31Z",
@@ -33,6 +37,6 @@ La web (sala de edición y panel de pedidos) lee este archivo cada 15–20 s. Es
 `salida/respuestas.json` (lo escribe la web):
 
 ```json
-{ "respuestas": [ { "tipo": "corte", "archivo": "intermedias/corte_v1.mp4", "decision": "aprobado" | "cambios",
+{ "respuestas": [ { "tipo": "corte" | "muestra" | "revision", "archivo": "intermedias/corte_v1.mp4", "decision": "aprobado" | "cambios",
                     "texto": "Quita la frase del minuto 0:32", "cuando": "…", "quien": "…" } ] }
 ```

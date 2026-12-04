@@ -161,4 +161,5 @@ export const PUESTOS = [
   { n: 7, id: 'color', nombre: 'Color', quien: 'La Pintora', hace: 'Color y LUT' },
   { n: 8, id: 'render', nombre: 'Render', quien: 'El Horno', hace: 'Exporta la muestra o el final' },
   { n: 9, id: 'calidad', nombre: 'Control de calidad', quien: 'El Inspector', hace: 'Revisa fotogramas, caras tapadas y volumen' },
+  { n: 10, id: 'revision', nombre: 'Actualizar la revisión', quien: 'La Correctora', hace: 'Aplica las correcciones del Revisor' },
 ];
