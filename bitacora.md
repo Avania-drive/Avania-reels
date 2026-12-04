@@ -57,3 +57,7 @@
 - Incidencia en pruebas: la primera prueba de 5 × 2 GB interceptaba la subida con Playwright y el proceso de prueba
   llegó a 4,7 GB; el sistema lo cerró. No afectó a ningún servicio (ninguno se reinició). Las pruebas grandes van ahora
   con un Drive de prueba como servidor y con límite de memoria de 3 GB.
+- Incidencia al publicar (4-dic, 12:53–12:55 hora de Madrid): el actualizador instalado en el servidor era una copia
+  antigua sin «levantar servicios nuevos», así que no se creó `avania-reels-editor` y nginx no arrancaba (no encontraba
+  «editor»). El Revisor estuvo caído 1–2 min. Arreglado levantando los servicios a mano; `instalar-motor.sh` deja el
+  actualizador al día. Lección: si cambia `actualizar.sh`, copiarlo al servidor **antes** de publicar.

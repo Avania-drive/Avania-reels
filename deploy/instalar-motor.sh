@@ -14,7 +14,8 @@ cp $R/motor/CLAUDE-raiz.md $T/CLAUDE.md
 
 # Herramientas de edición: ffmpeg (ya está), Python con faster-whisper (transcripción), Pillow (gráficos) y OpenCV (caras)
 command -v ffmpeg >/dev/null || apt-get install -y ffmpeg
-[ -x $T/.venv/bin/python ] || python3 -m venv $T/.venv
+python3 -c 'import ensurepip' 2>/dev/null || apt-get install -y python3-venv
+[ -x $T/.venv/bin/pip ] || { rm -rf $T/.venv; python3 -m venv $T/.venv; }
 $T/.venv/bin/pip install -q --upgrade faster-whisper pillow numpy opencv-python-headless
 install -d -m 755 $T/modelos
 [ -f $T/modelos/face_detection_yunet_2023mar.onnx ] || curl -fsSL -o $T/modelos/face_detection_yunet_2023mar.onnx https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx
