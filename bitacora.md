@@ -110,3 +110,8 @@
   tiembla y sale una insignia «!». «Color original» sale en un cartel. En «Te toca» todo queda quieto.
   El modo sencillo y «reducir movimiento» las apagan.
 - CSS en `editor.css` (prefijo `v3-`). Probado en Chromium, en claro y oscuro, a 1360 y 390, sin desbordes ni errores.
+
+## 4-dic · Arreglo: el servicio del Editor se caía al cerrar un vídeo
+- Al cerrar o saltar un vídeo de la sala (proxy `/editor/api/medio/…`), cancelar el flujo de Drive daba un error sin
+  recoger y el contenedor `avania-reels-editor` se reiniciaba (10 veces hoy). Ahora se corta el flujo con `destroy()`.
+  Probado cortando 5 descargas seguidas sin caída.

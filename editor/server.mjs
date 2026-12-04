@@ -392,8 +392,10 @@ http.createServer(async (req, res) => {
       res.writeHead(r.status, out);
       if (!r.body) return res.end();
       const { Readable } = await import('node:stream');
-      Readable.fromWeb(r.body).on('error', () => res.destroy()).pipe(res);
-      req.on('close', () => { try { r.body.cancel(); } catch { } });
+      // Si se cierra o se salta el vídeo, se corta el trozo con destroy(): cancelar el body bloqueado daba una promesa rechazada que tiraba el servicio
+      const flujo = Readable.fromWeb(r.body).on('error', () => res.destroy());
+      flujo.pipe(res);
+      req.on('close', () => flujo.destroy());
       return;
     }
     json(res, 404, { ok: false });
