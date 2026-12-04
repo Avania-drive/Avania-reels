@@ -126,3 +126,11 @@
   Si dos ordenadores cambian la misma, gana el último cambio. Borrar una revisión la borra también del servidor.
 - Indicador abajo del menú: «guardado en el servidor», «guardando…» o «sin conexión: guardado solo aquí» (se reintenta solo).
 - Probado en Chromium con dos navegadores contra la base real (10 de 10), escritorio 1360 y móvil 390, sin errores.
+
+## 4-dic · «Abrir en el Revisor» desde el móvil se quedaba pillado
+- En el iPhone, el Revisor bajaba el vídeo entero de Drive a la memoria antes de abrirlo: el primer intento se cortó
+  a medias y en el segundo la pestaña se recargó sola al terminar la bajada (el iPhone la cerró por memoria).
+- Ahora el vídeo que viene del Editor se abre al momento y se lee por trozos (`ArchivoRemoto` en `app/js/app.js`):
+  el reproductor lo pide directamente al Editor, y la huella, la forma de onda y las capturas leen solo lo que necesitan.
+  Misma huella que el archivo del disco, así que recupera la misma revisión. Forma de onda «simple» solo hasta 80 MB.
+- Probado en Chromium como móvil 390: abre, reproduce, captura, forma de onda y datos del pedido, sin errores.

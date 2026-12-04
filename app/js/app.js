@@ -35,6 +35,24 @@ async function init() {
   abrirDesdeEditor();
 }
 
+// Un vídeo de Drive (a través del Editor) que se usa como un archivo del disco pero se lee por trozos (Range):
+// mismo nombre, tamaño, slice() y arrayBuffer() que un File. El reproductor lo pide directamente por su dirección.
+class ArchivoRemoto {
+  constructor(url, name, size, type) { Object.assign(this, { url, name, size, type }); }
+  slice(a = 0, b = this.size) {
+    const n = this.size, ini = Math.max(0, a < 0 ? n + a : Math.min(a, n)), fin = Math.max(ini, b < 0 ? n + b : Math.min(b, n));
+    return { size: fin - ini, arrayBuffer: () => this.rango(ini, fin) };
+  }
+  async rango(a, b) {
+    if (b <= a) return new ArrayBuffer(0);
+    const r = await fetch(this.url, { headers: { Range: `bytes=${a}-${b - 1}` } });
+    if (r.status === 206) return r.arrayBuffer();
+    if (r.ok) return (await r.arrayBuffer()).slice(a, b);   // el servidor no ha hecho caso del trozo
+    throw new Error('No he podido leer el vídeo de Drive (' + r.status + ')');
+  }
+  arrayBuffer() { return this.rango(0, this.size); }
+}
+
 // ---------------------------------------------------------------- abrir una versión que viene del Editor de Avania Reels
 // /?drive=<id>&pedido=<carpeta de salida>&cliente=…&nombre=…&version=…&estilo=…
 // El vídeo se trae de Google Drive (a través del Editor) y se abre igual que uno del disco, con los datos ya puestos.
@@ -46,19 +64,17 @@ async function abrirDesdeEditor() {
   const libEst = activos('estilos').find(e => e.codigo && e.codigo === est);
   S.preset = { cliente: q.get('cliente') || '', nombre: q.get('nombre') || '', version: ver ? 'v' + String(ver).replace(/^v/i, '') : null,
     estilo: libEst ? etiquetaLib(libEst) : est, pedido: q.get('pedido') ? { salidaId: q.get('pedido'), nombre: q.get('nombre') || '' } : null };
-  aviso('Trayendo el vídeo de Google Drive…');
+  aviso('Abriendo el vídeo de Google Drive…');
   try {
-    const r = await fetch('/editor/api/medio/' + encodeURIComponent(id));
+    // Sin bajarlo entero (4-dic: en el iPhone, bajar 30 MB a la memoria cerraba la pestaña): se ve y se lee por trozos
+    const url = '/editor/api/medio/' + encodeURIComponent(id);
+    const r = await fetch(url, { headers: { Range: 'bytes=0-0' }, cache: 'no-store' });
     if (!r.ok) throw new Error(r.status === 401 ? 'Conecta Google Drive en el Editor (Ajustes) y vuelve a probar.' : 'No he podido traer el vídeo de Drive.');
-    const total = +r.headers.get('content-length') || 0, lector = r.body.getReader(), trozos = [];
-    let n = 0, ult = 0;
-    for (;;) {
-      const { done, value } = await lector.read(); if (done) break;
-      trozos.push(value); n += value.length;
-      if (total && Date.now() - ult > 600) { ult = Date.now(); aviso(`Trayendo el vídeo de Google Drive… ${Math.floor(n / total * 100)} %`); }
-    }
+    const total = +((r.headers.get('content-range') || '').split('/')[1] || 0) || (r.status === 200 ? +r.headers.get('content-length') || 0 : 0);
+    try { await r.body?.cancel(); } catch { }
+    if (!total) throw new Error('No he podido traer el vídeo de Drive (sin tamaño).');
     const nombre = `${S.preset.nombre || 'video'} ${S.preset.version || ''}`.trim().replace(/[\\/:*?"<>|]/g, '-') + '.mp4';
-    await abrirArchivo(new File(trozos, nombre, { type: r.headers.get('content-type') || 'video/mp4' }));
+    await abrirArchivo(new ArchivoRemoto(url, nombre, total, r.headers.get('content-type') || 'video/mp4'));
   } catch (e) { aviso(e.message, 'error'); }
   finally { S.preset = null; }
 }
@@ -262,8 +278,8 @@ function cargarVideo(file) {
   return new Promise(res => {
     v.pause();
     if (S.url) URL.revokeObjectURL(S.url);
-    const url = URL.createObjectURL(file);
-    S.url = url;
+    const url = file.url || URL.createObjectURL(file);   // ArchivoRemoto: su dirección (se reproduce por trozos)
+    S.url = file.url ? null : url;
     let hecho = false;
     const fin = (ok, det) => {
       if (hecho) return; hecho = true;
@@ -621,10 +637,10 @@ async function prepararOnda() {
     if (info?.audio && !info.audio.error) {
       res = await ondaMp4(file, info.audio, dur, p => { if (!cancel()) estadoOnda(`Calculando la forma de onda en segundo plano… ${Math.round(p * 100)} %`); }, cancel);
     } else if (info?.audio?.error === 'sin audio') { estadoOnda('Este vídeo no tiene sonido'); return; }
-    else if (file.size < 700e6) { estadoOnda('Calculando la forma de onda…'); res = await ondaSimple(file, dur); }
+    else if (file.size < (file.url ? 80e6 : 700e6)) { estadoOnda('Calculando la forma de onda…'); res = await ondaSimple(file, dur); }
   } catch (e) {
     console.warn('onda', e);
-    if (!cancel() && file.size < 700e6) { try { estadoOnda('Calculando la forma de onda…'); res = await ondaSimple(file, dur); } catch (e2) { console.warn(e2); } }
+    if (!cancel() && file.size < (file.url ? 80e6 : 700e6)) { try { estadoOnda('Calculando la forma de onda…'); res = await ondaSimple(file, dur); } catch (e2) { console.warn(e2); } }
   }
   if (cancel()) return;
   if (!res) { estadoOnda('Forma de onda no disponible para este archivo'); return; }
