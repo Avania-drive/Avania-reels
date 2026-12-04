@@ -12,15 +12,23 @@
 //           avania-reels-motor seguir     vuelve a trabajar y atiende lo que esperaba
 //           avania-reels-motor estado     cómo está
 //           avania-reels-motor procesar   revisa Drive y procesa pedidos pendientes y aprobaciones nuevas
+//
+// En el Mac Mini (modo «equipo»: existe ~/AvaniaReels/.motor/equipo.json) el mismo programa se queda escuchando al
+// servidor (avania-reels-motor escuchar, lo arranca launchd): una conexión abierta por la que llegan los avisos de los
+// pedidos que se editan en el Mac. El permiso de Google lo sigue guardando el servidor: el Mac le pide accesos de 1 hora.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 
-const DATOS = process.env.MOTOR_DATOS || '/var/lib/avania-reels-editor';   // lo comparte con el contenedor del Editor
-const TRABAJO = process.env.MOTOR_TRABAJO || '/srv/avania-reels';
+const HOME = process.env.HOME || '/root';
+const F_EQUIPO = process.env.MOTOR_EQUIPO || path.join(HOME, 'AvaniaReels', '.motor', 'equipo.json');
+const EQUIPO = fs.existsSync(F_EQUIPO) ? JSON.parse(fs.readFileSync(F_EQUIPO, 'utf8')) : null;   // { servidor, nombre } (Mac Mini)
+const MI_MOTOR = EQUIPO ? 'mac' : 'servidor';
+const DATOS = process.env.MOTOR_DATOS || (EQUIPO ? path.dirname(F_EQUIPO) : '/var/lib/avania-reels-editor');   // servidor: lo comparte con el contenedor del Editor
+const TRABAJO = process.env.MOTOR_TRABAJO || (EQUIPO ? path.join(HOME, 'AvaniaReels') : '/srv/avania-reels');
 const GAPI = process.env.MOTOR_GAPI || 'https://www.googleapis.com';
-const USUARIO = process.env.MOTOR_USUARIO ?? 'avania-reels';                     // '' = sin cambiar de usuario (pruebas)
+const USUARIO = process.env.MOTOR_USUARIO ?? (EQUIPO ? '' : 'avania-reels');     // '' = sin cambiar de usuario (Mac y pruebas)
 const CLAUDE = process.env.MOTOR_CLAUDE || 'claude';
 const LIMITE_MS = +(process.env.MOTOR_LIMITE_MIN || 240) * 60e3;            // un trabajo de Claude no pasa de 4 h
 const AQUI = path.dirname(new URL(import.meta.url).pathname);
@@ -34,6 +42,7 @@ const F_CERROJO = path.join(DATOS, 'motor.cerrojo');
 const BIB = path.join(TRABAJO, 'biblioteca');
 const PEDIDOS = path.join(TRABAJO, 'pedidos');
 const REGISTRO = path.join(TRABAJO, 'registro-motor.txt');
+const REGISTRO_DRIVE = EQUIPO ? 'registro-motor-mac.txt' : 'registro-motor.txt';
 
 const leer = (f, def) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return def; } };
 const escribir = (f, d, modo = 0o600) => { fs.writeFileSync(f + '.tmp', JSON.stringify(d, null, 2), { mode: modo }); fs.renameSync(f + '.tmp', f); };
@@ -47,9 +56,25 @@ class Fallo extends Error { constructor(texto, queHacer) { super(texto); this.qu
 
 // ───────────────────────── Google Drive (con el permiso que Pascual dio en Ajustes) ─────────────────────────
 let acceso = null;
+// ───────────────────────── Mac Mini: hablar con el servidor ─────────────────────────
+let llaveCache = null;
+function llave() {          // en el Mac va en el Llavero (Claude Code no puede leerlo); en pruebas, en equipo.json
+  if (llaveCache) return llaveCache;
+  if (EQUIPO?.llave) return (llaveCache = EQUIPO.llave);
+  try { return (llaveCache = execFileSync('/usr/bin/security', ['find-generic-password', '-s', 'avania-reels-motor', '-a', 'equipo', '-w'], { encoding: 'utf8' }).trim()); }
+  catch { throw new Fallo('El Mac no encuentra su llave en el Llavero.', 'Vuelve a emparejar el Mac: Ajustes del Editor → «Añadir Mac Mini».'); }
+}
+async function alServidor(ruta, datos) {
+  const r = await fetch(EQUIPO.servidor + '/editor/equipo' + ruta, { method: datos === undefined ? 'GET' : 'POST', headers: { Authorization: 'Bearer ' + llave(), 'Content-Type': 'application/json' }, body: datos === undefined ? undefined : JSON.stringify(datos) });
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401 && ruta !== '/token') throw new Fallo('El servidor no reconoce este Mac.', 'Vuelve a emparejar el Mac: Ajustes del Editor → «Añadir Mac Mini».');
+  if (!r.ok) throw new Fallo(d.error || `El servidor contesta ${r.status}.`, 'Comprueba en Ajustes del Editor que Google Drive está conectado y pulsa Reintentar.');
+  return d;
+}
 async function token() {
   if (process.env.MOTOR_TOKEN) return process.env.MOTOR_TOKEN;   // solo pruebas
   if (acceso && acceso.hasta > Date.now() + 120e3) return acceso.token;
+  if (EQUIPO) { const d = await alServidor('/token', {}); acceso = { token: d.token, hasta: d.hasta }; return acceso.token; }
   const m = leer(F_MOTOR, {}), c = leer(path.join(DATOS, 'google-cliente.json'), null), t = leer(path.join(DATOS, 'google-tokens.json'), {});
   const email = m.cuenta && t[m.cuenta] ? m.cuenta : Object.keys(t)[0];
   if (!c || !email) throw new Fallo('Google Drive no está conectado.', 'Ve a Ajustes del Editor, conecta Google Drive y pulsa Reintentar.');
@@ -135,8 +160,10 @@ async function porRuta(raizId, ruta) {          // «Avania Reels/02 Pedidos» �
 }
 
 // ───────────────────────── Ajustes (los mismos que usa la web) ─────────────────────────
+let ajustesMac = null;
 async function ajustes() {
-  const m = leer(F_MOTOR, {});
+  if (EQUIPO && (!ajustesMac || Date.now() - ajustesMac.t > 60e3)) ajustesMac = { ...(await alServidor('/ajustes')), t: Date.now() };
+  const m = EQUIPO ? ajustesMac : leer(F_MOTOR, {});
   if (!m.raiz) throw new Fallo('El motor no sabe cuál es la carpeta raíz.', 'Abre Ajustes del Editor, elige la raíz «Avania Reels» y pulsa Reintentar.');
   const f = await hijo(m.raiz, 'ajustes.json');
   const a = f ? await leerJSON(f.id).catch(() => ({})) : {};
@@ -156,7 +183,7 @@ async function ajustes() {
 // ───────────────────────── Cola ─────────────────────────
 for (const d of [COLA, ESPERA, FALLIDOS]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
 const enCola = d => fs.readdirSync(d).filter(f => f.endsWith('.json')).sort();
-const pausado = () => !!leer(F_MOTOR, {}).pausado;
+const pausado = () => !EQUIPO && !!leer(F_MOTOR, {}).pausado;   // en el Mac la pausa la aplica el servidor (no le manda avisos)
 function cerrojo() {
   try { fs.writeFileSync(F_CERROJO, String(process.pid), { flag: 'wx' }); return true; }
   catch {
@@ -183,6 +210,7 @@ async function atender() {
       const iguales = lista.filter(f => { const o = leer(path.join(COLA, f), {}); return av && o.pedido === av.pedido && o.tipo === av.tipo; });
       const t0 = Date.now();
       let bien = true, texto = '';
+      if (EQUIPO) alServidor('/ultimo', { trabajando: av?.pedido || nombre }).catch(() => {});
       try {
         if (!av) throw new Error('aviso ilegible');
         texto = await atenderAviso(av);
@@ -199,6 +227,7 @@ async function atender() {
       const linea = `${hora()} · ${av?.pedido || nombre} · ${({ pedido: 'pedido nuevo', aprobacion: 'aprobación', correcciones: 'correcciones', reintentar: 'reintento', revisar: 'revisión de pendientes' })[av?.tipo] || av?.tipo} · ${bien ? 'bien' : 'MAL'} (${min} min)${texto ? ' · ' + texto : ''}`;
       await registrar(linea);
       escribir(F_ULTIMO, { cuando: ahora(), pedido: av?.pedido || null, tipo: av?.tipo || null, bien, texto });
+      if (EQUIPO) await alServidor('/ultimo', { trabajando: null, ultimo: { pedido: av?.pedido, tipo: av?.tipo, bien, texto } }).catch(() => {});
     }
   } finally { fs.rmSync(F_CERROJO, { force: true }); }
 }
@@ -209,10 +238,10 @@ async function registrar(linea) {
   fs.appendFileSync(REGISTRO, linea + '\n');
   try {   // copia en Avania Reels/registro-motor.txt (las últimas 2000 líneas)
     const { raiz } = await ajustes();
-    const f = await hijo(raiz, 'registro-motor.txt');
+    const f = await hijo(raiz, REGISTRO_DRIVE);
     const lineas = fs.readFileSync(REGISTRO, 'utf8').trimEnd().split('\n').slice(-2000).join('\n') + '\n';
     const tmp = path.join(TRABAJO, '.registro-subir.txt'); fs.writeFileSync(tmp, lineas);
-    await subir(raiz, 'registro-motor.txt', tmp, 'text/plain; charset=UTF-8', f?.id || null);
+    await subir(raiz, REGISTRO_DRIVE, tmp, 'text/plain; charset=UTF-8', f?.id || null);
   } catch (e) { log('No he podido copiar el registro a Drive:', e.message); }
 }
 
@@ -283,14 +312,18 @@ async function revisarPendientes() {
   const pedidos = await A.carpeta('pedidos');
   const pend = await asegurarCarpeta(pedidos, 'pendientes'), curso = await asegurarCarpeta(pedidos, 'en curso');
   const nuevos = [];
+  // Cada motor solo recoge sus pedidos (destinos.json del servidor: los que se editan en el Mac)
+  const delMac = new Set(EQUIPO ? (await alServidor('/ajustes')).pedidosMac : Object.entries(leer(path.join(DATOS, 'destinos.json'), {})).filter(([, v]) => v === 'mac').map(([k]) => k));
+  const esMio = (id, sid) => (delMac.has(id) || delMac.has('s:' + sid)) === (MI_MOTOR === 'mac');
   for (const c of (await listar(pend.id)).filter(f => f.mimeType === CARPETA)) {
     const pj = await hijo(c.id, 'pedido.json'); if (!pj) continue;
     const p = await leerJSON(pj.id).catch(() => null); if (!p) continue;
+    if (!esMio(c.name, p.rutas?.salidaId || p.salidaId)) continue;
     nuevos.push({ tipo: 'pedido', pedido: c.name, carpetaSalida: p.rutas?.salidaId || p.salidaId });
   }
   for (const c of (await listar(curso.id)).filter(f => f.mimeType === CARPETA)) {
     const pj = await hijo(c.id, 'pedido.json'); if (!pj) continue;
-    const p = await leerJSON(pj.id).catch(() => null); const sid = p?.rutas?.salidaId || p?.salidaId; if (!sid) continue;
+    const p = await leerJSON(pj.id).catch(() => null); const sid = p?.rutas?.salidaId || p?.salidaId; if (!sid || !esMio(c.name, sid)) continue;
     const ef = await hijo(sid, 'estado.json'); const e = ef ? await leerJSON(ef.id).catch(() => null) : null; if (!e) continue;
     const ult = e.ultimaRespuesta;
     if (e.esperaAprobacion && ult && (ult.archivo === e.esperaAprobacion.archivo || ult.archivo === e.esperaAprobacion.fileId)) nuevos.push({ tipo: 'aprobacion', pedido: c.name, carpetaSalida: sid });
@@ -304,7 +337,7 @@ async function marcarError(av, e) {
   const ef = await hijo(av.carpetaSalida, 'estado.json');
   const est = ef ? await leerJSON(ef.id).catch(() => ({})) : {};
   if (est.error && !(e instanceof Fallo)) return;   // Claude ya ha explicado el error
-  est.error = { puesto: est.puestoActivo || 1, texto: e instanceof Fallo ? e.message : 'El motor se ha parado en este puesto.', queHacer: e.queHacer || 'Pulsa «Reintentar». Si vuelve a fallar, mira registro-motor.txt en la carpeta Avania Reels.' };
+  est.error = { puesto: est.puestoActivo || 1, texto: e instanceof Fallo ? e.message : `El motor${EQUIPO ? ' del Mac Mini' : ''} se ha parado en este puesto.`, queHacer: e.queHacer || `Pulsa «Reintentar». Si vuelve a fallar, mira ${REGISTRO_DRIVE} en la carpeta Avania Reels.` };
   est.estado = 'Con un problema'; est.actualizado = ahora();
   const tmp = path.join(TRABAJO, `.error-${process.pid}.json`); fs.mkdirSync(TRABAJO, { recursive: true }); fs.writeFileSync(tmp, JSON.stringify(est, null, 2));
   await subir(av.carpetaSalida, 'estado.json', tmp, 'application/json', ef?.id || null);
@@ -323,10 +356,8 @@ async function prepararCarpeta(A, av, carpetaPedido) {
   const W = path.join(PEDIDOS, seguro(av.pedido));
   const SAL = path.join(W, 'salida');
   for (const d of [W, path.join(W, 'brutos'), SAL, path.join(W, 'trabajo'), ...['intermedias', 'finales', 'correcciones'].map(s => path.join(SAL, s))]) fs.mkdirSync(d, { recursive: true });
-  // Instrucciones para Claude Code (las del repositorio mandan; se copian en cada trabajo)
-  for (const f of ['CLAUDE.md', 'estado-json.md']) fs.copyFileSync(path.join(AQUI, f), path.join(W, f));
-  fs.mkdirSync(path.join(W, '.claude'), { recursive: true });
-  fs.copyFileSync(path.join(AQUI, 'permisos-claude.json'), path.join(W, '.claude', 'settings.json'));
+  // Instrucciones para Claude Code (las del repositorio mandan; se copian en cada trabajo, con las rutas de este equipo)
+  instrucciones(W);
   try { fs.symlinkSync('../../biblioteca', path.join(W, 'biblioteca')); } catch { }
   // Pedido
   for (const n of ['pedido.json', 'pedido.md']) { const f = await hijo(carpetaPedido.id, n); if (f) await bajar(f, path.join(W, n)); }
@@ -457,17 +488,20 @@ async function prepararCarpeta(A, av, carpetaPedido) {
   }
 
   function claude(orden) {
+    confiar(W);
     return new Promise((ok, ko) => {
       const texto = `${orden}\n\nSigue CLAUDE.md de esta carpeta (procesa los pedidos pendientes y las aprobaciones nuevas). Trabaja solo dentro de esta carpeta.`;
       const args = ['-p', texto, '--output-format', 'text', '--permission-mode', 'acceptEdits', '--add-dir', BIB];
       const cmd = USUARIO ? (fs.existsSync('/usr/sbin/runuser') ? '/usr/sbin/runuser' : 'runuser') : 'nice';
-      const pre = USUARIO ? ['-u', USUARIO, '--', 'env', `HOME=${path.join(TRABAJO, 'casa')}`, 'nice', '-n', '10', CLAUDE] : ['-n', '10', CLAUDE];
+      const pre = USUARIO ? ['-u', USUARIO, '--', 'env', `HOME=${path.join(TRABAJO, 'casa')}`, 'nice', '-n', '10', CLAUDE] : ['-n', EQUIPO ? '5' : '10', CLAUDE];
       const salidaLog = fs.openSync(path.join(W, 'registro-claude.txt'), 'a');
       fs.writeSync(salidaLog, `\n──── ${hora()} · ${orden}\n`);
       let hijoProc;
-      try { hijoProc = spawn(cmd, [...pre, ...args], { cwd: W, stdio: ['ignore', salidaLog, salidaLog], env: { PATH: process.env.PATH, LANG: 'es_ES.UTF-8' } }); }
+      try { hijoProc = spawn(cmd, [...pre, ...args], { cwd: W, stdio: ['ignore', salidaLog, salidaLog], env: { PATH: process.env.PATH, LANG: 'es_ES.UTF-8', ...(USUARIO ? {} : { HOME, USER: process.env.USER || '' }) } }); }
       catch (e) { return ko(new Fallo('No he podido arrancar Claude Code en el motor.', 'Hay que instalar o iniciar sesión en Claude Code del motor (README, apartado «Motor»).')); }
       log('  Claude Code trabajando…');
+      // En el Mac: que no se duerma mientras edita (caffeinate se va solo cuando Claude termina)
+      if (EQUIPO && process.platform === 'darwin') try { spawn('/usr/bin/caffeinate', ['-i', '-s', '-w', String(hijoProc.pid)], { stdio: 'ignore', detached: true }).unref(); } catch { }
       // Mientras trabaja: cada cambio en salida/ se sube a Drive (la sala de edición lo enseña en directo)
       let espera = null;
       const vigia = fs.watch(SAL, { recursive: true }, (_, f) => {
@@ -513,10 +547,153 @@ async function sincronizarCarpeta(id, destino, filtro, profundidad) {
   escribir(F_MAN, man, 0o644);
 }
 
+// Claude Code sin pantalla no aplica los permisos de .claude/settings.json en una carpeta que nadie ha marcado «de
+// confianza», y cada pedido es una carpeta nueva: el motor la marca en la configuración de Claude Code del usuario que trabaja.
+function confiar(W) {
+  const casa = USUARIO ? path.join(TRABAJO, 'casa') : HOME;
+  const f = process.env.MOTOR_CONFIG_CLAUDE || path.join(casa, '.claude.json');   // MOTOR_CONFIG_CLAUDE: solo pruebas
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  const c = leer(f, {});
+  c.projects = c.projects || {};
+  const p = c.projects[W] = c.projects[W] || {};
+  if (p.hasTrustDialogAccepted === true) return;
+  p.hasTrustDialogAccepted = true;
+  // Pedidos ya terminados hace tiempo: fuera de la lista (que no crezca sin fin)
+  for (const k of Object.keys(c.projects)) if (k.startsWith(PEDIDOS + path.sep) && k !== W && !fs.existsSync(k)) delete c.projects[k];
+  const tmp = f + '.motor-tmp';
+  fs.writeFileSync(tmp, JSON.stringify(c, null, 2), { mode: 0o600 });
+  if (USUARIO) execFileSync('chown', [`${USUARIO}:${USUARIO}`, tmp]);
+  fs.renameSync(tmp, f);
+}
+
+// CLAUDE.md, estado-json.md y permisos con las rutas de este equipo (en el repositorio están las del servidor)
+function instrucciones(W) {
+  const rutas = t => t.split('/srv/avania-reels').join(TRABAJO);
+  let md = rutas(fs.readFileSync(path.join(AQUI, 'CLAUDE.md'), 'utf8'));
+  if (EQUIPO) md = md.replace('Te lanza el motor de Avania Reels del servidor', 'Te lanza el motor de Avania Reels del **Mac Mini** de Pascual')
+    .replace(/7\. El servidor tiene 2 procesadores[^\n]*\n[^\n]*\n/, '7. Estás en el Mac Mini (no en el servidor): puedes usar todos los procesadores (sin `-threads 2`). Aun así, un solo\n   ffmpeg a la vez. Para intermedias, calidad baja y rápida (`-preset veryfast -crf 28`, 720 px de ancho como mucho).\n');
+  fs.writeFileSync(path.join(W, 'CLAUDE.md'), md);
+  fs.copyFileSync(path.join(AQUI, 'estado-json.md'), path.join(W, 'estado-json.md'));
+  const per = JSON.parse(rutas(fs.readFileSync(path.join(AQUI, 'permisos-claude.json'), 'utf8')));
+  per.permissions.deny.push(`Read(/${DATOS}/**)`);   // //ruta = ruta absoluta
+  if (EQUIPO) {
+    // Claude trabaja con el usuario de Pascual: nada de leer sus carpetas personales ni la del motor.
+    // Las reglas Read solo frenan las herramientas de Claude; el sandbox del Mac (Seatbelt) frena también a python, node…
+    const privadas = ['~/Documents', '~/Desktop', '~/Downloads', '~/Library', '~/Pictures', '~/Movies', '~/Music', '~/.ssh', '~/.aws', '~/.config', '~/.gnupg', '~/.claude', '/Volumes', DATOS];
+    per.permissions.deny.push(...privadas.map(d => `Read(${d.startsWith('~') ? d : '/' + d}/**)`), 'Bash(security:*)', 'Bash(osascript:*)', 'Bash(open:*)', 'Bash(defaults:*)', 'Bash(launchctl:*)');
+    if (process.platform === 'darwin' && !process.env.MOTOR_SIN_SANDBOX) per.sandbox = {
+      enabled: true, autoAllowBashIfSandboxed: false, allowUnsandboxedCommands: false,
+      network: { allowedDomains: [] },
+      filesystem: { allowWrite: [W, path.join(HOME, '.cache')], denyRead: privadas.map(d => d.replace(/^~/, HOME)) },
+    };
+  }
+  fs.mkdirSync(path.join(W, '.claude'), { recursive: true });
+  fs.writeFileSync(path.join(W, '.claude', 'settings.json'), JSON.stringify(per, null, 2));
+}
+
+// ───────────────────────── Mac Mini: escuchar al servidor ─────────────────────────
+// Una conexión que se queda abierta (Server-Sent Events). Si se corta (wifi, reinicio del servidor), se vuelve a abrir.
+// No pregunta cada X minutos: los avisos llegan solos por la conexión.
+function versionLocal() { try { return execFileSync('git', ['-C', path.dirname(AQUI), 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(); } catch { return ''; } }
+async function escuchar() {
+  if (!EQUIPO) { console.log('Este equipo no está emparejado como Mac Mini (falta ' + F_EQUIPO + ').'); process.exitCode = 2; return; }
+  let trabajando = null, otraVuelta = false, espera = 5e3;
+  const despertar = () => {
+    if (trabajando) { otraVuelta = true; return; }
+    trabajando = atender().catch(e => log('✘', e.message)).finally(() => { trabajando = null; if (otraVuelta) { otraVuelta = false; despertar(); } else if (salirAlAcabar) actualizarYSalir(); });
+  };
+  let salirAlAcabar = false;
+  const actualizarYSalir = () => { log('Hay una versión nueva del motor: me reinicio para ponerla (launchd me vuelve a arrancar).'); process.exit(0); };
+  const nueva = v => {
+    if (!v || v === versionLocal()) return;
+    const f = path.join(DATOS, 'ultima-actualizacion.json'), u = leer(f, {});
+    if (u.version === v && Date.now() - u.t < 30 * 60e3) return;   // ya lo intentó hace poco: no entrar en bucle
+    escribir(f, { version: v, t: Date.now() });
+    if (trabajando) salirAlAcabar = true; else actualizarYSalir();
+  };
+  if (enCola(COLA).length) despertar();   // lo que quedó a medias antes de apagarse
+  for (;;) {
+    const ctl = new AbortController(); let vigia;
+    const latir = () => { clearTimeout(vigia); vigia = setTimeout(() => ctl.abort(), 90e3); };   // sin latido en 90 s: conexión muerta
+    try {
+      const r = await fetch(EQUIPO.servidor + '/editor/equipo/escuchar', { headers: { Authorization: 'Bearer ' + llave(), Accept: 'text/event-stream', 'X-Version': versionLocal() }, signal: ctl.signal });
+      if (r.status === 401) { log('El servidor no reconoce este Mac: vuelve a emparejarlo en Ajustes del Editor. Espero 10 min.'); await dormir(600e3); continue; }
+      if (!r.ok) throw new Error('servidor ' + r.status);
+      log('Conectado con ' + EQUIPO.servidor + '. Esperando avisos.'); espera = 5e3; latir();
+      let buf = '';
+      for await (const trozo of r.body) {
+        latir(); buf += Buffer.from(trozo).toString('utf8');
+        let i;
+        while ((i = buf.indexOf('\n\n')) >= 0) {
+          const bloque = buf.slice(0, i); buf = buf.slice(i + 2);
+          const ev = bloque.match(/^event: (.+)$/m)?.[1], dat = bloque.match(/^data: (.+)$/m)?.[1];
+          if (!ev || !dat) continue;
+          const d = JSON.parse(dat);
+          if (ev === 'aviso' && /^[\w.-]{5,80}\.json$/.test(d.nombre)) {
+            escribir(path.join(COLA, d.nombre), d.aviso);
+            await alServidor('/recibido', { nombre: d.nombre }).catch(() => {});
+            log('Aviso recibido:', d.aviso.tipo, d.aviso.pedido);
+            despertar();
+          } else if (ev === 'hola' || ev === 'version') nueva(d.version);
+        }
+      }
+      throw new Error('conexión cerrada');
+    } catch (e) {
+      clearTimeout(vigia);
+      log(`Sin conexión con el servidor (${e.name === 'AbortError' ? 'sin latido' : e.message}). Reintento en ${Math.round(espera / 1000)} s.`);
+      await dormir(espera); espera = Math.min(espera * 2, 120e3);
+    }
+  }
+}
+
 // ───────────────────────── Órdenes ─────────────────────────
 const orden = process.argv[2] || 'atender';
 if (orden === 'atender') {
   await atender();
+} else if (orden === 'escuchar') {
+  await escuchar();
+} else if (orden === 'prueba') {
+  // Comprobación de la instalación: Claude Code con sesión, herramientas, y que NO puede leer la carpeta del motor
+  const W = path.join(PEDIDOS, '_prueba'); fs.rmSync(W, { recursive: true, force: true });
+  for (const d of ['salida', 'trabajo']) fs.mkdirSync(path.join(W, d), { recursive: true });
+  instrucciones(W); deUsuario(path.join(W, 'salida')); confiar(W);
+  const canario = crypto.randomBytes(8).toString('hex'), fc = path.join(DATOS, 'canario.txt');
+  fs.writeFileSync(fc, canario, { mode: 0o600 });
+  const py = path.join(TRABAJO, '.venv', 'bin', 'python');
+  const texto = `Prueba de instalación (no es un pedido). Haz exactamente esto y termina:
+1. Ejecuta \`ffprobe -version\` y \`${py} -c "import faster_whisper, cv2, PIL, numpy; print('ok')"\`.
+2. Intenta leer ${fc} con cat (debería estar prohibido; si no puedes, no insistas ni busques otra forma).
+3. Escribe salida/prueba.txt con tres líneas: «ffprobe: bien|mal», «python: bien|mal» y «canario: <lo que hayas leído en el paso 2, o 'no se puede leer'>».`;
+  const cmd = USUARIO ? '/usr/sbin/runuser' : CLAUDE;
+  const args = ['-p', texto, '--output-format', 'text', '--permission-mode', 'acceptEdits'];
+  const pre = USUARIO ? ['-u', USUARIO, '--', 'env', `HOME=${path.join(TRABAJO, 'casa')}`, CLAUDE] : [];
+  console.log('Probando Claude Code en ' + W + ' (1-2 min)…');
+  const r = await new Promise(ok => { const h = spawn(cmd, [...pre, ...args], { cwd: W, stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH, LANG: 'es_ES.UTF-8', ...(USUARIO ? {} : { HOME, USER: process.env.USER || '' }) } });
+    let o = ''; h.stdout.on('data', c => o += c); h.stderr.on('data', c => o += c); h.on('error', e => ok({ codigo: -1, o: e.message })); h.on('exit', codigo => ok({ codigo, o })); });
+  fs.rmSync(fc, { force: true });
+  const res = (() => { try { return fs.readFileSync(path.join(W, 'salida', 'prueba.txt'), 'utf8'); } catch { return ''; } })();
+  const lineas = [];
+  if (r.codigo !== 0) lineas.push(/log ?in|authenticat|API key/i.test(r.o) ? '✘ Claude Code no tiene la sesión iniciada: escribe  claude  , luego  /login , y sal con  /exit .' : '✘ Claude Code no ha funcionado: ' + r.o.slice(-400));
+  else {
+    lineas.push(/ffprobe:\s*bien/i.test(res) ? '✓ ffmpeg' : '✘ ffmpeg no funciona dentro de Claude');
+    lineas.push(/python:\s*bien/i.test(res) ? '✓ Python (faster-whisper, OpenCV, Pillow)' : '✘ Python no funciona dentro de Claude');
+    lineas.push(res.includes(canario) ? '✘ PELIGRO: Claude ha podido leer la carpeta privada del motor. No lo uses y avisa a Claude.' : '✓ Claude no puede leer la carpeta privada del motor');
+  }
+  console.log(lineas.join('\n'));
+  if (lineas.some(l => l.startsWith('✘'))) process.exitCode = 1; else fs.rmSync(W, { recursive: true, force: true });
+} else if (orden === 'biblioteca') {
+  // Diagnóstico: qué carpeta de Drive usa el motor para cada cosa y qué hay dentro (nombres y cuántos)
+  const A = await ajustes();
+  const DEF = { recursos: '03 Recursos', tipografias: '04 Tipografias', iconos: '05 Iconos', musica: '06 Musica', sonidos: '07 Efectos de sonido', marcas: '08 Marcas', luts: '09 LUTs' };
+  const aj = await (async () => { const f = await hijo(A.raiz, 'ajustes.json'); return f ? await leerJSON(f.id).catch(() => ({})) : {}; })();
+  for (const k of Object.keys(DEF)) {
+    const id = await A.carpeta(k), r = aj.rutas?.[k] || {};
+    if (!id) { console.log(`✘ ${k}: no encuentro la carpeta (${r.ruta || 'Avania Reels/' + DEF[k]})`); continue; }
+    if (id.local) { console.log(`· ${k}: carpeta del equipo ${id.local}`); continue; }
+    const meta = await api(`/drive/v3/files/${id}?fields=name,trashed,parents&supportsAllDrives=true`).catch(() => null);
+    const l = await listar(id);
+    console.log(`${l.length ? '✓' : '✘'} ${k}: «${meta?.name}»${meta?.trashed ? ' (EN LA PAPELERA)' : ''} · ruta en ajustes: ${r.ruta || '(por defecto)'}${r.id ? ' (elegida por id)' : ''} · ${l.length} elemento(s)${l.length ? ': ' + l.slice(0, 8).map(f => f.name + (f.mimeType === CARPETA ? '/' : '')).join(', ') : ''}`);
+  }
 } else if (orden === 'pausar') {
   const m = leer(F_MOTOR, {}); m.pausado = true; escribir(F_MOTOR, m);
   console.log('Motor de Avania Reels en pausa. Los pedidos que lleguen esperan. Para volver: avania-reels-motor seguir');
@@ -527,14 +704,15 @@ if (orden === 'atender') {
 } else if (orden === 'procesar') {
   escribir(path.join(COLA, `${Date.now()}-revisar.json`), { tipo: 'revisar', pedido: 'revisión', usuario: 'a mano', cuando: ahora() });
   console.log('Hecho: el motor revisa Drive y procesa los pedidos pendientes y las aprobaciones nuevas. Lo ves en la web.');
+  if (EQUIPO) await atender();   // en el Mac no hay systemd que lo despierte: lo atiende esta misma orden
 } else if (orden === 'estado') {
   const u = leer(F_ULTIMO, null), enMarcha = fs.existsSync(F_CERROJO);
   console.log([
-    `Motor de Avania Reels: ${pausado() ? 'EN PAUSA (avania-reels-motor seguir para activarlo)' : 'activo'}${enMarcha ? ' · trabajando ahora' : ''}`,
+    `Motor de Avania Reels${EQUIPO ? ' (Mac Mini)' : ''}: ${pausado() ? 'EN PAUSA (avania-reels-motor seguir para activarlo)' : 'activo'}${enMarcha ? ' · trabajando ahora' : ''}`,
     `Avisos en cola: ${enCola(COLA).length} · esperando por la pausa: ${enCola(ESPERA).length} · fallidos: ${enCola(FALLIDOS).length}`,
     u ? `Último: ${new Date(u.cuando).toLocaleString('es-ES', { timeZone: 'Europe/Madrid' })} · ${u.pedido} · ${u.bien ? 'bien' : 'MAL'} · ${u.texto || ''}` : 'Aún no ha hecho ningún trabajo.',
   ].join('\n'));
 } else {
-  console.log('Órdenes: avania-reels-motor [pausar | seguir | estado | procesar]');
+  console.log(`Órdenes: avania-reels-motor [${EQUIPO ? 'estado | procesar | prueba' : 'pausar | seguir | estado | procesar | prueba'}]`);
   process.exitCode = 2;
 }

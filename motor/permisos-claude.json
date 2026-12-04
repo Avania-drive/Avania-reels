@@ -11,7 +11,7 @@
       "WebFetch", "WebSearch",
       "Bash(curl:*)", "Bash(wget:*)", "Bash(ssh:*)", "Bash(scp:*)", "Bash(rsync:*)", "Bash(sudo:*)", "Bash(su:*)",
       "Bash(mail:*)", "Bash(sendmail:*)", "Bash(git push:*)", "Bash(pip:*)", "Bash(npm:*)", "Bash(npx:*)", "Bash(chmod:*)", "Bash(chown:*)",
-      "Read(/var/lib/**)", "Read(/root/**)", "Read(/etc/**)", "Read(/home/**)", "Read(/docker/**)", "Read(/var/www/**)"
+      "Read(//var/lib/**)", "Read(//root/**)", "Read(//etc/**)", "Read(//home/**)", "Read(//docker/**)", "Read(//var/www/**)"
     ]
   }
 }

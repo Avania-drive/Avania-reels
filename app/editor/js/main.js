@@ -90,6 +90,52 @@ export function avisoSinDrive(caja, que = 'esto') {
   return true;
 }
 
+// ───────── Ajustes: motor en el Mac Mini ─────────
+const INSTALAR_MAC = 'curl -fsSL https://raw.githubusercontent.com/Avania-drive/Avania-reels/main/deploy/instalar-mac.sh | bash';
+const haceTxt = iso => { if (!iso) return ''; const s = (Date.now() - new Date(iso)) / 1000; return s < 90 ? 'hace un momento' : s < 3600 ? `hace ${Math.round(s / 60)} min` : s < 86400 ? `hace ${Math.round(s / 3600)} h` : 'el ' + new Date(iso).toLocaleDateString('es-ES'); };
+let vigiaMac = null;
+function pintarMac() {
+  const caja = $('#macEstado'); if (!caja) return;
+  const mac = S.servidor?.mac;
+  caja.innerHTML = mac ? `
+    <p><span class="punto ${mac.conectado ? 'on' : ''}"></span> <b>${esc(mac.nombre || 'Mac Mini')}</b>: ${mac.conectado ? (mac.trabajando ? `conectado, editando «${esc(mac.trabajando)}»` : 'conectado y esperando pedidos') : `desconectado${mac.visto ? ' (última vez ' + haceTxt(mac.visto) + ')' : ''}. Los pedidos que le mandes esperan a que se encienda`}.
+      ${mac.enCola ? ` Avisos esperando al Mac: ${mac.enCola}.` : ''}${mac.conectado && !mac.actualizado ? ' Se está poniendo al día con la última versión.' : ''}</p>
+    ${mac.ultimo ? `<p class="muted peq">Último trabajo: ${esc(mac.ultimo.pedido)} · ${mac.ultimo.bien ? 'bien' : 'con un problema'} · ${haceTxt(mac.ultimo.cuando)}</p>` : ''}
+    <p class="muted peq">En cada pedido eliges dónde se edita: servidor o Mac Mini. Los avisos (aprobaciones, correcciones) van al mismo sitio que el pedido.</p>
+    <div class="fila"><button type="button" class="btn ghost" id="macCodigo">Volver a emparejar</button><button type="button" class="btn ghost" id="macQuitar">Quitar el Mac Mini</button></div>`
+  : `<p>El motor también puede trabajar en tu Mac Mini, que va más rápido cuando estás en casa. Después, en cada pedido eliges dónde se edita: servidor o Mac Mini.</p>
+    <div class="fila"><button type="button" class="btn" id="macCodigo">Añadir Mac Mini</button></div>`;
+  $('#macCodigo').onclick = async () => {
+    try {
+      const r = await fetch('/editor/api/equipos/codigo', { method: 'POST' }); const d = await r.json();
+      if (!r.ok) throw new Error('No he podido crear el código.');
+      const pasos = $('#macPasos'); pasos.hidden = false;
+      pasos.innerHTML = `<ol class="ed-pasos">
+        <li>En el Mac Mini, abre el <b>Terminal</b> (pulsa ⌘ + espacio, escribe «Terminal» y pulsa Intro).</li>
+        <li>Copia esta orden, pégala en el Terminal y pulsa Intro:<div class="ed-orden"><code id="macOrden">${esc(INSTALAR_MAC)}</code><button type="button" class="btn ghost peq" id="macCopiar">Copiar</button></div>
+          <span class="muted peq">Si te dice que falta Homebrew, instálalo con la orden de brew.sh y vuelve a pegar esta.</span></li>
+        <li>Cuando te pida el código, escribe: <b class="ed-codigo">${esc(d.codigo)}</b> <span class="muted peq">(vale ${d.minutos} minutos y solo una vez)</span></li>
+        <li>Al final te preguntará si el Mac puede quedarse sin dormir (recomendado) y, si hace falta, te dirá que inicies sesión en Claude: escribe <code>claude</code>, dentro <code>/login</code>, y al terminar <code>/exit</code>.</li>
+        <li>Aquí verás «conectado» en cuanto el Mac esté listo.</li></ol>`;
+      $('#macCopiar').onclick = async () => { try { await navigator.clipboard.writeText(INSTALAR_MAC); aviso('Orden copiada.', 'ok'); } catch { aviso('Selecciona la orden y cópiala a mano.', 'error'); } };
+      // Mientras estás en esta pantalla, mira cada 5 s si el Mac ya se ha conectado
+      clearInterval(vigiaMac);
+      const antes = S.servidor?.mac?.alta;
+      vigiaMac = setInterval(async () => {
+        if (!$('#macEstado')) return clearInterval(vigiaMac);
+        const sv = await D.estadoServidor().catch(() => null); if (!sv) return;
+        if (sv.mac?.conectado && sv.mac.alta !== antes) { clearInterval(vigiaMac); S.servidor = sv; $('#macPasos').hidden = true; pintarMac(); aviso(`✓ ${sv.mac.nombre || 'Mac Mini'} conectado.`, 'ok', 8000); }
+      }, 5000);
+      setTimeout(() => clearInterval(vigiaMac), 20 * 60e3);
+    } catch (e) { fallo(e); }
+  };
+  $('#macQuitar')?.addEventListener('click', async () => {
+    if (!confirm('¿Quitar el Mac Mini? Dejará de recibir pedidos y lo que tuviera pendiente pasa al servidor. Para volver a usarlo, tendrás que emparejarlo otra vez.')) return;
+    await fetch('/editor/api/equipos/quitar', { method: 'POST' });
+    S.servidor = await D.estadoServidor(); pintarMac(); aviso('Mac Mini quitado. Sus pedidos pendientes pasan al servidor.', 'ok');
+  });
+}
+
 // ───────── Ajustes ─────────
 async function vistaAjustes(caja) {
   const sv = S.servidor || {};
@@ -153,10 +199,17 @@ async function vistaAjustes(caja) {
 
   <section class="col ed-card">
     <h2>4 · Motor y sala de edición</h2>
-    <p>El motor monta los vídeos en el servidor de AVANIA y empieza solo cuando envías un pedido o apruebas algo. Ahora está <b>${sv.motor?.pausado ? 'en pausa' : 'activo'}</b>.${sv.avisosEnCola ? ` Avisos en cola: ${sv.avisosEnCola}.` : ''}</p>
+    <p>El motor monta los vídeos en el servidor de AVANIA (o en tu Mac Mini, si lo eliges en el pedido) y empieza solo cuando envías un pedido o apruebas algo. Ahora está <b>${sv.motor?.pausado ? 'en pausa' : 'activo'}</b>.${sv.avisosEnCola ? ` Avisos en cola: ${sv.avisosEnCola}.` : ''}</p>
     <div class="fila"><button type="button" class="btn ${sv.motor?.pausado ? '' : 'ghost'}" id="mPausa">${sv.motor?.pausado ? 'Activar el motor' : 'Pausar el motor'}</button></div>
     <label class="ed-check"><input type="checkbox" id="aSencillo" ${aj.sencillo ? 'checked' : ''}> Modo sencillo: sala de edición sin animaciones (por si un día va lento)</label>
+  </section>
+
+  <section class="col ed-card" id="secMac">
+    <h2>5 · Motor en el Mac Mini</h2>
+    <div id="macEstado"></div>
+    <div id="macPasos" hidden></div>
   </section>`;
+  pintarMac();
 
   $('#gCambiarCliente')?.addEventListener('click', () => { $('#gCliente').hidden = false; });
   $('#gGuardar').onclick = async () => {

@@ -36,8 +36,11 @@ async function leerEstados(pedidos) {
     }));
   }
 }
-const tarda = (p, e) => e && e.estado === 'Pendiente' && Date.now() - new Date(p.enviado).getTime() > SIN_RESPUESTA_MS;
+const enMarcha = e => !!e && !e.esperaAprobacion && !e.error && !/lista/i.test(e.estado || '') && !!e.estado && e.estado !== 'Pendiente';
+const tarda = (p, e) => e && e.estado === 'Pendiente' && Date.now() - new Date(p.enviado).getTime() > SIN_RESPUESTA_MS && !(motorPedido(p) === 'mac' && !S.servidor?.mac?.conectado);   // Mac apagado: espera, no es un fallo
 const claseEstado = e => !e ? '' : e.error ? 'error' : e.esperaAprobacion ? 'espera' : /lista/.test(e.estado) ? 'listo' : e.estado === 'Pendiente' ? 'pendiente' : 'va';
+// Dónde se edita un pedido (lo decide el servidor: destinos.json)
+export const motorPedido = p => { const d = S.servidor?.destinos || {}; return d[p.id] || d['s:' + p.salidaId] || 'servidor'; };
 const hace = iso => { if (!iso) return ''; const s = (Date.now() - new Date(iso)) / 1000; return s < 60 ? 'hace un momento' : s < 3600 ? `hace ${Math.round(s / 60)} min` : s < 86400 ? `hace ${Math.round(s / 3600)} h` : new Date(iso).toLocaleDateString('es-ES'); };
 
 export async function vistaPedidos(caja) {
@@ -49,6 +52,7 @@ export async function vistaPedidos(caja) {
   async function cargar() {
     try {
       S.pedidos = await leerIndice();
+      S.servidor = await D.estadoServidor().catch(() => S.servidor);
       await leerEstados(S.pedidos);
       const l = $('#pLista'); if (!l) return;
       l.innerHTML = S.pedidos.length ? S.pedidos.map(p => {
@@ -56,7 +60,7 @@ export async function vistaPedidos(caja) {
         return `<button type="button" class="ped col ${t ? 'tarda' : claseEstado(e)}" data-id="${esc(p.id)}">
           <span class="pe-est">${esc(e?.estado || 'Leyendo…')}</span>
           <b>${esc(p.nombre)}</b><span class="muted">${esc(p.cliente)} · ${esc(p.estilo || '')}</span>
-          <span class="muted peq">Enviado ${hace(p.enviado)}${e?.actualizado && e.actualizado !== p.enviado ? ` · última noticia ${hace(e.actualizado)}` : ''}</span>
+          <span class="muted peq">Enviado ${hace(p.enviado)}${e?.actualizado && e.actualizado !== p.enviado ? ` · última noticia ${hace(e.actualizado)}` : ''}${motorPedido(p) === 'mac' ? ' · <span class="pe-motor">Mac Mini</span>' : ''}</span>
           ${t ? '<span class="pe-aviso">El motor no responde: avísame y lo miro (el servidor debería contestar en menos de un minuto).</span>' : ''}
           ${e?.esperaAprobacion ? `<span class="pe-aviso tu">Te toca: aprueba ${e.esperaAprobacion.tipo === 'muestra' ? 'la muestra' : 'el corte'}</span>` : ''}
           ${e?.error ? `<span class="pe-aviso">${esc(e.error.texto || 'Ha fallado algo')}</span>` : ''}
@@ -80,14 +84,35 @@ export async function vistaDetalle(caja, id) {
   caja.innerHTML = `
     <div class="ed-cab sala-cab"><a href="#pedidos" class="volver">‹ Pedidos</a>
       <h1>${esc(p.nombre)}</h1><p class="muted">${esc(p.cliente)} · ${esc(p.estilo || '')} · enviado ${new Date(p.enviado).toLocaleString('es-ES')}</p>
+      <p class="sala-motor" id="tMotor"></p>
       <div class="sala-tiempos"><span>Tiempo: <b id="tTrans">—</b></span><span>Falta (estimado): <b id="tFalta">—</b></span><span class="pe-est" id="tEstado">—</span><span class="muted peq" id="tRetraso"></span></div>
-      <div class="fila"><button type="button" class="btn ghost" id="bDup">Duplicar pedido</button><button type="button" class="btn ghost" id="bReint" hidden>Reintentar</button><a class="btn ghost" id="bCarpeta" target="_blank" rel="noopener" href="https://drive.google.com/drive/folders/${esc(p.salidaId)}">Abrir la carpeta en Drive</a></div>
+      <div class="fila"><button type="button" class="btn ghost" id="bDup">Duplicar pedido</button><button type="button" class="btn ghost" id="bReint" hidden>Reintentar</button><button type="button" class="btn ghost" id="bMotor" hidden></button><a class="btn ghost" id="bCarpeta" target="_blank" rel="noopener" href="https://drive.google.com/drive/folders/${esc(p.salidaId)}">Abrir la carpeta en Drive</a></div>
     </div>
     <div id="tuTurno"></div>
     <div class="sala" id="sala"></div>
     <section class="col ed-card" id="versiones" hidden></section>`;
   $('#bDup').onclick = async () => { try { const f = await D.hijo(p.salidaId, 'pedido.json'); duplicar(await D.leerJSON(f.id)); } catch (e) { fallo(e); } };
   $('#bReint').onclick = () => avisar('reintentar').then(() => aviso('Aviso enviado: el motor lo intenta otra vez.', 'ok'));
+  // Pasar el pedido al otro motor (servidor ↔ Mac Mini). Solo en una parada: si está editando, que acabe su turno.
+  $('#bMotor').onclick = async () => {
+    const e = S.estados[p.id] || {}, ahora = motorPedido(p), otro = ahora === 'mac' ? 'servidor' : 'mac';
+    if (enMarcha(e)) return aviso(`Ahora mismo lo está editando ${ahora === 'mac' ? 'el Mac Mini' : 'el servidor'}. Espera a la siguiente parada (cuando te toque aprobar o esté lista la versión).`, 'error', 8000);
+    if (!confirm(`¿Pasar este pedido ${otro === 'mac' ? 'al Mac Mini' : 'al servidor'}? Seguirá desde lo último que hay en Drive (puede repetir la transcripción).`)) return;
+    try {
+      const r = await fetch('/editor/api/destino', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pedido: p.id, carpetaSalida: p.salidaId, motor: otro }) });
+      if (!r.ok) throw new Error('No he podido cambiarlo de motor.');
+      S.servidor = await D.estadoServidor();
+      aviso(`Hecho: a partir de ahora lo edita ${otro === 'mac' ? 'el Mac Mini' : 'el servidor'}.${e.error ? ' Pulsa «Reintentar» para que siga.' : ''}`, 'ok', 7000);
+      pintarMotor(e);
+    } catch (er) { fallo(er); }
+  };
+  function pintarMotor(e) {
+    const mac = S.servidor?.mac, m = motorPedido(p);
+    $('#bMotor').hidden = !mac || /lista/.test(e?.estado || '') && !e?.error;
+    $('#bMotor').textContent = m === 'mac' ? 'Pasar al servidor' : 'Pasar al Mac Mini';
+    $('#tMotor').innerHTML = !mac && m === 'servidor' ? '' : m === 'servidor' ? 'Se edita en el <b>servidor</b>.'
+      : `Se edita en el <b>Mac Mini</b> <span class="punto ${mac?.conectado ? 'on' : ''}"></span> ${mac?.conectado ? (mac.trabajando === p.id ? 'trabajando en este pedido' : 'conectado') : '<span class="pe-aviso">no está conectado: el pedido espera a que se encienda (o pásalo al servidor)</span>'}`;
+  }
   async function avisar(tipo) {
     await fetch('/editor/api/aviso', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo, pedido: p.id, carpetaSalida: p.salidaId }) });
     try { const av = await D.asegurarCarpeta(await (await import('./estado.js')).carpeta('pedidos'), 'avisos'); await D.guardarArchivo(av.id, `${p.id} ${tipo} ${Date.now()}.json`, { tipo, pedido: p.id, salidaId: p.salidaId, cuando: new Date().toISOString() }, 'application/json', null); } catch { }
@@ -117,6 +142,7 @@ export async function vistaDetalle(caja, id) {
       $('#tFalta').textContent = e.restanteSeg != null ? minutos(e.restanteSeg) : '—';
       $('#tRetraso').textContent = tarda(p, e) ? 'El motor no ha respondido aún: avísame y lo miro.' : `Actualizado ${hace(e.actualizado)}. Puede ir hasta medio minuto por detrás.`;
       $('#bReint').hidden = !e.error;
+      S.servidor = await D.estadoServidor().catch(() => S.servidor); pintarMotor(e);
       clearInterval(reloj); const t0 = new Date(e.inicio || p.enviado).getTime();
       const parado = /lista/.test(e.estado || '');   // con la versión lista, el reloj se para
       const pon = () => { const x = $('#tTrans'); if (x) x.textContent = minutos(((parado ? new Date(e.actualizado).getTime() : Date.now()) - t0) / 1000); }; pon(); if (!parado) reloj = setInterval(pon, 1000);

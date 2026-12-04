@@ -22,4 +22,6 @@ if echo "$CAMBIOS" | grep -q '^deploy/avania-reels-motor' && [ -f /etc/systemd/s
   systemctl daemon-reload; systemctl restart avania-reels-motor.path
 fi
 echo "$CAMBIOS" | grep -q '^motor/CLAUDE-raiz.md' && [ -d /srv/avania-reels ] && cp "$DIR/motor/CLAUDE-raiz.md" /srv/avania-reels/CLAUDE.md
+# Versión publicada: el motor del Mac Mini la compara con la suya y, si es otra, se actualiza solo
+[ -d /var/lib/avania-reels-editor ] && git rev-parse HEAD > /var/lib/avania-reels-editor/version
 logger -t avania-reels "publicada la versión $(git rev-parse --short HEAD)"

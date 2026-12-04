@@ -43,7 +43,23 @@ export async function vistaNuevo(caja) {
     <h2>Opciones de edición</h2>
     <div class="ed-opciones">${Object.entries(K.OPCIONES).map(([k, o]) => `<div class="opc"><b>${o.titulo}</b><div class="seg">${o.valores.map(v => `<button type="button" data-o="${k}" data-val="${esc(v)}" class="${b.opciones[k] === v ? 'on' : ''}">${esc(v)}</button>`).join('')}</div></div>`).join('')}</div>
     <p class="muted peq">Regla fija: los colores elegidos son de los gráficos, no de la imagen. Si eliges «No tocar», el motor no corrige la grabación.</p>
-  </section>`;
+  </section>
+  ${S.servidor?.mac ? `<section class="col ed-card">
+    <h2>Dónde se edita</h2>
+    <div class="seg" id="oMotor"><button type="button" data-m="servidor">Servidor</button><button type="button" data-m="mac"><span class="punto ${S.servidor.mac.conectado ? 'on' : ''}"></span>${esc(S.servidor.mac.nombre || 'Mac Mini')}</button></div>
+    <p class="muted peq" id="oMotorNota"></p>
+  </section>` : ''}`;
+  if ($('#oMotor')) {
+    const pintaMotor = () => {
+      const m = motorDe(b), mac = S.servidor.mac;
+      $$('#oMotor [data-m]').forEach(x => x.classList.toggle('on', x.dataset.m === m));
+      $('#oMotorNota').textContent = m === 'servidor' ? 'Siempre encendido. Va algo más lento que el Mac Mini.'
+        : mac.conectado ? `El Mac Mini está conectado${mac.trabajando ? ` (ahora edita «${mac.trabajando}»; este pedido esperará su turno)` : ''}.`
+        : 'El Mac Mini no está conectado ahora. Si lo eliges, el pedido espera a que se encienda (o lo pasas al servidor desde la sala de edición).';
+    };
+    $$('#oMotor [data-m]').forEach(x => x.onclick = () => { b.motor = x.dataset.m; try { localStorage.setItem('editor-motor', b.motor); } catch { } guardarBorrador(); pintaMotor(); pintarSeleccion(); });
+    pintaMotor();
+  }
   avisoSinDrive(caja, 'subir los brutos');
 
   pintarBrutos();
@@ -210,7 +226,7 @@ export function pintarBarra(ver) {
   const subiendo = b.brutos.filter(x => !x.driveId).length;
   bar.innerHTML = `<div class="resumen">
       <span><b>${esc(b.datos.nombre || 'Pedido sin nombre')}</b>${b.datos.cliente ? ' · ' + esc(b.datos.cliente) : ''}</span>
-      <span class="muted">${b.brutos.length} bruto(s)${subiendo ? ` · ${subiendo} sin subir` : ''} · ${esc(b.estilo.principal || 'sin estilo')} · ${b.colores.paleta ? esc(paleta(b.colores.paleta)?.nombre || '') : 'sin paleta'}</span>
+      <span class="muted">${b.brutos.length} bruto(s)${subiendo ? ` · ${subiendo} sin subir` : ''} · ${esc(b.estilo.principal || 'sin estilo')} · ${b.colores.paleta ? esc(paleta(b.colores.paleta)?.nombre || '') : 'sin paleta'}${motorDe(b) === 'mac' ? ' · en el Mac Mini' : ''}</span>
     </div>
     <span class="faltan" title="${esc(faltan.join('\n'))}">${faltan.length ? `Falta: ${esc(faltan[0])}${faltan.length > 1 ? ` (+${faltan.length - 1})` : ''}` : '<span class="ok-txt">Todo listo</span>'}</span>
     <button type="button" class="btn ghost" id="bDescartar" title="Empezar un pedido nuevo desde cero">Descartar</button>
@@ -234,6 +250,11 @@ export function queFalta() {
 }
 
 // ───────── Enviar a edición ─────────
+// Motor elegido: el del borrador o, si no, el último que se usó. Sin Mac Mini emparejado, siempre el servidor.
+export function motorDe(b) {
+  let m = b.motor; if (!m) try { m = localStorage.getItem('editor-motor'); } catch { }
+  return S.servidor?.mac && m === 'mac' ? 'mac' : 'servidor';
+}
 export function pedidoJSON(b, rutas) {
   const p = paleta(b.colores.paleta);
   return {
@@ -251,6 +272,7 @@ export function pedidoJSON(b, rutas) {
     musica: b.musica.sin ? { sinMusica: true } : { pista: b.musica.pistaNombre, driveId: b.musica.pista, empiezaEnSegundo: +b.musica.inicio || 0, nivel: b.musica.nivel, lufsFinal: -14 },
     efectosSonido: { cantidad: b.musica.sonidos, tipos: b.musica.tiposSonido },
     analizarYCrearRecurso: b.analizarNuevo || [],
+    motor: motorDe(b),
     rutas,
   };
 }
@@ -299,13 +321,13 @@ async function enviar() {
     await D.guardarArchivo(salida.id, 'estado.json', est, 'application/json', null);
     await D.guardarArchivo(salida.id, 'pedido.json', p, 'application/json', null);
     await D.guardarArchivo(avisos.id, `${b.id}.json`, { tipo: 'pedido', pedido: b.id, salidaId: salida.id, cuando: p.enviado }, 'application/json', null);
-    await fetch('/editor/api/aviso', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo: 'pedido', pedido: b.id, carpetaSalida: salida.id }) });
+    await fetch('/editor/api/aviso', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo: 'pedido', pedido: b.id, carpetaSalida: salida.id, motor: p.motor }) });
     // Índice de pedidos (para el panel)
     const { anotarPedido } = await import('./pedidos.js');
-    await anotarPedido({ id: b.id, cliente: p.cliente, nombre: p.nombre, enviado: p.enviado, salidaId: salida.id, pedidoCarpetaId: carpetaPedido.id, estilo: [p.estilo.principal, ...p.estilo.complementos].join(' + ') });
+    await anotarPedido({ id: b.id, cliente: p.cliente, nombre: p.nombre, enviado: p.enviado, salidaId: salida.id, pedidoCarpetaId: carpetaPedido.id, motor: p.motor, estilo: [p.estilo.principal, ...p.estilo.complementos].join(' + ') });
     localStorage.setItem('editor-ultimo-pedido', JSON.stringify(p));
     nuevoBorrador(); RT.clear();
-    aviso('Pedido enviado. El motor empieza en cuanto recibe el aviso (normalmente en menos de un minuto).', 'ok', 9000);
+    aviso(p.motor === 'mac' && !S.servidor?.mac?.conectado ? 'Pedido enviado al Mac Mini. Empezará en cuanto el Mac se conecte.' : `Pedido enviado${p.motor === 'mac' ? ' al Mac Mini' : ''}. El motor empieza en cuanto recibe el aviso (normalmente en menos de un minuto).`, 'ok', 9000);
     ir('pedido/' + encodeURIComponent(b.id));
   } catch (e) { fallo(e); btn.disabled = false; btn.textContent = 'Enviar a edición'; }
 }
@@ -315,7 +337,7 @@ export function duplicar(p) {
   nuevoBorrador(nuevoDesde(p)); RT.clear(); ir('nuevo');
 }
 function nuevoDesde(p) {
-  const base = { id: null, creado: Date.now(), brutos: [], carpetaBrutos: null, analizarNuevo: [] };
+  const base = { id: null, creado: Date.now(), brutos: [], carpetaBrutos: null, analizarNuevo: [], motor: p.motor || null };
   return {
     ...base,
     datos: { cliente: p.cliente, nombre: p.nombre + ' (copia)', destino: p.destino, formato: p.formato, duracion: p.duracionObjetivo || '', cta: p.llamadaAccion?.tipo || '', ctaTexto: p.llamadaAccion?.texto || '', guion: p.guion || '', guionArchivo: p.guionArchivo || '', nombresDificiles: (p.nombresDificiles || []).join(', '), notas: p.notas || '' },

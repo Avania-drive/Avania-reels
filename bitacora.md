@@ -68,3 +68,20 @@
   («Avania Reels» en vez de «EDIT AI»). Motor: orden `avania-reels-motor`, servicios `avania-reels-motor.*`, usuario
   `avania-reels`, carpeta `/srv/avania-reels`. Se mantiene el nombre interno de la base del navegador del Revisor
   (`revisor-edit-ai`) para no perder las revisiones guardadas. La exportación ya no dice «del Mac Mini».
+
+## 4-dic-2026 · Arreglo: la carpeta del pedido «de confianza»
+- El primer pedido real se paró en el puesto 2: Claude Code sin pantalla ignoraba los permisos de `.claude/settings.json`
+  porque la carpeta del pedido no estaba marcada «de confianza» (y cada pedido es una carpeta nueva). Ahora el motor la
+  marca antes de cada turno. Probado con el Claude Code real del servidor (`avania-reels-motor prueba`: ffmpeg y Python
+  sin pedir permiso; sigue sin poder leer la carpeta privada del motor).
+- Las reglas de lectura prohibida del motor usaban `/ruta` (relativa) en vez de `//ruta` (absoluta): corregido.
+- Orden nueva `avania-reels-motor biblioteca`: el motor lee bien las carpetas de «AVANIA REELS», pero «03 Recursos»,
+  «07 Efectos de sonido», «09 LUTs» y «05 Iconos/IC2» están vacías: falta subir los documentos del proyecto.
+
+## 4-dic-2026 · Motor también en el Mac Mini
+- Pedido de Pascual: poder editar en el Mac Mini cuando está en casa (va más rápido). En cada pedido se elige
+  «Servidor» o «Mac Mini»; los avisos siguientes van al mismo motor; en la sala, «Pasar al servidor / al Mac Mini».
+- El Mac se conecta al servidor con una conexión que se queda abierta (sin revisar cada X minutos), se empareja con un
+  código de un solo uso desde Ajustes y guarda su llave en el Llavero. El permiso de Google sigue solo en el servidor.
+- Instalador `deploy/instalar-mac.sh`; se actualiza solo al publicar. Prueba completa: 47 de 47 (simulando el Mac en
+  el servidor). Pendiente: instalarlo en el Mac de verdad y probar allí el sandbox de macOS.

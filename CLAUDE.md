@@ -33,7 +33,7 @@ vídeo y la web enseña la «sala de edición» (9 personajes = 9 puestos) leyen
 - Revisor ↔ Editor: «Abrir en el Revisor» = `/?drive=<id>&pedido=<salidaId>&cliente&nombre&version&estilo`
   (`abrirDesdeEditor()` en `app/js/app.js`); botón «Guardar en la carpeta del pedido» solo si viene de un pedido.
 
-## Motor de Avania Reels (servidor; Pascual eligió servidor en vez del Mac Mini)
+## Motor de Avania Reels (servidor; y desde el 4-dic también, si se elige, en el Mac Mini)
 
 - `motor/motor.mjs`: lo despierta `avania-reels-motor.path` (systemd, `DirectoryNotEmpty` de la cola: **sin revisiones
   periódicas**) → `avania-reels-motor.service` (oneshot, Nice 10, CPUQuota 150 %, MemoryMax 3G). Uno a la vez (cerrojo).
@@ -46,6 +46,28 @@ vídeo y la web enseña la «sala de edición» (9 personajes = 9 puestos) leyen
   faster-whisper + Pillow, Claude Code, servicios). **Claude Code del motor necesita que Pascual inicie sesión**:
   `su - avania-reels`, `claude`, `/login`.
 - Servidor de 2 CPU y ~7 GB compartidos con los clientes: no subir los límites sin preguntar.
+- **Confianza**: Claude Code sin pantalla ignora `.claude/settings.json` en una carpeta no marcada «de confianza»;
+  el motor la marca antes de cada turno (`confiar()`, `hasTrustDialogAccepted` en `.claude.json` del usuario que trabaja).
+  `avania-reels-motor prueba` comprueba sesión, ffmpeg/Python y que Claude no lee la carpeta del motor.
+  `avania-reels-motor biblioteca` dice qué carpeta de Drive usa para cada recurso y qué hay dentro.
+
+## Motor en el Mac Mini (pedido de Pascual del 4-dic)
+
+- Mismo `motor/motor.mjs` en «modo equipo» (existe `~/AvaniaReels/.motor/equipo.json`): `avania-reels-motor escuchar`
+  (launchd `com.avania.reels-motor`, KeepAlive) abre una conexión SSE a `/editor/equipo/escuchar` y recibe los avisos de
+  los pedidos que se editan en el Mac. Sin revisiones periódicas: latido del servidor cada 25 s y reconexión si se corta.
+- Servidor (`editor/server.mjs`): `/editor/equipo/*` sin sesión web (nginx), con la llave del equipo (el servidor guarda
+  su sha256 en `equipos.json`). Emparejar: código de un solo uso (15 min) de Ajustes → `/editor/equipo/emparejar`.
+  `destinos.json` = dónde se edita cada pedido (por id y por `s:<salidaId>`); `avisos-mac/` = cola del Mac.
+  `/destino` cambia de motor y pasa la cola. El Mac pide el token de Drive a `/editor/equipo/token` (el permiso no sale del servidor).
+- Actualización: `actualizar.sh` escribe el commit en `/var/lib/avania-reels-editor/version`; si el Mac tiene otro, sale y
+  launchd lo relanza tras `git pull`.
+- Aislamiento en el Mac (Claude trabaja con el usuario de Pascual): reglas `Read` prohibidas (Documentos, Escritorio,
+  Library, `.ssh`, la carpeta del motor…), `Bash(security:*)` prohibido (la llave va en el Llavero) y sandbox de
+  Claude Code (Seatbelt) con `denyRead` y red cerrada. `MOTOR_SIN_SANDBOX=1` lo quita si diera problemas.
+- Instalador: `deploy/instalar-mac.sh` (Homebrew, venv, YuNet, Whisper, Claude Code, emparejar, launchd, `pmset` opcional).
+- Prueba: `mac-e2e.mjs` del scratchpad (47 comprobaciones: emparejar, pedido en el Mac, reconexión, correcciones al Mac,
+  Mac apagado → «Pasar al servidor», actualización, quitar el Mac). **El sandbox de macOS no se ha podido probar aquí.**
 
 ## Publicación (reels.goavania.com)
 
