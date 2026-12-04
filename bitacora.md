@@ -146,3 +146,13 @@
   Contrato: `esperaAprobacion.tipo = "revision"` con `puntos` (`motor/estado-json.md`, tabla de `motor/CLAUDE.md`).
 - El Revisor, al enviar las correcciones, dice dónde mirarlas (Editor → Pedidos → el pedido → puesto 10).
 - Probado con la prueba completa del Editor (Drive de mentira) más 6 comprobaciones nuevas del puesto 10.
+
+## 4-dic · La sala con robots de trabajo
+- Pascual mandó de referencia un robot blanco en 3D con portátil («así quiero los agentes de trabajo»; era un recurso
+  de Icons8 con marca de agua, así que no se usa: dibujo propio en el mismo estilo). `app/editor/js/robots.js`: un robot
+  blanco brillante con visor oscuro, ojos azules que brillan y antena, y a su lado el objeto de su tarea (caja,
+  micrófono con cascos, tijeras y película, tarjeta «Aa», figuras, nota y ecualizador con cascos, paleta y pincel,
+  portátil con «play», escudo con gafas de inspector, hoja de correcciones con lápiz).
+- Siempre flotan y parpadean; el que trabaja enciende la antena, teclea y le sale el bocadillo «…»; el que te espera
+  saluda con la mano. Con error, ojos naranjas y tiembla. Quitados los iconos de cristal y su CSS (`v3-`).
+- Probado en Chromium: claro y oscuro a 1360, móvil 390, sin errores ni desbordes.
