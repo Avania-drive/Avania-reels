@@ -12,3 +12,8 @@
 :root[data-theme="dark"] { --page: #101a19; --bg: #101a19; --panel: #172625; --line: #2b3d3b; --ink: #eaf2f0; --muted: #9fb3af; --soft: #14302d; --seafoam: #2f6f70; }
 body { background: var(--bg); }
 a { color: var(--accent); }
+
+/* Controles nativos (barras de desplazamiento, campos) según el tema elegido */
+:root { color-scheme: light dark; }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }

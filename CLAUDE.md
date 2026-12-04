@@ -30,6 +30,9 @@ el editor (motor EDIT AI), marque errores por tiempo y exporte las correcciones 
 - **Aspecto = Avania Setex** (lo pidió Pascual, 4-dic): menú lateral `#sidebar` con las medidas del de Setex, tarjetas,
   Warm Clinic (`app/css/tema.css`) y estilo maestro `app/css/avania-ui.css` (copia de `/root/avania-brand`, se actualiza
   con `sync.sh`; no editar aquí). Estilos propios en `app/css/app.css`.
+  Tema: selector Claro · Oscuro · Sistema abajo del menú (`localStorage` `revisor-tema`, lo aplica `js/tema.js` antes de
+  pintar; sin elección = sistema). Toda regla oscura nueva necesita sus dos versiones: `@media (prefers-color-scheme:
+  dark) :root:not([data-theme="light"])` y `:root[data-theme="dark"]`.
 - **Entrada como Setex**: pantalla `/entrar` (email + contraseña) → servicio `auth/server.mjs` (contenedor
   `avania-reels-acceso`, Node sin dependencias) que comprueba la clave preguntando al nginx interno (:8081, `auth_basic`
   contra el htpasswd) y da una cookie firmada de 30 días. nginx protege todo con `auth_request`; públicos solo `/entrar`

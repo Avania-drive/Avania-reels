@@ -20,6 +20,8 @@ body { background: var(--bg); color: var(--ink); }
   :root:not([data-theme="light"]) .brand .logo-light { display: none; }
   :root:not([data-theme="light"]) .brand .logo-dark { display: block; }
 }
+:root[data-theme="dark"] .brand .logo-light { display: none; }
+:root[data-theme="dark"] .brand .logo-dark { display: block; }
 #login .brand { margin: 0 0 6px; }
 #login .brand img { height: 36px; }
 #login .brand b { font-size: 17px; }

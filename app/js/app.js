@@ -61,6 +61,36 @@ async function salir() {
   try { await fetch('/acceso/salir', { method: 'POST', credentials: 'same-origin' }); } catch { }
   location.replace('/entrar');
 }
+// Tema: claro, oscuro o el del sistema (sin elección guardada = sistema, como Avania Setex). Lo aplica antes js/tema.js.
+function temaActual() { const t = document.documentElement.getAttribute('data-theme'); return t === 'light' || t === 'dark' ? t : 'auto'; }
+function ponerTema(t) {
+  const html = document.documentElement;
+  if (t === 'light' || t === 'dark') html.setAttribute('data-theme', t); else html.removeAttribute('data-theme');
+  try { if (t === 'auto') localStorage.removeItem('revisor-tema'); else localStorage.setItem('revisor-tema', t); } catch { }
+  marcarTema();
+  setTimeout(pintarOnda, 30);
+}
+function marcarTema() {
+  const t = temaActual(), nombres = { light: 'Claro', dark: 'Oscuro', auto: 'Sistema' };
+  document.querySelectorAll('#temaSel [data-tema]').forEach(b => {
+    const on = b.dataset.tema === t;
+    b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on));
+    b.title = on ? `Tema: ${nombres[t]}${document.documentElement.classList.contains('side-min') ? ' (pulsa para cambiar)' : ''}` : nombres[b.dataset.tema];
+  });
+}
+function enlazarTema() {
+  const orden = ['light', 'dark', 'auto'];
+  $('#temaSel').addEventListener('click', e => {
+    const b = e.target.closest('[data-tema]'); if (!b) return;
+    // Con el menú plegado solo se ve el activo: cada clic pasa al siguiente.
+    const plegado = document.documentElement.classList.contains('side-min') && !document.body.classList.contains('sideopen');
+    ponerTema(plegado && b.dataset.tema === temaActual() ? orden[(orden.indexOf(b.dataset.tema) + 1) % 3] : b.dataset.tema);
+  });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (temaActual() === 'auto') setTimeout(pintarOnda, 30); });
+  // Si se cambia en otra pestaña
+  addEventListener('storage', e => { if (e.key === 'revisor-tema') { const t = e.newValue; if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); else document.documentElement.removeAttribute('data-theme'); marcarTema(); setTimeout(pintarOnda, 30); } });
+  marcarTema();
+}
 function enlazarMenu() {
   const html = document.documentElement;
   $('#sideToggle').onclick = () => {
@@ -69,11 +99,13 @@ function enlazarMenu() {
     try { localStorage.setItem('revisor-menu-plegado', min ? '1' : '0'); } catch { }
     $('#sideToggle').setAttribute('aria-expanded', String(!min));
     $('#sideToggle').title = min ? 'Desplegar el menú' : 'Plegar el menú';
+    marcarTema();
     setTimeout(pintarOnda, 60);
   };
   $('#menuBtn').onclick = () => document.body.classList.add('sideopen');
   $('#sideBack').onclick = () => document.body.classList.remove('sideopen');
-  $('#sidebar').addEventListener('click', e => { if (e.target.closest('button') && !e.target.closest('#menuLib')) document.body.classList.remove('sideopen'); });
+  $('#sidebar').addEventListener('click', e => { if (e.target.closest('button') && !e.target.closest('#menuLib, #temaSel')) document.body.classList.remove('sideopen'); });
+  enlazarTema();
   $('#menuAcct').onclick = () => { if (S.rec) abrirDatos(false); };
   $('#navInicio').onclick = () => verInicio(true);
   $('#navRevision').onclick = () => { if (S.rec) verInicio(false); };

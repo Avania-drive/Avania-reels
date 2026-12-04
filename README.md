@@ -4,7 +4,7 @@ Revisa los vídeos que entrega el editor, marca cada error en su segundo exacto 
 
 **Dónde está:** https://reels.goavania.com. Se entra con tu email y contraseña, igual que en Avania Setex, y la sesión dura 30 días. Pensado para Chrome en Mac.
 
-Tiene el mismo aspecto que Avania Setex: menú a la izquierda (se puede plegar con la flecha de arriba), tarjetas blancas sobre fondo crema y modo oscuro automático si el Mac está en oscuro.
+Tiene el mismo aspecto que Avania Setex: menú a la izquierda (se puede plegar con la flecha de arriba), tarjetas blancas sobre fondo crema. Abajo del menú eliges el tema: Claro, Oscuro o Sistema (sigue al Mac; es lo que viene por defecto).
 
 **El vídeo nunca sale de tu ordenador.** Se abre desde tu disco y se ve en el navegador; no se sube al servidor ni a GitHub. Las correcciones se guardan solas en Chrome, en ese mismo ordenador.
 

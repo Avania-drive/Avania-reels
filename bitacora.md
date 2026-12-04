@@ -28,3 +28,11 @@
 - Pruebas en Chromium (1360 claro y oscuro, 390 móvil): entrada, contraseña mala, salir, plegar, cajón; recorrido
   completo de funciones sin errores de consola.
 - `actualizar.sh`: si cambia `nginx.conf` reinicia el contenedor (antes recargaba y seguía leyendo el archivo viejo).
+
+## 4-dic-2026 · Tema claro, oscuro o del sistema
+- Selector «Claro · Oscuro · Sistema» abajo del menú, encima de «Salir» (lo pidió Pascual). Por defecto, Sistema (como
+  Avania Setex). La elección se guarda en el navegador (`revisor-tema`) y la aplica `js/tema.js` antes de pintar, también
+  en `/entrar` (ruta pública nueva en nginx). Con el menú plegado solo se ve el icono del tema activo y cada clic pasa
+  al siguiente. Logo claro u oscuro y controles nativos (`color-scheme`) siguen al tema elegido.
+- Pruebas en Chromium (1360 con sistema claro y oscuro, 390 móvil): los tres modos, recarga, menú plegado, entrada;
+  recorrido completo sin errores de consola.
