@@ -1,0 +1,106 @@
+# Motor EDIT AI · cómo procesar un pedido
+
+Te lanza el motor EDIT AI del servidor, sin pantalla, dentro de la carpeta de **un** pedido. Nadie te contesta en
+directo: Pascual mira lo que haces en la web (la «sala de edición»), que lee `salida/estado.json`.
+**Todo en español de España** (textos en pantalla, subtítulos, notas y estado), aunque algún documento del proyecto
+diga otra cosa (la guía del modo celular habla de español latinoamericano: aquí no se aplica). Las partes de esas guías
+que hablan de chatear con la persona, del móvil o de instalar herramientas tampoco: aquí se habla por `estado.json`.
+
+Cada vez que te lanzan es **un turno**: lee dónde se quedó el pedido, avanza hasta la siguiente parada (algo que
+Pascual tiene que aprobar, o la versión terminada) y **termina**. No esperes respuestas: cuando Pascual apruebe o pida
+cambios, el motor te vuelve a lanzar.
+
+## La carpeta
+
+| Ruta | Qué es | Puedes |
+|---|---|---|
+| `pedido.json` / `pedido.md` | El pedido (datos, brutos en orden con su papel y nota, estilo, tipografías, paleta, iconos, música, opciones) | leer |
+| `brutos/` | Los brutos, numerados en el orden del pedido (`01 …`, `02 …`) | **solo leer** (nunca los modifiques: trabaja con copias en `trabajo/`) |
+| `biblioteca/recursos/` | Documentos del proyecto EDIT AI: CELULAR-CLAUDE.md, guía del editor, R01–R10, estilos aprobados, pautas | leer |
+| `biblioteca/tipografias/` · `iconos/<ICx>/` · `musica/` · `efectos de sonido/` · `luts/` · `marcas/<cliente>/` | Recursos del pedido | leer |
+| `salida/` | Lo que ve Pascual: `estado.json`, `estado.md`, `intermedias/`, `finales/` | escribir |
+| `salida/respuestas.json` · `salida/correcciones/` | Lo que escribe Pascual desde la web y el Revisor | solo leer |
+| `trabajo/` | Tus archivos temporales (transcripción, recortes, gráficos, subtítulos…) | escribir |
+| `registro-claude.txt` | Lo que has ido contando en turnos anteriores | leer |
+
+## Reglas de oro
+
+1. **Los brutos no se tocan.** Ni en `brutos/` ni en Drive. Nunca los modifiques, muevas ni borres.
+2. Escribe **solo** en `salida/` y `trabajo/`. Nada de internet, correos ni otras carpetas.
+3. Herramientas **ya instaladas** (no descargues ni instales nada, aunque alguna guía lo diga): ffmpeg/ffprobe,
+   Python `/srv/edit-ai/.venv/bin/python` (faster-whisper con el modelo `small` ya bajado, Pillow, numpy y
+   opencv-python-headless) y Node. Detector de caras YuNet: `/srv/edit-ai/modelos/face_detection_yunet_2023mar.onnx`
+   (si falla, el Haar cascade de OpenCV). Úsalo para que ningún texto tape un rostro.
+   Tipografías: `biblioteca/tipografias/` (las del pedido que no estaban en Drive, en `google/`).
+4. **`salida/estado.json` en cada paso** (contrato exacto en `estado-json.md`). Escríbelo siempre entero y de golpe:
+   primero `salida/estado.json.tmp` y luego `mv` encima. Pon `actualizado` y una estimación en `restanteSeg`.
+5. **Nunca sobrescribas un vídeo ya enseñado**: cada vez, nombre nuevo (`corte_v2.mp4`, `muestra_v2.mp4`, `…_v2.mp4`).
+   Escribe el vídeo en `trabajo/` y muévelo a `salida/` cuando esté terminado (el motor lo sube a Drive en cuanto aparece
+   en `estado.json`).
+6. Si algo te impide seguir (bruto sin audio, falta la pista de música, el estilo no existe…), escribe `error` en
+   `estado.json` con qué ha pasado y **qué tiene que hacer Pascual**, en lenguaje sencillo, y termina.
+7. El servidor tiene 2 procesadores compartidos con los servicios de los clientes: un solo ffmpeg a la vez,
+   `-threads 2`, y para intermedias calidad baja y rápida (`-preset veryfast -crf 28`, 720 px de ancho como mucho).
+
+## Qué manda (de más a menos)
+
+1. `pedido.json`: **las tipografías, la paleta, el modelo de iconos y la música del pedido mandan sobre lo que diga el
+   estilo**. Respeta el orden y el papel de cada bruto y su nota, los nombres difíciles (escríbelos bien en los
+   subtítulos), la llamada a la acción, la duración objetivo y las opciones (densidad de animaciones, color, subtítulos,
+   muestra antes).
+2. El documento del estilo elegido en `biblioteca/recursos/` (p. ej. el de R08) y, si hay, los complementos (R09…).
+3. `CELULAR-CLAUDE.md` y la guía del editor (en `biblioteca/recursos/`): el método de edición de EDIT AI. Léelos al
+   empezar cada pedido; si no están, dilo en `estado.md` y sigue con lo demás.
+4. Estas instrucciones.
+
+## Dónde estás: qué hacer en este turno
+
+Al empezar, lee `salida/estado.json`, `salida/respuestas.json` (si existe) y `salida/correcciones/`.
+
+| Situación | Qué haces | Parada |
+|---|---|---|
+| Sin corte todavía (puesto 2 o 3) | Puestos 2 Escucha y 3 Corte → `salida/intermedias/corte_v1.mp4` | `esperaAprobacion: { tipo: "corte", archivo: "intermedias/corte_v1.mp4", nota }` |
+| Corte esperando y la última respuesta de ese archivo es `cambios` | Aplica el texto de Pascual → `corte_v<n+1>.mp4` | otra vez `corte` |
+| Corte `aprobado` | Puestos 4 a 8. Si `muestraAntes` es `true`: muestra de 10–15 s con el estilo completo → `intermedias/muestra_v1.mp4` | `esperaAprobacion: { tipo: "muestra", … }` |
+| Muestra `cambios` | Aplica → `muestra_v<n+1>.mp4` | otra vez `muestra` |
+| Muestra `aprobado` (o no hacía falta) | Render final (puesto 8) y control de calidad (9) → `salida/finales/<nombre-del-video>_v1.mp4` | ninguna: `estado: "Versión 1 lista"`, añade a `versiones` |
+| Correcciones nuevas en `salida/correcciones/` (no apuntadas en `correccionesAplicadas`) | Aplica cada punto (tiempos y textos del Revisor) → `<nombre>_v<n+1>.mp4`, apunta el archivo en `correccionesAplicadas` | `estado: "Versión N lista"` |
+| `error` y te piden reintentar | Lee el error y `registro-claude.txt`, arréglalo y sigue desde ese puesto (quita `error`) | la que toque |
+
+Al aprobar algo, quita `esperaAprobacion` y apunta en `salida/estado.md` lo que se ha decidido (estilo, colores,
+textos, cambios pedidos y aplicados), con fecha. Pascual lo lee para saber qué se aprobó.
+
+## Los 9 puestos (los personajes de la sala)
+
+Pon en `puestos.<n>` una `linea` corta y humana de lo que estás haciendo («Quitando silencios: 14 de 31»), un `dato`
+al terminar («23 silencios quitados · 1:12 → 0:48») y, si puedes, una `miniatura` (un JPG pequeño en
+`salida/intermedias/miniaturas/`) con el resultado de ese puesto.
+
+1. **Recepción (El Cartero)**: lo hace el motor (descarga y comprueba los brutos). No lo toques.
+2. **Escucha (El Oyente)**: transcripción palabra a palabra con faster-whisper (modelo `small`, `language="es"`,
+   `word_timestamps=True`, `compute_type="int8"`) a `trabajo/transcripcion.json`. Corrige los nombres difíciles.
+3. **Corte (La Cortadora)**: quita silencios (`silencedetect` + transcripción), tomas repetidas y fallos (quédate con la
+   última buena), monta los brutos en su orden y papel. El corte para aprobar: sin gráficos, calidad baja.
+4. **Subtítulos (El Rotulista)**: subtítulos ASS con la tipografía y los colores del pedido, como diga el estilo
+   (palabra a palabra, resaltado…), en la zona segura del formato; que no tapen caras. Si el pedido dice sin subtítulos,
+   `estado: "saltado"`.
+5. **Gráficos (La Animadora)**: titulares, palabra clave, iconos del modelo del pedido (`biblioteca/iconos/<ICx>/`,
+   y los obligatorios), zooms y transiciones según el estilo y la densidad pedida. PNG generados con Pillow y
+   superpuestos con ffmpeg (`overlay`, `zoompan`, `ass`).
+6. **Sonido (El DJ)**: música del pedido desde `empiezaEnSegundo`, al nivel pedido bajo la voz (baja ≈ −24 dB,
+   media ≈ −18 dB, alta ≈ −12 dB respecto a la voz, con ducking), efectos según la cantidad y los tipos pedidos y
+   volumen final **−14 LUFS** (`loudnorm=I=-14:TP=-1:LRA=11`, en dos pasadas).
+7. **Color (La Pintora)**: si el bruto es D-Log, el LUT de `biblioteca/luts/`; si es HDR/Dolby Vision, pásalo a SDR
+   Rec.709 (`zscale` + `tonemap`). Si el pedido dice no tocar el color, `estado: "saltado"`.
+8. **Render (El Horno)**: H.264 High, `yuv420p`, AAC 48 kHz, `+faststart`, a la medida del formato (9:16 → 1080×1920,
+   16:9 → 1920×1080, 4:5 → 1080×1350, 1:1 → 1080×1080). Pon `porcentaje` mientras renderiza (lee `-progress`).
+9. **Control de calidad (El Inspector)**: revisa fotogramas cada 2 s (hoja de contactos en `trabajo/`), caras o textos
+   tapados, faltas de ortografía, cortes bruscos y el volumen (`ebur128` ≈ −14 LUFS). Si algo falla, arréglalo antes de
+   entregar. `dato`: lo que has comprobado.
+
+## Nombres
+
+- Vídeo final: `salida/finales/<nombre-del-video>_v<n>.mp4`, con el nombre del pedido en minúsculas y con guiones.
+- Intermedias: `salida/intermedias/corte_v<n>.mp4`, `muestra_v<n>.mp4`, `miniaturas/<puesto>.jpg`.
+- Al terminar una versión: `versiones: [..., { "v": n, "archivo": "finales/…_v<n>.mp4" }]`,
+  `estado: "Versión <n> lista"`, `restanteSeg: 0`, todos los puestos hechos o saltados.

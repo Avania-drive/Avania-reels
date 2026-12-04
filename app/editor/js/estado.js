@@ -1,0 +1,115 @@
+// Estado común del Editor y lo que comparte con el Revisor (librerías de estilos y efectos, clientes).
+import * as D from './drive.js';
+import * as K from './catalogo.js';
+import * as db from '/js/db.js';
+
+export const $ = (s, r = document) => r.querySelector(s);
+export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+export const slug = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w\s-]/g, '').trim().replace(/\s+/g, '-').toLowerCase().slice(0, 60);
+export const hoy = () => new Date().toLocaleDateString('sv-SE');   // AAAA-MM-DD
+export const medio = id => `/editor/api/medio/${encodeURIComponent(id)}`;
+
+export const S = {
+  servidor: null, drive: false, raiz: null,
+  ajustes: null, ajustesId: null, ids: {},   // ids de carpeta por ruta
+  libs: null, clientes: [],
+  borrador: null, pedidos: [], estados: {},
+};
+
+// ───────── Avisos en pantalla ─────────
+export function aviso(msg, tipo = '', ms = 4500) {
+  const d = document.createElement('div'); d.className = 'ed-aviso ' + tipo; d.textContent = msg;
+  $('#avisos').appendChild(d); setTimeout(() => d.remove(), ms);
+}
+export function fallo(e) { console.error(e); aviso(e?.message || String(e), 'error', 8000); }
+
+// ───────── Ajustes (ajustes.json en la raíz de Drive: el motor usa exactamente las mismas rutas) ─────────
+export const AJUSTES_BASE = () => ({
+  version: 1,
+  rutas: Object.fromEntries(K.RUTAS.map(r => [r.k, { tipo: 'drive', ruta: r.def, id: null }])),
+  paletasPropias: [], fuentesImportadas: [], sencillo: false, cuentas: [],
+});
+export async function cargarAjustes() {
+  S.ajustes = AJUSTES_BASE(); S.ajustesId = null;
+  if (!S.raiz) return S.ajustes;
+  const f = await D.hijo(S.raiz, 'ajustes.json');
+  if (f) {
+    S.ajustesId = f.id;
+    try { const a = await D.leerJSON(f.id); S.ajustes = { ...AJUSTES_BASE(), ...a, rutas: { ...AJUSTES_BASE().rutas, ...(a.rutas || {}) } }; } catch { }
+  }
+  S.ajustes.rutas.raiz = { tipo: 'drive', ruta: S.ajustes.rutas.raiz?.ruta || 'EDIT AI', id: S.raiz };
+  for (const [k, r] of Object.entries(S.ajustes.rutas)) if (r.tipo === 'drive' && r.id) S.ids[k] = r.id;
+  try { localStorage.setItem('editor-sencillo', S.ajustes.sencillo ? '1' : '0'); } catch { }
+  document.documentElement.classList.toggle('ed-sencillo', !!S.ajustes.sencillo);
+  return S.ajustes;
+}
+export async function guardarAjustes() {
+  if (!S.raiz) throw new Error('Primero elige o crea la carpeta raíz.');
+  S.ajustes.actualizado = new Date().toISOString();
+  S.ajustes.nota = 'Rutas del Editor EDIT AI. Las lee el motor: no cambiar a mano salvo que sepas lo que haces.';
+  const f = await D.guardarArchivo(S.raiz, 'ajustes.json', S.ajustes, 'application/json', S.ajustesId || undefined);
+  S.ajustesId = f.id;
+}
+// Id de la carpeta de una ruta (la busca por su ruta si aún no se conoce)
+export async function carpeta(k, { crear = false } = {}) {
+  if (S.ids[k]) return S.ids[k];
+  const r = S.ajustes?.rutas?.[k];
+  if (!r || r.tipo !== 'drive') throw new Error(`La ruta «${K.RUTAS.find(x => x.k === k)?.nombre || k}» no está en Drive (Ajustes).`);
+  const f = await D.porRuta(r.ruta, { crear });
+  if (!f) throw new Error(`No encuentro la carpeta «${r.ruta}» en Drive. Ve a Ajustes y pulsa «Crear estructura en Drive».`);
+  S.ids[k] = f.id; r.id = f.id; return f.id;
+}
+
+// ───────── Librerías compartidas con el Revisor ─────────
+// Misma lógica que el Revisor: si se han editado en el navegador mandan esas; si no, las del proyecto.
+export async function cargarLibs() {
+  let proyecto = null;
+  try { const r = await fetch('/data/librerias.json', { cache: 'no-cache' }); if (r.ok) proyecto = await r.json(); } catch { }
+  const local = await db.ajuste('librerias', null);
+  S.libs = local && local.editadoLocal ? local : proyecto ? { ...structuredClone(proyecto), editadoLocal: false } : local || { estilos: [], efectos: [] };
+  // Las fichas del proyecto (documento, etiquetas, resumen) completan las editadas en el navegador
+  if (proyecto && S.libs !== proyecto) for (const e of S.libs.estilos || []) {
+    const p = (proyecto.estilos || []).find(x => x.id === e.id || (x.codigo && x.codigo === e.codigo));
+    if (p) for (const k of ['resumen', 'etiquetas', 'documento', 'paraQue']) if (e[k] == null && p[k] != null) e[k] = p[k];
+  }
+  S.clientes = await db.ajuste('clientes', ['AVANIA Clinical', 'Duesthetic', 'Instituto Dental Parque', 'Otro']);
+}
+export async function guardarLibs() {
+  S.libs.editadoLocal = true;
+  await db.guardarAjuste('librerias', structuredClone(S.libs));
+  // Copia en Drive para que el motor vea los estilos importados
+  if (S.raiz) D.guardarArchivo(S.raiz, 'librerias.json', S.libs).catch(() => {});
+}
+export async function guardarClientes(l) { S.clientes = l; await db.guardarAjuste('clientes', l); }
+export const estilos = () => (S.libs?.estilos || []).filter(e => e.activo !== false && e.nombre).map(e => ({ ...e, ...(K.ESTILOS_EXTRA[e.codigo] || {}), ...pick(e, ['pareja', 'paleta', 'iconos', 'doc']) }));
+const pick = (o, ks) => Object.fromEntries(ks.filter(k => o[k] != null).map(k => [k, o[k]]));
+export const estilo = cod => estilos().find(e => e.codigo === cod) || null;
+export const paletas = () => [...K.PALETAS, ...(S.ajustes?.paletasPropias || [])];
+export const paleta = id => K.paleta(id, S.ajustes?.paletasPropias || []);
+
+// ───────── Borrador del pedido (se guarda en el navegador mientras lo preparas) ─────────
+export const BORRADOR_BASE = () => ({
+  id: null, creado: Date.now(),
+  brutos: [],     // { uid, nombre, tamano, papel, nota, driveId, meta, carpeta }
+  datos: { cliente: '', nombre: '', destino: 'Reel', formato: '9:16', duracion: '', cta: '', ctaTexto: '', guion: '', guionArchivo: '', nombresDificiles: '', notas: '' },
+  opciones: Object.fromEntries(Object.entries(K.OPCIONES).map(([k, o]) => [k, o.def])),
+  estilo: { principal: null, complementos: [] },
+  letras: { cuantas: 2, fuentes: [{ rol: 'Títulos', familia: 'Anton', peso: 400, cursiva: false }, { rol: 'Subtítulos', familia: 'Montserrat', peso: 800, cursiva: false }], pareja: 'impacto' },
+  colores: { paleta: null },
+  iconos: { modelo: null, obligatorios: [], pedir: '' },
+  musica: { pista: null, pistaNombre: '', sin: false, inicio: 0, nivel: 'baja', sonidos: 'Pocos', tiposSonido: [] },
+  analizarNuevo: [],
+});
+export function cargarBorrador() {
+  try { const b = JSON.parse(localStorage.getItem('editor-borrador')); if (b) { S.borrador = { ...BORRADOR_BASE(), ...b }; return; } } catch { }
+  S.borrador = BORRADOR_BASE();
+}
+let tB;
+export function guardarBorrador() { clearTimeout(tB); tB = setTimeout(() => { try { localStorage.setItem('editor-borrador', JSON.stringify(S.borrador)); } catch { } }, 200); }
+export function nuevoBorrador(base = null) { S.borrador = base || BORRADOR_BASE(); localStorage.setItem('editor-borrador', JSON.stringify(S.borrador)); }
+
+// ───────── Contraste (WCAG) ─────────
+const lum = hex => { const n = hex.replace('#', ''); const v = [0, 2, 4].map(i => parseInt(n.slice(i, i + 2), 16) / 255).map(c => c <= .03928 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4); return .2126 * v[0] + .7152 * v[1] + .0722 * v[2]; };
+export const contraste = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };

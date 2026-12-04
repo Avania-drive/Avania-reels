@@ -68,7 +68,7 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const sesion = leerSesion(cookies(req)[COOKIE]);
 
-  if (url.pathname === '/acceso/comprobar') { res.writeHead(sesion ? 204 : 401); return res.end(); }
+  if (url.pathname === '/acceso/comprobar') { res.writeHead(sesion ? 204 : 401, sesion ? { 'X-Usuario': sesion.e } : {}); return res.end(); }
   if (url.pathname === '/acceso/yo') return sesion ? json(res, 200, { ok: true, email: sesion.e }) : json(res, 401, { ok: false });
 
   if (url.pathname === '/acceso/entrar' && req.method === 'POST') {

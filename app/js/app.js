@@ -29,6 +29,35 @@ async function init() {
   pintarRecientes();
   estadoMenu();
   quienSoy();
+  abrirDesdeEditor();
+}
+
+// ---------------------------------------------------------------- abrir una versión que viene del Editor EDIT AI
+// /?drive=<id>&pedido=<carpeta de salida>&cliente=…&nombre=…&version=…&estilo=…
+// El vídeo se trae de Google Drive (a través del Editor) y se abre igual que uno del disco, con los datos ya puestos.
+async function abrirDesdeEditor() {
+  const q = new URLSearchParams(location.search), id = q.get('drive');
+  if (!id) return;
+  history.replaceState(null, '', '/');
+  const ver = q.get('version'), est = q.get('estilo') || '';
+  const libEst = activos('estilos').find(e => e.codigo && e.codigo === est);
+  S.preset = { cliente: q.get('cliente') || '', nombre: q.get('nombre') || '', version: ver ? 'v' + String(ver).replace(/^v/i, '') : null,
+    estilo: libEst ? etiquetaLib(libEst) : est, pedido: q.get('pedido') ? { salidaId: q.get('pedido'), nombre: q.get('nombre') || '' } : null };
+  aviso('Trayendo el vídeo de Google Drive…');
+  try {
+    const r = await fetch('/editor/api/medio/' + encodeURIComponent(id));
+    if (!r.ok) throw new Error(r.status === 401 ? 'Conecta Google Drive en el Editor (Ajustes) y vuelve a probar.' : 'No he podido traer el vídeo de Drive.');
+    const total = +r.headers.get('content-length') || 0, lector = r.body.getReader(), trozos = [];
+    let n = 0, ult = 0;
+    for (;;) {
+      const { done, value } = await lector.read(); if (done) break;
+      trozos.push(value); n += value.length;
+      if (total && Date.now() - ult > 600) { ult = Date.now(); aviso(`Trayendo el vídeo de Google Drive… ${Math.floor(n / total * 100)} %`); }
+    }
+    const nombre = `${S.preset.nombre || 'video'} ${S.preset.version || ''}`.trim().replace(/[\\/:*?"<>|]/g, '-') + '.mp4';
+    await abrirArchivo(new File(trozos, nombre, { type: r.headers.get('content-type') || 'video/mp4' }));
+  } catch (e) { aviso(e.message, 'error'); }
+  finally { S.preset = null; }
 }
 
 // ---------------------------------------------------------------- menú lateral (como Avania Setex)
@@ -174,6 +203,7 @@ async function abrirArchivo(file, handle) {
     rec.archivo = { nombre: file.name, tamano: file.size };
     rec.duracion = v.duration;
   } else rec = nuevoRec(id, file);
+  if (S.preset?.pedido) rec.pedido = S.preset.pedido;
   S.rec = rec; S.filtro = ''; S.onda = null; S.fps = rec.fps || 30;
   entrarRevision();
   if (nuevo) abrirDatos(true);
@@ -229,6 +259,8 @@ function nuevoRec(id, file) {
     formato: formatoDe(v.videoWidth, v.videoHeight), estilo: S.ultimo.estilo || '',
     duracion: v.duration, fps: null, anotaciones: [], generales: {}, revision: null,
     creado: Date.now(), actualizado: Date.now(),
+    // Si viene del Editor, con sus datos
+    ...(S.preset ? Object.fromEntries(Object.entries({ cliente: S.preset.cliente, nombre: S.preset.nombre, version: S.preset.version, estilo: S.preset.estilo }).filter(([, x]) => x)) : {}),
   };
 }
 
@@ -962,6 +994,7 @@ async function abrirExport() {
   for (const a of S.rec.anotaciones) if (await db.get('capturas', a.id)) ids.add(a.id);
   S.conCaptura = ids;
   $('#expTexto').value = generarMd();
+  $('#expPedido').hidden = !S.rec.pedido;
   $('#dlgExport').showModal();
 }
 
@@ -1119,6 +1152,16 @@ function enlazar() {
   };
   $('#expMd').onclick = () => descargar(new Blob([$('#expTexto').value], { type: 'text/markdown;charset=utf-8' }), baseNombre() + '.md');
   $('#expZip').onclick = descargarZip;
+  $('#expPedido').onclick = async () => {
+    const b = $('#expPedido'); b.disabled = true;
+    try {
+      const r = await fetch('/editor/api/correcciones', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ salidaId: S.rec.pedido.salidaId, pedido: S.rec.pedido.nombre, nombre: baseNombre(), md: $('#expTexto').value, json: datosJson() }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'No se han podido guardar en Drive.');
+      aviso('Guardadas en la carpeta del pedido. El motor ya está avisado para sacar la versión siguiente.', 'ok');
+    } catch (e) { aviso(e.message, 'error'); } finally { b.disabled = false; }
+  };
   $('#expJson').onclick = () => descargar(new Blob([JSON.stringify(datosJson(), null, 2)], { type: 'application/json' }), baseNombre() + '.json');
 
   // revisión de la versión anterior

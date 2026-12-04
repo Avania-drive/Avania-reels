@@ -1,18 +1,20 @@
 {
-  "version": 1,
+  "version": 2,
   "estilos": [
-    { "id": "r01", "codigo": "R01", "nombre": "Referencia principal negro y oro", "descripcion": "", "activo": true },
+    { "id": "r01", "codigo": "R01", "nombre": "Negro y oro", "descripcion": "", "activo": true },
     { "id": "r02", "codigo": "R02", "nombre": "Animación moderna", "descripcion": "", "activo": true },
     { "id": "r03", "codigo": "R03", "nombre": "Estilos y luces", "descripcion": "", "activo": true },
     { "id": "r04", "codigo": "R04", "nombre": "LeadMadness Show", "descripcion": "", "activo": true },
-    { "id": "r05", "codigo": "R05", "nombre": "Cabeza parlante oscura con palabra serif", "descripcion": "", "activo": true },
+    { "id": "r05", "codigo": "R05", "nombre": "Cabeza parlante oscura + palabra serif", "descripcion": "", "activo": true },
     { "id": "r06", "codigo": "R06", "nombre": "Zoom y cámara", "descripcion": "", "activo": true },
     { "id": "r07", "codigo": "R07", "nombre": "Super efectos", "descripcion": "", "activo": true },
     { "id": "r08", "codigo": "R08", "nombre": "Reel superior", "descripcion": "", "activo": true },
-    { "id": "r09", "codigo": "R09", "nombre": "Reel superior con iconos y blur", "descripcion": "", "activo": true },
-    { "id": "e-yt-clinical", "codigo": "E", "nombre": "Estilo aprobado YouTube AVANIA Clinical", "descripcion": "", "activo": true },
-    { "id": "e-shorts-clinical", "codigo": "E", "nombre": "Estilo Shorts AVANIA Clinical", "descripcion": "", "activo": true },
-    { "id": "e-duesthetic-bf", "codigo": "E", "nombre": "Estilo aprobado Duesthetic Black Friday", "descripcion": "", "activo": true }
+    { "id": "r09", "codigo": "R09", "nombre": "Reel superior · iconos y blur", "descripcion": "", "activo": true },
+    { "id": "r10", "codigo": "R10", "nombre": "Tecnológico (sin cara)", "descripcion": "", "activo": true },
+    { "id": "e-yt-clinical", "codigo": "E01", "nombre": "YouTube AVANIA Clinical (aprobado)", "descripcion": "", "activo": true },
+    { "id": "e-shorts-clinical", "codigo": "E02", "nombre": "Shorts AVANIA Clinical", "descripcion": "", "activo": true },
+    { "id": "e-duesthetic-bf", "codigo": "E03", "nombre": "Anuncios Duesthetic (negro y oro, aprobado)", "descripcion": "", "activo": true },
+    { "id": "e00", "codigo": "E00", "nombre": "Estándar del editor (sin estilo especial)", "descripcion": "", "activo": true }
   ],
   "efectos": [
     { "id": "zoom-entrada", "codigo": "", "nombre": "Zoom de entrada", "descripcion": "", "activo": true },

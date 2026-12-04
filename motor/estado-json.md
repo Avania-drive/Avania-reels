@@ -1,0 +1,38 @@
+# salida/estado.json · el contrato con la web
+
+La web (sala de edición y panel de pedidos) lee este archivo cada 15–20 s. Escríbelo entero y de golpe
+(`estado.json.tmp` + `mv`). Rutas de archivos: relativas a `salida/` (el motor añade los `fileId` de Drive).
+
+```json
+{
+  "version": 1,
+  "pedido": "2026-12-04 reel-implantes-a1b2",        // no lo cambies
+  "cliente": "…", "nombre": "…",                      // no los cambies
+  "estado": "En edición",                             // texto corto que ve Pascual. Con «lista» dentro = versión terminada
+  "puestoActivo": 3,                                  // 1–9
+  "puestos": {
+    "1": { "estado": "hecho", "linea": "Brutos recibidos y comprobados", "dato": "2 brutos · 1,4 GB" },
+    "2": { "estado": "hecho", "dato": "1.214 palabras" },
+    "3": { "estado": "activo", "linea": "Quitando silencios: 14 de 31", "porcentaje": 45,
+           "miniatura": "intermedias/miniaturas/corte.jpg" },
+    "7": { "estado": "saltado", "dato": "Color original (lo pide el pedido)" }
+  },                                                  // estado: hecho | activo | pendiente | error | saltado
+  "esperaAprobacion": { "tipo": "corte", "archivo": "intermedias/corte_v1.mp4",
+                        "nota": "He quitado 23 silencios y la toma repetida del principio." },   // o null
+  "error": { "puesto": 3, "texto": "El bruto 2 no tiene audio.", "queHacer": "Súbelo otra vez con audio y pulsa Reintentar." },  // o null
+  "inicio": "2026-12-04T10:02:00Z",                   // lo pone el motor
+  "actualizado": "2026-12-04T10:14:31Z",
+  "restanteSeg": 900,                                 // tu estimación de lo que falta
+  "versiones": [ { "v": 1, "archivo": "finales/reel-implantes_v1.mp4" } ],
+  "correccionesAplicadas": [ "Correcciones - … - v1 (2026-12-04 12-30).md" ],
+  "respuestas": [ … ], "ultimaRespuesta": { … },      // los escribe la web: consérvalos tal cual
+  "muestraAntes": true, "colorOriginal": false, "brutos": 2   // los pone la web al enviar: no los cambies
+}
+```
+
+`salida/respuestas.json` (lo escribe la web):
+
+```json
+{ "respuestas": [ { "tipo": "corte", "archivo": "intermedias/corte_v1.mp4", "decision": "aprobado" | "cambios",
+                    "texto": "Quita la frase del minuto 0:32", "cuando": "…", "quien": "…" } ] }
+```

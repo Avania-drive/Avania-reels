@@ -1,0 +1,3 @@
+#!/bin/sh
+# avania-motor [pausar | seguir | estado | procesar]  (sin nada: atiende la cola, como hace systemd)
+exec /usr/bin/node /var/www/avania-reels/motor/motor.mjs "$@"

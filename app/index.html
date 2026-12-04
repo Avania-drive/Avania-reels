@@ -21,6 +21,7 @@
   <aside id="sidebar" aria-label="Menú principal">
     <span class="brand side-brand" title="Revisor EDIT AI"><img class="logo-light" src="/brand/avania-light.png" alt="avania"><img class="logo-dark" src="/brand/avania-dark.png" alt="avania"><b>REVISOR</b></span>
     <button type="button" class="side-toggle" id="sideToggle" aria-expanded="true" title="Plegar el menú" aria-label="Plegar el menú"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <nav class="apps" aria-label="Aplicaciones"><a href="/editor/" title="Editor EDIT AI">Editor</a><a href="/" class="on" aria-current="page" title="Revisor EDIT AI">Revisor</a></nav>
     <div class="menu" id="menu">
       <div class="menu-top">
         <button type="button" class="acct-switch" id="menuAcct" title="Datos del vídeo"><span class="av" id="menuAv">R</span><span class="acct-txt"><b id="menuOrg">Revisor EDIT AI</b><span id="menuUser"></span></span><svg class="upd" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9l4-4 4 4M8 15l4 4 4-4"/></svg></button>
@@ -212,6 +213,7 @@
       <button class="btn ghost" data-cerrar>Cerrar</button>
       <button class="btn ghost" id="expZip">Descargar capturas (.zip)</button>
       <button class="btn ghost" id="expMd">Descargar .md</button>
+      <button class="btn ghost" id="expPedido" hidden title="Vídeo abierto desde el Editor: guarda las correcciones en la carpeta correcciones/ del pedido">Guardar en la carpeta del pedido</button>
       <button class="btn" id="expCopiar">Copiar</button>
     </div>
   </div>

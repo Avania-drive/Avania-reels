@@ -1,6 +1,6 @@
-# Revisor EDIT AI (avania-reels)
+# Editor y Revisor EDIT AI (avania-reels)
 
-App estática (HTML, CSS y JavaScript sin dependencias ni compilación) para que Pascual revise los vídeos que entrega
+Dos apps en reels.goavania.com con barra común «Editor · Revisor» (`.apps` en `app/css/app.css`). **Revisor** (`/`): app estática (HTML, CSS y JavaScript sin dependencias ni compilación) para que Pascual revise los vídeos que entrega
 el editor (motor EDIT AI), marque errores por tiempo y exporte las correcciones en Markdown/JSON/ZIP de capturas.
 
 - **Regla de oro: el vídeo nunca sale del ordenador.** Se abre con `URL.createObjectURL` desde el disco. Nada de subir,
@@ -15,6 +15,38 @@ el editor (motor EDIT AI), marque errores por tiempo y exporte las correcciones 
   guardan en su navegador; para fijarlas, que exporte el JSON y se sustituye este archivo.
 - Estructura exacta de la exportación: `generarMd()` en `app/js/app.js`. No cambiarla sin que Pascual lo pida.
 
+## Editor EDIT AI (`/editor`, pedido de Pascual del 4-dic)
+
+Panel de pedidos de edición: Pascual sube de 1 a 5 brutos a **Google Drive** (subida reanudable por trozos de 32 MB
+desde el navegador), elige estilo, letras, colores, iconos y música y envía; el **motor** (en este servidor) monta el
+vídeo y la web enseña la «sala de edición» (9 personajes = 9 puestos) leyendo `estado.json` de la carpeta de salida.
+
+- Web: `app/editor/` (JS sin compilación: `main.js` rutas y Ajustes, `pedido.js` nuevo pedido y envío, `pedidos.js`
+  panel y sala, `librerias.js` estilos/letras/colores/iconos/música, `drive.js` API de Drive desde el navegador,
+  `catalogo.js` listas fijas). CSP propia en nginx (permite `www.googleapis.com`); la del Revisor sigue estricta.
+- Librerías compartidas con el Revisor: misma IndexedDB `revisor-edit-ai` (`app/js/db.js`) y `app/data/librerias.json`.
+- Servicio `editor/server.mjs` (contenedor `avania-reels-editor`, Node sin dependencias, datos en
+  `/var/lib/avania-reels-editor`, **solo root**): OAuth de Google (el ID y la clave del cliente los pega Pascual en
+  Ajustes; nunca en el código ni en el chat), cuentas permitidas, accesos de 1 h al navegador, proxy `/medio/<id>`,
+  cola de avisos (`avisos/`), pausa del motor, correcciones del Revisor → `correcciones/` del pedido.
+- Todo en Drive bajo «EDIT AI» (rutas en `ajustes.json` de la raíz). Contrato del estado: `motor/estado-json.md`.
+- Revisor ↔ Editor: «Abrir en el Revisor» = `/?drive=<id>&pedido=<salidaId>&cliente&nombre&version&estilo`
+  (`abrirDesdeEditor()` en `app/js/app.js`); botón «Guardar en la carpeta del pedido» solo si viene de un pedido.
+
+## Motor EDIT AI (servidor; Pascual eligió servidor en vez del Mac Mini)
+
+- `motor/motor.mjs`: lo despierta `avania-motor.path` (systemd, `DirectoryNotEmpty` de la cola: **sin revisiones
+  periódicas**) → `avania-motor.service` (oneshot, Nice 10, CPUQuota 150 %, MemoryMax 3G). Uno a la vez (cerrojo).
+  Por aviso: mueve el pedido pendientes → en curso → terminados, baja pedido y brutos (solo lectura, 0444) a
+  `/srv/edit-ai/pedidos/<id>/`, biblioteca a `/srv/edit-ai/biblioteca/`, lanza `claude -p` como usuario **editai**
+  (no ve `/var/lib/avania-reels-editor`) con `motor/CLAUDE.md` y `motor/permisos-claude.json`, y sube a Drive lo que
+  aparece en `estado.json` mientras trabaja. Registro: `/srv/edit-ai/registro-motor.txt` y `EDIT AI/registro-motor.txt`.
+- Órdenes: `avania-motor estado | pausar | seguir | procesar`. Pausa = los avisos pasan a `avisos-en-espera/`.
+- Instalación (una vez): `sh /var/www/avania-reels/deploy/instalar-motor.sh` (usuario editai, venv con
+  faster-whisper + Pillow, Claude Code, servicios). **Claude Code del motor necesita que Pascual inicie sesión**:
+  `su - editai`, `claude`, `/login`.
+- Servidor de 2 CPU y ~7 GB compartidos con los clientes: no subir los límites sin preguntar.
+
 ## Publicación (reels.goavania.com)
 
 - Repositorio: `Avania-drive/Avania-reels` (público). Remoto local `git@github-reels:…` con la llave
@@ -26,7 +58,9 @@ el editor (motor EDIT AI), marque errores por tiempo y exporte las correcciones 
 - Docker `avania-reels` (nginx:alpine, 127.0.0.1:8083) con etiquetas de Traefik y certificado Let's Encrypt.
   Arranque: `cd /var/www/avania-reels/deploy && docker compose -p avania-reels up -d`.
   Si cambia `nginx.conf`: `docker restart avania-reels` (va montado como archivo; un reload seguiría leyendo el viejo).
-  Dos contenedores: `avania-reels` (nginx) y `avania-reels-acceso` (sesiones).
+  Tres contenedores: `avania-reels` (nginx), `avania-reels-acceso` (sesiones) y `avania-reels-editor` (Editor).
+  `actualizar.sh` está **copiado** en `/usr/local/bin/avania-reels-actualizar`: si se cambia, volver a copiarlo
+  (lo hace `instalar-motor.sh`).
 - **Aspecto = Avania Setex** (lo pidió Pascual, 4-dic): menú lateral `#sidebar` con las medidas del de Setex, tarjetas,
   Warm Clinic (`app/css/tema.css`) y estilo maestro `app/css/avania-ui.css` (copia de `/root/avania-brand`, se actualiza
   con `sync.sh`; no editar aquí). Estilos propios en `app/css/app.css`.
@@ -47,5 +81,9 @@ Chromium sin pantalla con Playwright (`/usr/lib/node_modules/openclaw/node_modul
 hechos con ffmpeg. Para probar la entrada: copia local con un usuario temporal (correo inventado y clave aleatoria) en
 un htpasswd del scratchpad, nunca en el de producción. Probar escritorio 1360 y móvil 390. Este servidor decodifica vídeo por software: los saltos tardan
 más que en el Mac.
+
+Editor: Drive de mentira (`drivefalso.mjs` en el scratchpad; como servidor https con `--host-resolver-rules` para
+pruebas grandes: interceptar con Playwright trozos de 32 MB agota la memoria). Pruebas pesadas siempre con
+`systemd-run --scope -p MemoryMax=3G` para no tocar la memoria de los clientes.
 
 Bitácora: `bitacora.md`.

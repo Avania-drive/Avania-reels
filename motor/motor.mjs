@@ -1,0 +1,539 @@
+#!/usr/bin/env node
+// Motor EDIT AI (en el servidor). Sin dependencias.
+//
+// Lo despierta systemd (avania-motor.path) cuando llega un aviso del Editor a la cola; no revisa nada cada X minutos.
+// Atiende los avisos de uno en uno: baja el pedido y los brutos de Google Drive a una carpeta de trabajo, lanza
+// Claude Code sin pantalla (usuario «editai», que solo puede escribir en su carpeta y nunca ve las claves de Google)
+// y va subiendo a Drive el estado.json y los vídeos que deja en salida/. Los brutos se bajan en solo lectura y en
+// Drive solo se leen: el motor nunca los modifica ni los borra.
+//
+// Órdenes:  avania-motor            atiende la cola (lo usa systemd)
+//           avania-motor pausar     deja de trabajar (los avisos esperan)
+//           avania-motor seguir     vuelve a trabajar y atiende lo que esperaba
+//           avania-motor estado     cómo está
+//           avania-motor procesar   revisa Drive y procesa pedidos pendientes y aprobaciones nuevas
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { spawn, execFileSync } from 'node:child_process';
+
+const DATOS = process.env.MOTOR_DATOS || '/var/lib/avania-reels-editor';   // lo comparte con el contenedor del Editor
+const TRABAJO = process.env.MOTOR_TRABAJO || '/srv/edit-ai';
+const GAPI = process.env.MOTOR_GAPI || 'https://www.googleapis.com';
+const USUARIO = process.env.MOTOR_USUARIO ?? 'editai';                     // '' = sin cambiar de usuario (pruebas)
+const CLAUDE = process.env.MOTOR_CLAUDE || 'claude';
+const LIMITE_MS = +(process.env.MOTOR_LIMITE_MIN || 240) * 60e3;            // un trabajo de Claude no pasa de 4 h
+const AQUI = path.dirname(new URL(import.meta.url).pathname);
+
+const COLA = path.join(DATOS, 'avisos');
+const ESPERA = path.join(DATOS, 'avisos-en-espera');
+const FALLIDOS = path.join(DATOS, 'avisos-fallidos');
+const F_MOTOR = path.join(DATOS, 'motor.json');
+const F_ULTIMO = path.join(DATOS, 'motor-ultimo.json');
+const F_CERROJO = path.join(DATOS, 'motor.cerrojo');
+const BIB = path.join(TRABAJO, 'biblioteca');
+const PEDIDOS = path.join(TRABAJO, 'pedidos');
+const REGISTRO = path.join(TRABAJO, 'registro-motor.txt');
+
+const leer = (f, def) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return def; } };
+const escribir = (f, d, modo = 0o600) => { fs.writeFileSync(f + '.tmp', JSON.stringify(d, null, 2), { mode: modo }); fs.renameSync(f + '.tmp', f); };
+const dormir = ms => new Promise(r => setTimeout(r, ms));
+const ahora = () => new Date().toISOString();
+const hora = () => new Date().toLocaleString('es-ES', { timeZone: 'Europe/Madrid', dateStyle: 'short', timeStyle: 'short' });
+const seguro = s => String(s || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '-').replace(/^\.+/, '').slice(0, 150) || 'archivo';
+const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
+
+class Fallo extends Error { constructor(texto, queHacer) { super(texto); this.queHacer = queHacer; } }
+
+// ───────────────────────── Google Drive (con el permiso que Pascual dio en Ajustes) ─────────────────────────
+let acceso = null;
+async function token() {
+  if (process.env.MOTOR_TOKEN) return process.env.MOTOR_TOKEN;   // solo pruebas
+  if (acceso && acceso.hasta > Date.now() + 120e3) return acceso.token;
+  const m = leer(F_MOTOR, {}), c = leer(path.join(DATOS, 'google-cliente.json'), null), t = leer(path.join(DATOS, 'google-tokens.json'), {});
+  const email = m.cuenta && t[m.cuenta] ? m.cuenta : Object.keys(t)[0];
+  if (!c || !email) throw new Fallo('Google Drive no está conectado.', 'Ve a Ajustes del Editor, conecta Google Drive y pulsa Reintentar.');
+  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: c.clientId, client_secret: c.clientSecret, refresh_token: t[email].refresh, grant_type: 'refresh_token' }) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok || !d.access_token) throw new Fallo('Google no da acceso a Drive.', 'Ve a Ajustes del Editor, vuelve a conectar Google Drive y pulsa Reintentar.');
+  acceso = { token: d.access_token, hasta: Date.now() + d.expires_in * 1000 };
+  return acceso.token;
+}
+async function api(ruta, opc = {}, { crudo = false } = {}) {
+  for (let i = 0; ; i++) {
+    const r = await fetch(ruta.startsWith('http') ? ruta : GAPI + ruta, { ...opc, headers: { Authorization: 'Bearer ' + await token(), ...(opc.headers || {}) } });
+    if (r.ok || r.status === 308) return crudo ? r : r.status === 204 ? null : r.json();
+    if ((r.status === 429 || r.status >= 500 || r.status === 403) && i < 5) { await dormir(1000 * 2 ** i); continue; }
+    const t = await r.text().catch(() => '');
+    throw new Error(`Drive ${r.status} ${t.slice(0, 200)}`);
+  }
+}
+const F = '&supportsAllDrives=true&includeItemsFromAllDrives=true';
+const CAMPOS = 'id,name,mimeType,size,modifiedTime,parents';
+const CARPETA = 'application/vnd.google-apps.folder';
+const comillas = s => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+async function listar(padre) {
+  const out = []; let pt = '';
+  do {
+    const d = await api(`/drive/v3/files?q=${encodeURIComponent(`'${padre}' in parents and trashed=false`)}&fields=nextPageToken,files(${CAMPOS})&pageSize=1000${F}${pt ? '&pageToken=' + pt : ''}`);
+    out.push(...(d.files || [])); pt = d.nextPageToken || '';
+  } while (pt);
+  return out;
+}
+async function hijo(padre, nombre, soloCarpeta = false) {
+  const q = `'${padre}' in parents and name='${comillas(nombre)}' and trashed=false` + (soloCarpeta ? ` and mimeType='${CARPETA}'` : '');
+  const d = await api(`/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(${CAMPOS})&pageSize=10${F}`);
+  return d.files?.[0] || null;
+}
+const crearCarpeta = (padre, nombre) => api(`/drive/v3/files?fields=${CAMPOS}&supportsAllDrives=true`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: nombre, mimeType: CARPETA, parents: [padre] }) });
+async function asegurarCarpeta(padre, nombre) { return (await hijo(padre, nombre, true)) || crearCarpeta(padre, nombre); }
+const mover = (id, de, a) => api(`/drive/v3/files/${id}?addParents=${a}&removeParents=${de}&fields=id&supportsAllDrives=true`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+const aPapelera = id => api(`/drive/v3/files/${id}?fields=id&supportsAllDrives=true`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) });
+async function leerJSON(id) { const r = await api(`/drive/v3/files/${id}?alt=media&supportsAllDrives=true`, {}, { crudo: true }); return JSON.parse(await r.text()); }
+async function bajar(f, destino) {
+  const tmp = destino + '.bajando';
+  const r = f.mimeType?.startsWith('application/vnd.google-apps.')
+    ? await api(`/drive/v3/files/${f.id}/export?mimeType=text/plain`, {}, { crudo: true })
+    : await api(`/drive/v3/files/${f.id}?alt=media&supportsAllDrives=true`, {}, { crudo: true });
+  const out = fs.createWriteStream(tmp);
+  for await (const trozo of r.body) if (!out.write(trozo)) await new Promise(ok => out.once('drain', ok));
+  await new Promise((ok, ko) => out.end(e => e ? ko(e) : ok()));
+  fs.renameSync(tmp, destino);
+}
+// Sube un archivo local (multipart si es pequeño; reanudable por trozos si es grande). Con idExistente, lo sustituye.
+async function subir(padre, nombre, local, tipo, idExistente = null) {
+  const tam = fs.statSync(local).size;
+  if (tam < 5 * 2 ** 20) {
+    const b = 'motor' + crypto.randomBytes(8).toString('hex');
+    const meta = idExistente ? { name: nombre } : { name: nombre, parents: [padre] };
+    const cuerpo = Buffer.concat([Buffer.from(`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: ${tipo}\r\n\r\n`), fs.readFileSync(local), Buffer.from(`\r\n--${b}--`)]);
+    return api(`/upload/drive/v3/files${idExistente ? '/' + idExistente : ''}?uploadType=multipart&supportsAllDrives=true&fields=${CAMPOS}`, { method: idExistente ? 'PATCH' : 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + b }, body: cuerpo });
+  }
+  // grande: siempre como archivo nuevo (las versiones llevan nombre propio); el anterior va a la papelera
+  const r = await api(`/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=${CAMPOS}`, { method: 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': tipo, 'X-Upload-Content-Length': String(tam) }, body: JSON.stringify({ name: nombre, parents: [padre] }) }, { crudo: true });
+  let sesion = r.headers.get('location');
+  if (process.env.MOTOR_GAPI) sesion = sesion.replace('https://www.googleapis.com', GAPI);
+  const TROZO = 16 * 2 ** 20, fd = fs.openSync(local, 'r');
+  try {
+    let desde = 0, fin = null;
+    while (desde < tam) {
+      const n = Math.min(TROZO, tam - desde), buf = Buffer.alloc(n);
+      fs.readSync(fd, buf, 0, n, desde);
+      const x = await api(sesion, { method: 'PUT', headers: { 'Content-Range': `bytes ${desde}-${desde + n - 1}/${tam}` }, body: buf }, { crudo: true });
+      if (x.status === 308) { const rg = x.headers.get('range'); desde = rg ? +rg.split('-')[1] + 1 : 0; }
+      else { fin = await x.json(); desde = tam; }
+    }
+    if (idExistente) await aPapelera(idExistente).catch(() => {});
+    return fin;
+  } finally { fs.closeSync(fd); }
+}
+async function porRuta(raizId, ruta) {          // «EDIT AI/02 Pedidos» → id (el primer tramo es la propia raíz)
+  let id = raizId;
+  for (const parte of String(ruta).split('/').filter(Boolean).slice(1)) { const f = await hijo(id, parte, true); if (!f) return null; id = f.id; }
+  return id;
+}
+
+// ───────────────────────── Ajustes (los mismos que usa la web) ─────────────────────────
+async function ajustes() {
+  const m = leer(F_MOTOR, {});
+  if (!m.raiz) throw new Fallo('El motor no sabe cuál es la carpeta raíz.', 'Abre Ajustes del Editor, elige la raíz «EDIT AI» y pulsa Reintentar.');
+  const f = await hijo(m.raiz, 'ajustes.json');
+  const a = f ? await leerJSON(f.id).catch(() => ({})) : {};
+  const rutas = a.rutas || {};
+  const ids = { raiz: m.raiz };
+  const carpeta = async k => {
+    if (ids[k]) return ids[k];
+    const r = rutas[k] || {};
+    if (r.tipo === 'local') return (ids[k] = { local: r.ruta });
+    const def = { brutos: '01 Brutos', pedidos: '02 Pedidos', recursos: '03 Recursos', miniaturas: '03 Recursos/miniaturas', tipografias: '04 Tipografias', iconos: '05 Iconos', musica: '06 Musica', sonidos: '07 Efectos de sonido', marcas: '08 Marcas', luts: '09 LUTs', salidas: '10 Salidas' }[k];
+    ids[k] = r.id || await porRuta(m.raiz, r.ruta || 'EDIT AI/' + def);
+    return ids[k];
+  };
+  return { raiz: m.raiz, carpeta };
+}
+
+// ───────────────────────── Cola ─────────────────────────
+for (const d of [COLA, ESPERA, FALLIDOS]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+const enCola = d => fs.readdirSync(d).filter(f => f.endsWith('.json')).sort();
+const pausado = () => !!leer(F_MOTOR, {}).pausado;
+function cerrojo() {
+  try { fs.writeFileSync(F_CERROJO, String(process.pid), { flag: 'wx' }); return true; }
+  catch {
+    const pid = +fs.readFileSync(F_CERROJO, 'utf8');
+    try { process.kill(pid, 0); return false; } catch { fs.rmSync(F_CERROJO, { force: true }); return cerrojo(); }
+  }
+}
+
+async function atender() {
+  // Si ya hay otro trabajando (p. ej. lanzado a mano), espera su turno: salir dejaría la cola llena y systemd
+  // lo relanzaría una y otra vez hasta bloquear la vigilancia.
+  if (!cerrojo()) { log('Ya hay un trabajo en marcha; este espera su turno.'); while (!cerrojo()) await dormir(10e3); }
+  try {
+    for (;;) {
+      if (pausado()) {
+        for (const f of enCola(COLA)) fs.renameSync(path.join(COLA, f), path.join(ESPERA, f));
+        log('Motor en pausa: los avisos esperan (avania-motor seguir).'); return;
+      }
+      const lista = enCola(COLA);
+      if (!lista.length) return;
+      const nombre = lista[0], ruta = path.join(COLA, nombre);
+      const av = leer(ruta, null);
+      // Avisos repetidos del mismo pedido y tipo (doble clic): se atienden de una vez
+      const iguales = lista.filter(f => { const o = leer(path.join(COLA, f), {}); return av && o.pedido === av.pedido && o.tipo === av.tipo; });
+      const t0 = Date.now();
+      let bien = true, texto = '';
+      try {
+        if (!av) throw new Error('aviso ilegible');
+        texto = await atenderAviso(av);
+      } catch (e) {
+        bien = false; texto = e.message;
+        log('✘', e.stack || e.message);
+        if (av?.carpetaSalida) await marcarError(av, e).catch(x => log('No he podido escribir el error en estado.json:', x.message));
+      }
+      for (const f of iguales) {
+        const r = path.join(COLA, f);
+        if (bien) fs.rmSync(r, { force: true }); else if (fs.existsSync(r)) fs.renameSync(r, path.join(FALLIDOS, f));
+      }
+      const min = Math.max(1, Math.round((Date.now() - t0) / 60e3));
+      const linea = `${hora()} · ${av?.pedido || nombre} · ${({ pedido: 'pedido nuevo', aprobacion: 'aprobación', correcciones: 'correcciones', reintentar: 'reintento', revisar: 'revisión de pendientes' })[av?.tipo] || av?.tipo} · ${bien ? 'bien' : 'MAL'} (${min} min)${texto ? ' · ' + texto : ''}`;
+      await registrar(linea);
+      escribir(F_ULTIMO, { cuando: ahora(), pedido: av?.pedido || null, tipo: av?.tipo || null, bien, texto });
+    }
+  } finally { fs.rmSync(F_CERROJO, { force: true }); }
+}
+
+async function registrar(linea) {
+  log(linea);
+  fs.mkdirSync(TRABAJO, { recursive: true });
+  fs.appendFileSync(REGISTRO, linea + '\n');
+  try {   // copia en EDIT AI/registro-motor.txt (las últimas 2000 líneas)
+    const { raiz } = await ajustes();
+    const f = await hijo(raiz, 'registro-motor.txt');
+    const lineas = fs.readFileSync(REGISTRO, 'utf8').trimEnd().split('\n').slice(-2000).join('\n') + '\n';
+    const tmp = path.join(TRABAJO, '.registro-subir.txt'); fs.writeFileSync(tmp, lineas);
+    await subir(raiz, 'registro-motor.txt', tmp, 'text/plain; charset=UTF-8', f?.id || null);
+  } catch (e) { log('No he podido copiar el registro a Drive:', e.message); }
+}
+
+// ───────────────────────── Un aviso ─────────────────────────
+const ORDENES = {
+  pedido: 'Procesa el pedido nuevo de esta carpeta desde el principio.',
+  aprobacion: 'Ha llegado una respuesta de Pascual en salida/respuestas.json. Sigue el pedido desde donde se quedó.',
+  correcciones: 'Han llegado correcciones del Revisor en salida/correcciones/. Aplícalas y saca la versión siguiente.',
+  reintentar: 'El último intento falló (mira el error en salida/estado.json y registro-claude.txt). Arréglalo y sigue desde ese puesto.',
+};
+
+async function atenderAviso(av) {
+  if (av.tipo === 'revisar') return revisarPendientes();
+  if (!ORDENES[av.tipo]) throw new Error('tipo de aviso desconocido: ' + av.tipo);
+  const A = await ajustes();
+  const pedidos = await A.carpeta('pedidos');
+  if (!pedidos || pedidos.local) throw new Fallo('No encuentro la carpeta de pedidos en Drive.', 'Ve a Ajustes del Editor y pulsa «Crear estructura en Drive» y luego Reintentar.');
+  const subc = {};
+  for (const s of ['pendientes', 'en curso', 'terminados', 'avisos']) subc[s] = await asegurarCarpeta(pedidos, s);
+  // ¿Dónde está la carpeta del pedido?
+  let carpetaPedido = null, dondeEsta = null;
+  const buscarPedido = async id => { for (const s of ['pendientes', 'en curso', 'terminados']) { const f = await hijo(subc[s].id, id, true); if (f) { carpetaPedido = f; dondeEsta = s; return; } } };
+  await buscarPedido(av.pedido);
+  if (!carpetaPedido && av.carpetaSalida) {   // el Revisor avisa con el nombre del vídeo: el código del pedido está en el estado.json de su salida
+    const ef = await hijo(av.carpetaSalida, 'estado.json').catch(() => null);
+    const id = ef && (await leerJSON(ef.id).catch(() => ({}))).pedido;
+    if (id) { av.pedido = id; await buscarPedido(id); }
+  }
+  if (!carpetaPedido) throw new Fallo('No encuentro el pedido en Drive.', 'Comprueba que su carpeta sigue en «02 Pedidos». Si la has borrado, vuelve a enviarlo desde la web.');
+  if (dondeEsta === 'pendientes') { await mover(carpetaPedido.id, subc.pendientes.id, subc['en curso'].id); dondeEsta = 'en curso'; }
+  else if (dondeEsta === 'terminados' && av.tipo !== 'aprobacion') { await mover(carpetaPedido.id, subc.terminados.id, subc['en curso'].id); dondeEsta = 'en curso'; }
+
+  const W = await prepararCarpeta(A, av, carpetaPedido);
+  const est = W.estado();
+  if (av.tipo === 'pedido' && (!est.estado || est.estado === 'Pendiente')) {
+    Object.assign(est, { estado: 'Recibido', inicio: est.inicio || ahora(), puestoActivo: 1, error: null });
+    est.puestos = { ...(est.puestos || {}), 1: { estado: 'activo', linea: 'Recibiendo los brutos…', porcentaje: 0 } };
+    W.guardarEstado(est); await W.sincronizar(true);
+  }
+  if (av.tipo === 'reintentar') { est.error = null; W.guardarEstado(est); await W.sincronizar(true); }
+
+  await W.bajarBrutos(av.tipo === 'pedido');
+  await W.bajarBiblioteca();
+  const e2 = W.estado();
+  if (e2.puestoActivo === 1 && e2.puestos?.[1]?.estado === 'activo') {
+    e2.puestos[1] = { estado: 'hecho', linea: 'Brutos recibidos y comprobados', dato: `${W.pedido.brutos.length} ${W.pedido.brutos.length === 1 ? 'bruto' : 'brutos'} · ${W.gbBrutos()}` };
+    e2.puestoActivo = 2; e2.estado = 'En edición'; W.guardarEstado(e2); await W.sincronizar(true);
+  }
+
+  await W.claude(ORDENES[av.tipo]);
+  await W.sincronizar(true);
+
+  const fin = W.estado();
+  await limpiarAvisosDrive(subc.avisos.id, av.pedido);
+  if (fin.error) throw new Error('el pedido terminó con error: ' + (fin.error.texto || ''));
+  if (/lista/i.test(fin.estado || '') && !fin.esperaAprobacion && dondeEsta === 'en curso') await mover(carpetaPedido.id, subc['en curso'].id, subc.terminados.id);
+  return fin.esperaAprobacion ? `espera tu aprobación (${fin.esperaAprobacion.tipo})` : (fin.estado || '');
+}
+
+async function limpiarAvisosDrive(avisosId, pedido) {
+  for (const f of await listar(avisosId).catch(() => [])) if (f.name.startsWith(pedido)) await aPapelera(f.id).catch(() => {});
+}
+
+// «procesa los pedidos pendientes y las aprobaciones nuevas» a mano: mira Drive y encola lo que haga falta
+async function revisarPendientes() {
+  const A = await ajustes();
+  const pedidos = await A.carpeta('pedidos');
+  const pend = await asegurarCarpeta(pedidos, 'pendientes'), curso = await asegurarCarpeta(pedidos, 'en curso');
+  const nuevos = [];
+  for (const c of (await listar(pend.id)).filter(f => f.mimeType === CARPETA)) {
+    const pj = await hijo(c.id, 'pedido.json'); if (!pj) continue;
+    const p = await leerJSON(pj.id).catch(() => null); if (!p) continue;
+    nuevos.push({ tipo: 'pedido', pedido: c.name, carpetaSalida: p.rutas?.salidaId || p.salidaId });
+  }
+  for (const c of (await listar(curso.id)).filter(f => f.mimeType === CARPETA)) {
+    const pj = await hijo(c.id, 'pedido.json'); if (!pj) continue;
+    const p = await leerJSON(pj.id).catch(() => null); const sid = p?.rutas?.salidaId || p?.salidaId; if (!sid) continue;
+    const ef = await hijo(sid, 'estado.json'); const e = ef ? await leerJSON(ef.id).catch(() => null) : null; if (!e) continue;
+    const ult = e.ultimaRespuesta;
+    if (e.esperaAprobacion && ult && (ult.archivo === e.esperaAprobacion.archivo || ult.archivo === e.esperaAprobacion.fileId)) nuevos.push({ tipo: 'aprobacion', pedido: c.name, carpetaSalida: sid });
+    else if (e.error) nuevos.push({ tipo: 'reintentar', pedido: c.name, carpetaSalida: sid });
+  }
+  for (const n of nuevos) escribir(path.join(COLA, `${Date.now()}-${crypto.randomBytes(3).toString('hex')}.json`), { ...n, usuario: 'motor', cuando: ahora() });
+  return nuevos.length ? `${nuevos.length} trabajo(s) en cola` : 'nada pendiente';
+}
+
+async function marcarError(av, e) {
+  const ef = await hijo(av.carpetaSalida, 'estado.json');
+  const est = ef ? await leerJSON(ef.id).catch(() => ({})) : {};
+  if (est.error && !(e instanceof Fallo)) return;   // Claude ya ha explicado el error
+  est.error = { puesto: est.puestoActivo || 1, texto: e instanceof Fallo ? e.message : 'El motor se ha parado en este puesto.', queHacer: e.queHacer || 'Pulsa «Reintentar». Si vuelve a fallar, mira registro-motor.txt en la carpeta EDIT AI.' };
+  est.estado = 'Con un problema'; est.actualizado = ahora();
+  const tmp = path.join(TRABAJO, `.error-${process.pid}.json`); fs.mkdirSync(TRABAJO, { recursive: true }); fs.writeFileSync(tmp, JSON.stringify(est, null, 2));
+  await subir(av.carpetaSalida, 'estado.json', tmp, 'application/json', ef?.id || null);
+  fs.rmSync(tmp, { force: true });
+}
+
+// ───────────────────────── Carpeta de trabajo de un pedido ─────────────────────────
+//  pedidos/<id>/  CLAUDE.md  estado-json.md  pedido.json  pedido.md
+//                 brutos/ (solo lectura)   biblioteca → ../../biblioteca (solo lectura)
+//                 salida/  estado.json  estado.md  respuestas.json  intermedias/  finales/  correcciones/  (Claude escribe aquí)
+//                 trabajo/ (archivos temporales de Claude)
+const MIME = { '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json', '.md': 'text/markdown; charset=UTF-8', '.txt': 'text/plain; charset=UTF-8', '.srt': 'text/plain; charset=UTF-8', '.wav': 'audio/wav', '.mp3': 'audio/mpeg' };
+const deUsuario = p => { if (USUARIO) execFileSync('chown', ['-R', `${USUARIO}:${USUARIO}`, p]); };
+
+async function prepararCarpeta(A, av, carpetaPedido) {
+  const W = path.join(PEDIDOS, seguro(av.pedido));
+  const SAL = path.join(W, 'salida');
+  for (const d of [W, path.join(W, 'brutos'), SAL, path.join(W, 'trabajo'), ...['intermedias', 'finales', 'correcciones'].map(s => path.join(SAL, s))]) fs.mkdirSync(d, { recursive: true });
+  // Instrucciones para Claude Code (las del repositorio mandan; se copian en cada trabajo)
+  for (const f of ['CLAUDE.md', 'estado-json.md']) fs.copyFileSync(path.join(AQUI, f), path.join(W, f));
+  fs.mkdirSync(path.join(W, '.claude'), { recursive: true });
+  fs.copyFileSync(path.join(AQUI, 'permisos-claude.json'), path.join(W, '.claude', 'settings.json'));
+  try { fs.symlinkSync('../../biblioteca', path.join(W, 'biblioteca')); } catch { }
+  // Pedido
+  for (const n of ['pedido.json', 'pedido.md']) { const f = await hijo(carpetaPedido.id, n); if (f) await bajar(f, path.join(W, n)); }
+  const pedido = leer(path.join(W, 'pedido.json'), null);
+  if (!pedido) throw new Fallo('El pedido no tiene pedido.json.', 'Vuelve a enviarlo desde la web («Duplicar pedido»).');
+  const salidaId = av.carpetaSalida || pedido.rutas?.salidaId;
+  // Lo que ha escrito la web en la carpeta de salida (estado, respuestas, correcciones) manda sobre la copia local
+  for (const n of ['estado.json', 'respuestas.json', 'estado.md']) { const f = await hijo(salidaId, n); if (f) await bajar(f, path.join(SAL, n)); }
+  const corr = await hijo(salidaId, 'correcciones', true);
+  if (corr) for (const f of await listar(corr.id)) if (!fs.existsSync(path.join(SAL, 'correcciones', seguro(f.name)))) await bajar(f, path.join(SAL, 'correcciones', seguro(f.name)));
+  deUsuario(SAL); deUsuario(path.join(W, 'trabajo'));   // la carpeta del pedido sigue siendo de root: Claude no puede tocar sus permisos ni los brutos
+
+  const F_SUBIDOS = path.join(W, '.subidos.json');   // lo que ya está en Drive: ruta → { id, tam, mtime }
+  const subidos = leer(F_SUBIDOS, {});
+  const carpetasDrive = new Map([['', salidaId]]);
+  const carpetaDrive = async rel => {
+    if (carpetasDrive.has(rel)) return carpetasDrive.get(rel);
+    const padre = await carpetaDrive(path.dirname(rel) === '.' ? '' : path.dirname(rel));
+    const c = await asegurarCarpeta(padre, path.basename(rel)); carpetasDrive.set(rel, c.id); return c.id;
+  };
+  const leerEstado = () => leer(path.join(SAL, 'estado.json'), {});
+  let ocupado = null, otraVez = false;
+
+  async function sincronizar(todo = false) {
+    if (ocupado) { otraVez = true; return ocupado; }
+    ocupado = (async () => {
+      let vueltas = 0;
+      do {
+        otraVez = false; vueltas++;
+        let aMedias = false;
+        const e = leerEstado();
+        const refs = new Set();
+        const add = r => { if (typeof r === 'string' && r && !/^[\w-]{25,}$/.test(r)) refs.add(path.normalize(r).replace(/^(\.\.(\/|$))+/, '')); };
+        add(e.esperaAprobacion?.archivo); (e.versiones || []).forEach(v => add(v.archivo)); Object.values(e.puestos || {}).forEach(p => add(p?.miniatura));
+        if (todo) for (const s of ['intermedias', 'finales']) for (const f of andar(path.join(SAL, s))) refs.add(path.relative(SAL, f));
+        if (fs.existsSync(path.join(SAL, 'estado.md'))) refs.add('estado.md');
+        for (const rel of refs) {
+          const local = path.join(SAL, rel);
+          if (!local.startsWith(SAL + path.sep) || !fs.existsSync(local)) continue;
+          const st = fs.statSync(local);
+          if (!st.isFile()) continue;
+          if (Date.now() - st.mtimeMs < 3000) { aMedias = true; continue; }   // aún se está escribiendo: luego
+          const ya = subidos[rel];
+          if (ya && ya.tam === st.size && ya.mtime === st.mtimeMs) continue;
+          const padre = await carpetaDrive(path.dirname(rel) === '.' ? '' : path.dirname(rel));
+          const r = await subir(padre, path.basename(rel), local, MIME[path.extname(rel).toLowerCase()] || 'application/octet-stream', ya?.id || null);
+          subidos[rel] = { id: r.id, tam: st.size, mtime: st.mtimeMs }; escribir(F_SUBIDOS, subidos, 0o644);
+          log('  ↑', rel);
+        }
+        // Primero los vídeos y después el estado que los cita (si no, la web buscaría un vídeo que aún no está)
+        if (aMedias && vueltas < 90) { otraVez = true; await dormir(2000); continue; }
+        // estado.json con los id de Drive de los vídeos (la web los usa para enseñarlos)
+        const idDe = r => subidos[path.normalize(r || '')]?.id;
+        if (e.esperaAprobacion?.archivo && idDe(e.esperaAprobacion.archivo)) e.esperaAprobacion.fileId = idDe(e.esperaAprobacion.archivo);
+        for (const v of e.versiones || []) if (idDe(v.archivo)) v.fileId = idDe(v.archivo);
+        e.actualizado = ahora();
+        const tmp = path.join(W, '.estado-subir.json'); fs.writeFileSync(tmp, JSON.stringify(e, null, 2));
+        const ef = subidos['estado.json']?.id || (await hijo(salidaId, 'estado.json'))?.id;
+        const r = await subir(salidaId, 'estado.json', tmp, 'application/json', ef || null);
+        subidos['estado.json'] = { id: r.id }; escribir(F_SUBIDOS, subidos, 0o644);
+        if (otraVez) await dormir(2000);
+      } while (otraVez);
+    })().finally(() => { ocupado = null; });
+    return ocupado;
+  }
+
+  async function bajarBrutos(avisarProgreso) {
+    const dir = path.join(W, 'brutos');
+    const total = pedido.brutos.reduce((s, b) => s + (+b.tamano || 0), 0) || 1;
+    let hecho = 0, ultimo = 0;
+    for (const b of pedido.brutos) {
+      const nombre = `${String(b.orden).padStart(2, '0')} ${seguro(b.nombre)}`, destino = path.join(dir, nombre);
+      if (fs.existsSync(destino) && (!b.tamano || fs.statSync(destino).size === +b.tamano)) { hecho += +b.tamano || 0; continue; }
+      if (!b.driveId) throw new Fallo(`El bruto «${b.nombre}» no está en Drive.`, 'Vuelve a subirlo desde la web y envía otra vez el pedido.');
+      const meta = await api(`/drive/v3/files/${b.driveId}?fields=${CAMPOS}&supportsAllDrives=true`).catch(() => null);
+      if (!meta) throw new Fallo(`No encuentro el bruto «${b.nombre}» en Drive.`, 'Comprueba que no lo has movido o borrado en «01 Brutos» y pulsa Reintentar.');
+      fs.rmSync(destino, { force: true });
+      await bajar(meta, destino);
+      fs.chmodSync(destino, 0o444);                    // solo lectura: Claude no lo puede cambiar
+      hecho += +b.tamano || 0;
+      if (avisarProgreso && Date.now() - ultimo > 5000) {
+        ultimo = Date.now(); const e = leerEstado();
+        if (e.puestos?.[1]?.estado === 'activo') { e.puestos[1].porcentaje = Math.round(hecho / total * 100); e.puestos[1].linea = `Recibiendo los brutos… ${e.puestos[1].porcentaje} %`; fs.writeFileSync(path.join(SAL, 'estado.json'), JSON.stringify(e, null, 2)); await sincronizar(true); }
+      }
+    }
+    // Comprobar que se leen (ffprobe); un bruto roto se dice ya, no a mitad de edición
+    for (const f of fs.readdirSync(dir)) {
+      try { execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path.join(dir, f)], { timeout: 60e3 }); }
+      catch { throw new Fallo(`El bruto «${f.slice(3)}» no se puede leer (¿está dañado o a medio subir?).`, 'Súbelo otra vez desde la web y envía el pedido de nuevo.'); }
+    }
+  }
+  const gbBrutos = () => { const t = fs.readdirSync(path.join(W, 'brutos')).reduce((s, f) => s + fs.statSync(path.join(W, 'brutos', f)).size, 0); return t > 1e9 ? (t / 1e9).toFixed(1).replace('.', ',') + ' GB' : Math.round(t / 1e6) + ' MB'; };
+
+  async function bajarBiblioteca() {
+    const sinc = async (k, sub, filtro, opc = {}) => {
+      let id = await A.carpeta(k); if (!id) return;
+      const destino = path.join(BIB, sub);
+      if (id.local) { fs.mkdirSync(path.dirname(destino), { recursive: true }); try { fs.rmSync(destino, { recursive: true, force: true }); fs.symlinkSync(id.local, destino); } catch { } return; }
+      if (opc.subcarpeta) { const c = await hijo(id, opc.subcarpeta, true); if (!c) return; id = c.id; }
+      await sincronizarCarpeta(id, destino, filtro, opc.profundidad ?? 1);
+    };
+    const DOCS = f => /\.(md|txt|json|pdf|docx?|csv)$/i.test(f.name) || f.mimeType === 'application/vnd.google-apps.document' || (/^image\//.test(f.mimeType) && +f.size < 15e6);
+    await sinc('recursos', 'recursos', DOCS, { profundidad: 2 });
+    await sinc('tipografias', 'tipografias', f => /\.(ttf|otf|woff2?)$/i.test(f.name) || /licencia/i.test(f.name));
+    if (pedido.iconos?.modelo) await sinc('iconos', 'iconos/' + pedido.iconos.modelo, f => /\.(svg|png|webp|json|md)$/i.test(f.name), { subcarpeta: pedido.iconos.modelo });
+    await sinc('sonidos', 'efectos de sonido', f => /\.(wav|mp3|m4a|aif+|ogg|json)$/i.test(f.name));
+    await sinc('luts', 'luts', f => /\.(cube|3dl|md|txt)$/i.test(f.name));
+    if (pedido.cliente) await sinc('marcas', 'marcas/' + seguro(pedido.cliente), () => true, { subcarpeta: pedido.cliente, profundidad: 2 });
+    // Tipografías del pedido que no estén en «04 Tipografias»: se bajan de Google Fonts (TTF)
+    const dirG = path.join(BIB, 'tipografias', 'google'); fs.mkdirSync(dirG, { recursive: true });
+    const norm = n => n.toLowerCase().replace(/[\s_-]/g, '');
+    const propias = [...andar(path.join(BIB, 'tipografias'))].filter(f => !f.startsWith(dirG)).map(f => norm(path.basename(f)));
+    for (const t of pedido.tipografias || []) {
+      const archivo = path.join(dirG, seguro(`${t.familia}-${t.peso || 400}${t.cursiva ? 'i' : ''}.ttf`));
+      if (!t.familia || propias.some(f => f.startsWith(norm(t.familia))) || fs.existsSync(archivo)) continue;
+      try {
+        const css = await (await fetch(`https://fonts.googleapis.com/css2?family=${encodeURIComponent(t.familia)}:ital,wght@${t.cursiva ? 1 : 0},${t.peso || 400}`, { headers: { 'User-Agent': 'AvaniaMotor/1.0' } })).text();
+        const url = css.match(/url\((https:\/\/fonts\.gstatic\.com\/[^)]+\.ttf)\)/)?.[1];
+        if (url) fs.writeFileSync(archivo, Buffer.from(await (await fetch(url)).arrayBuffer()));
+      } catch (e) { log('  tipografía', t.familia, e.message); }
+    }
+    if (pedido.musica?.driveId) {
+      const d = path.join(BIB, 'musica'); fs.mkdirSync(d, { recursive: true });
+      const meta = await api(`/drive/v3/files/${pedido.musica.driveId}?fields=${CAMPOS}&supportsAllDrives=true`).catch(() => null);
+      if (meta && !fs.existsSync(path.join(d, seguro(meta.name)))) await bajar(meta, path.join(d, seguro(meta.name)));
+      if (meta?.parents?.[0]) { const ficha = await hijo(meta.parents[0], meta.name + '.ficha.json'); if (ficha) await bajar(ficha, path.join(d, seguro(ficha.name))); }
+    }
+  }
+
+  function claude(orden) {
+    return new Promise((ok, ko) => {
+      const texto = `${orden}\n\nSigue CLAUDE.md de esta carpeta (procesa los pedidos pendientes y las aprobaciones nuevas). Trabaja solo dentro de esta carpeta.`;
+      const args = ['-p', texto, '--output-format', 'text', '--permission-mode', 'acceptEdits', '--add-dir', BIB];
+      const cmd = USUARIO ? 'runuser' : 'nice';
+      const pre = USUARIO ? ['-u', USUARIO, '--', 'env', `HOME=${path.join(TRABAJO, 'casa')}`, 'nice', '-n', '10', CLAUDE] : ['-n', '10', CLAUDE];
+      const salidaLog = fs.openSync(path.join(W, 'registro-claude.txt'), 'a');
+      fs.writeSync(salidaLog, `\n──── ${hora()} · ${orden}\n`);
+      let hijoProc;
+      try { hijoProc = spawn(cmd, [...pre, ...args], { cwd: W, stdio: ['ignore', salidaLog, salidaLog], env: { PATH: process.env.PATH, LANG: 'es_ES.UTF-8' } }); }
+      catch (e) { return ko(new Fallo('No he podido arrancar Claude Code en el motor.', 'Hay que instalar o iniciar sesión en Claude Code del motor (README, apartado «Motor»).')); }
+      log('  Claude Code trabajando…');
+      // Mientras trabaja: cada cambio en salida/ se sube a Drive (la sala de edición lo enseña en directo)
+      let espera = null;
+      const vigia = fs.watch(SAL, { recursive: true }, (_, f) => {
+        if (!f || /^(respuestas\.json|correcciones)/.test(f) || /\.(tmp|part)$/.test(f)) return;
+        clearTimeout(espera); espera = setTimeout(() => sincronizar(false).catch(e => log('  subida:', e.message)), 2500);
+      });
+      const reloj = setTimeout(() => { hijoProc.kill('SIGTERM'); }, LIMITE_MS);
+      hijoProc.on('error', () => { clearTimeout(reloj); vigia.close(); ko(new Fallo('Claude Code no está instalado en el motor.', 'Hay que instalarlo e iniciar sesión (README, apartado «Motor»).')); });
+      hijoProc.on('exit', (codigo, senal) => {
+        clearTimeout(reloj); clearTimeout(espera); vigia.close(); fs.closeSync(salidaLog);
+        const reg = fs.readFileSync(path.join(W, 'registro-claude.txt'), 'utf8').slice(-3000);
+        if (codigo === 0) return ok();
+        if (/log ?in|login|authenticat|API key/i.test(reg)) return ko(new Fallo('Claude Code del motor no tiene la sesión iniciada.', 'Inicia sesión en Claude Code del motor (README, apartado «Motor») y pulsa Reintentar.'));
+        ko(new Error(senal ? `Claude Code se ha pasado de tiempo (${LIMITE_MS / 60e3} min)` : `Claude Code ha terminado con error (${codigo})`));
+      });
+    });
+  }
+
+  return {
+    pedido, salidaId, estado: leerEstado, sincronizar, bajarBrutos, bajarBiblioteca, claude, gbBrutos,
+    guardarEstado: e => { const f = path.join(SAL, 'estado.json'); fs.writeFileSync(f, JSON.stringify(e, null, 2)); deUsuario(f); },
+  };
+}
+
+function* andar(dir) {
+  if (!fs.existsSync(dir)) return;
+  for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, d.name);
+    if (d.isDirectory()) yield* andar(p); else if (d.isFile() && !/\.(tmp|part)$/.test(d.name)) yield p;
+  }
+}
+
+async function sincronizarCarpeta(id, destino, filtro, profundidad) {
+  fs.mkdirSync(destino, { recursive: true });
+  const F_MAN = path.join(destino, '.drive.json'); const man = leer(F_MAN, {});
+  for (const f of await listar(id)) {
+    if (f.mimeType === CARPETA) { if (profundidad > 1 && f.name !== 'miniaturas') await sincronizarCarpeta(f.id, path.join(destino, seguro(f.name)), filtro, profundidad - 1); continue; }
+    if (!filtro(f)) continue;
+    const nombre = seguro(f.name) + (f.mimeType === 'application/vnd.google-apps.document' ? '.txt' : '');
+    if (man[nombre] === f.modifiedTime && fs.existsSync(path.join(destino, nombre))) continue;
+    await bajar(f, path.join(destino, nombre)); man[nombre] = f.modifiedTime;
+  }
+  escribir(F_MAN, man, 0o644);
+}
+
+// ───────────────────────── Órdenes ─────────────────────────
+const orden = process.argv[2] || 'atender';
+if (orden === 'atender') {
+  await atender();
+} else if (orden === 'pausar') {
+  const m = leer(F_MOTOR, {}); m.pausado = true; escribir(F_MOTOR, m);
+  console.log('Motor EDIT AI en pausa. Los pedidos que lleguen esperan. Para volver: avania-motor seguir');
+} else if (orden === 'seguir') {
+  const m = leer(F_MOTOR, {}); m.pausado = false; escribir(F_MOTOR, m);
+  const n = enCola(ESPERA); for (const f of n) fs.renameSync(path.join(ESPERA, f), path.join(COLA, f));
+  console.log(`Motor EDIT AI trabajando otra vez.${n.length ? ` Atiende ahora ${n.length} aviso(s) que esperaban.` : ''}`);
+} else if (orden === 'procesar') {
+  escribir(path.join(COLA, `${Date.now()}-revisar.json`), { tipo: 'revisar', pedido: 'revisión', usuario: 'a mano', cuando: ahora() });
+  console.log('Hecho: el motor revisa Drive y procesa los pedidos pendientes y las aprobaciones nuevas. Lo ves en la web.');
+} else if (orden === 'estado') {
+  const u = leer(F_ULTIMO, null), enMarcha = fs.existsSync(F_CERROJO);
+  console.log([
+    `Motor EDIT AI: ${pausado() ? 'EN PAUSA (avania-motor seguir para activarlo)' : 'activo'}${enMarcha ? ' · trabajando ahora' : ''}`,
+    `Avisos en cola: ${enCola(COLA).length} · esperando por la pausa: ${enCola(ESPERA).length} · fallidos: ${enCola(FALLIDOS).length}`,
+    u ? `Último: ${new Date(u.cuando).toLocaleString('es-ES', { timeZone: 'Europe/Madrid' })} · ${u.pedido} · ${u.bien ? 'bien' : 'MAL'} · ${u.texto || ''}` : 'Aún no ha hecho ningún trabajo.',
+  ].join('\n'));
+} else {
+  console.log('Órdenes: avania-motor [pausar | seguir | estado | procesar]');
+  process.exitCode = 2;
+}

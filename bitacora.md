@@ -36,3 +36,24 @@
   al siguiente. Logo claro u oscuro y controles nativos (`color-scheme`) siguen al tema elegido.
 - Pruebas en Chromium (1360 con sistema claro y oscuro, 390 móvil): los tres modos, recarga, menú plegado, entrada;
   recorrido completo sin errores de consola.
+
+## 4-dic-2026 · Editor EDIT AI y motor en el servidor
+- Segunda app en `/editor` (pedido de Pascual): Ajustes con las 12 rutas (Drive o carpeta del servidor, «Crear
+  estructura en Drive», «Comprobar», `ajustes.json` en la raíz), nuevo pedido con 1–5 brutos subidos a Drive por trozos
+  y reanudables (miniatura, duración, resolución, orientación, HDR/Dolby Vision/D-Log; orden, papel y nota), estilos,
+  tipografías, colores con contraste, iconos IC1–IC5, música con ficha y efectos, envío (`pedido.json`, `pedido.md`,
+  aviso), panel de pedidos y sala de edición con los 9 personajes, paradas para aprobar, errores con «Reintentar»,
+  confeti y modo sencillo. Mismo aspecto que el Revisor y Avania Setex (Pascual lo eligió frente al navy de la guía).
+- Barra común «Editor · Revisor» y librerías compartidas (misma base del navegador y `librerias.json` v2 con R10, E00–E03).
+- Revisor: «Abrir en el Revisor» trae la versión de Drive con cliente, nombre, versión y estilo ya puestos; botón
+  «Guardar en la carpeta del pedido» (solo con vídeos de un pedido) que deja las correcciones en `correcciones/` y avisa
+  al motor. Lo de siempre sigue igual (prueba completa del Revisor: 28 de 28).
+- Servicio nuevo `avania-reels-editor` (permiso de Google guardado en el servidor, solo root; el ID y la clave del
+  cliente los pega Pascual en Ajustes) y CSP propia para `/editor`.
+- Motor en el servidor (Pascual lo prefirió al Mac Mini): systemd lo despierta al llegar un aviso (sin revisiones
+  periódicas), uno a la vez, con prioridad baja y límites (1,5 CPU, 3 GB). Baja pedido y brutos (solo lectura), lanza
+  Claude Code como usuario `editai` (solo escribe en su carpeta, no ve las claves) y sube a Drive lo que va saliendo.
+  Registro en `EDIT AI/registro-motor.txt`. Órdenes `avania-motor estado | pausar | seguir | procesar`.
+- Incidencia en pruebas: la primera prueba de 5 × 2 GB interceptaba la subida con Playwright y el proceso de prueba
+  llegó a 4,7 GB; el sistema lo cerró. No afectó a ningún servicio (ninguno se reinició). Las pruebas grandes van ahora
+  con un Drive de prueba como servidor y con límite de memoria de 3 GB.

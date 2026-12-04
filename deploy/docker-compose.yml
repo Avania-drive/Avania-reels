@@ -7,7 +7,7 @@ services:
     image: nginx:1.27-alpine
     container_name: avania-reels
     restart: unless-stopped
-    depends_on: [auth]
+    depends_on: [auth, editor]
     ports:
       - "127.0.0.1:8083:80"   # solo localhost: Traefik hace de puerta de entrada
     volumes:
@@ -30,3 +30,11 @@ services:
     volumes:
       - /var/www/avania-reels/auth:/app:ro
       - /var/lib/avania-reels:/datos      # clave con la que se firman las sesiones (se crea sola)
+  editor:
+    image: node:22-alpine
+    container_name: avania-reels-editor
+    restart: unless-stopped
+    command: ["node", "/app/server.mjs"]
+    volumes:
+      - /var/www/avania-reels/editor:/app:ro
+      - /var/lib/avania-reels-editor:/datos   # permiso de Google Drive, cuentas permitidas y cola de avisos (fuera de git)

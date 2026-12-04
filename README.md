@@ -1,3 +1,35 @@
+# Editor y Revisor EDIT AI
+
+Dos herramientas en **https://reels.goavania.com**, con la misma entrada (tu email y contraseña, como en Avania Setex) y una barra arriba para pasar de una a otra: **Editor** · **Revisor**. Comparten las librerías de estilos y efectos.
+
+- **Editor** (reels.goavania.com/editor): preparas la edición de un vídeo a partir de los brutos y se la encargas al motor EDIT AI, que la monta en el servidor. Sigues el trabajo en directo y apruebas cada paso.
+- **Revisor** (reels.goavania.com): revisas el vídeo que sale, marcas cada error en su segundo exacto y generas las correcciones.
+
+## Editor EDIT AI
+
+**La primera vez** (solo una): en **Ajustes**, conecta Google Drive, pulsa «Crear estructura en Drive» y luego «Comprobar». Todo vive en la carpeta **EDIT AI** de tu Drive (brutos, recursos, música, salidas…).
+
+1. **Nuevo pedido**: arrastra de 1 a 5 brutos (se suben a Drive; si se corta la conexión, siguen donde iban) y rellena cliente, nombre y lo que quieras pedir. Arrastra los brutos para ordenarlos y dile a cada uno su papel.
+2. **Elige el estilo** (y, si quieres, complementos), **las letras**, **los colores**, **los iconos** y **la música**. La barra de abajo te dice lo que falta.
+3. **Enviar a edición**. El motor empieza solo en menos de un minuto. En **Pedidos** ves la sala de edición: cada personaje es un paso (el Cartero recibe los brutos, el Oyente transcribe, la Cortadora corta…).
+4. **Cuando te toca** (aprobar el corte o la muestra), la sala se para y te enseña el vídeo: «Aprobar» o «Pedir cambios» con lo que quieres.
+5. **Versión lista**: celebración. Pulsa «Abrir en el Revisor», marca lo que falle y, en «Generar correcciones», pulsa **«Guardar en la carpeta del pedido»**: el motor saca la versión siguiente solo.
+
+Más cosas:
+- **Duplicar pedido**: mismo encargo con otros brutos.
+- Si una tarjeta se pone **naranja**, el motor no ha reaccionado en 5 minutos; si sale un **problema**, la sala te dice qué hacer y tienes «Reintentar».
+- **Modo sencillo** (Ajustes): la sala sin animaciones.
+- **Importar** estilos, tipografías, iconos o música: desde su pantalla; se guardan en su carpeta de Drive.
+
+### El motor
+
+Trabaja en el servidor, de uno en uno, y solo cuando llega un pedido o una respuesta tuya (no está mirando cada rato). Nunca modifica ni borra los brutos. Deja un registro de cada trabajo en **EDIT AI/registro-motor.txt**.
+
+- **Pausarlo y activarlo**: en Ajustes del Editor, botón «Pausar el motor» / «Activar el motor» (o pídeselo a Claude). Lo que llegue mientras está en pausa espera y no se pierde.
+- **Procesar a mano lo pendiente**: dile a Claude «procesa los pedidos pendientes».
+
+---
+
 # Revisor EDIT AI
 
 Revisa los vídeos que entrega el editor, marca cada error en su segundo exacto y genera un texto ordenado con todas las correcciones para pegárselo al editor.
@@ -6,7 +38,7 @@ Revisa los vídeos que entrega el editor, marca cada error en su segundo exacto 
 
 Tiene el mismo aspecto que Avania Setex: menú a la izquierda (se puede plegar con la flecha de arriba), tarjetas blancas sobre fondo crema. Abajo del menú eliges el tema: Claro, Oscuro o Sistema (sigue al Mac; es lo que viene por defecto).
 
-**El vídeo nunca sale de tu ordenador.** Se abre desde tu disco y se ve en el navegador; no se sube al servidor ni a GitHub. Las correcciones se guardan solas en Chrome, en ese mismo ordenador.
+**El vídeo nunca sale de tu ordenador.** Se abre desde tu disco y se ve en el navegador; no se sube al servidor ni a GitHub. (Si lo abres desde un pedido del Editor, se trae de tu Drive, donde ya estaba.) Las correcciones se guardan solas en Chrome, en ese mismo ordenador.
 
 ## Cómo se usa
 
