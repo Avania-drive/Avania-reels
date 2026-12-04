@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "estilos": [
+    { "id": "r01", "codigo": "R01", "nombre": "Referencia principal negro y oro", "descripcion": "", "activo": true },
+    { "id": "r02", "codigo": "R02", "nombre": "Animación moderna", "descripcion": "", "activo": true },
+    { "id": "r03", "codigo": "R03", "nombre": "Estilos y luces", "descripcion": "", "activo": true },
+    { "id": "r04", "codigo": "R04", "nombre": "LeadMadness Show", "descripcion": "", "activo": true },
+    { "id": "r05", "codigo": "R05", "nombre": "Cabeza parlante oscura con palabra serif", "descripcion": "", "activo": true },
+    { "id": "r06", "codigo": "R06", "nombre": "Zoom y cámara", "descripcion": "", "activo": true },
+    { "id": "r07", "codigo": "R07", "nombre": "Super efectos", "descripcion": "", "activo": true },
+    { "id": "r08", "codigo": "R08", "nombre": "Reel superior", "descripcion": "", "activo": true },
+    { "id": "r09", "codigo": "R09", "nombre": "Reel superior con iconos y blur", "descripcion": "", "activo": true },
+    { "id": "e-yt-clinical", "codigo": "E", "nombre": "Estilo aprobado YouTube AVANIA Clinical", "descripcion": "", "activo": true },
+    { "id": "e-shorts-clinical", "codigo": "E", "nombre": "Estilo Shorts AVANIA Clinical", "descripcion": "", "activo": true },
+    { "id": "e-duesthetic-bf", "codigo": "E", "nombre": "Estilo aprobado Duesthetic Black Friday", "descripcion": "", "activo": true }
+  ],
+  "efectos": [
+    { "id": "zoom-entrada", "codigo": "", "nombre": "Zoom de entrada", "descripcion": "", "activo": true },
+    { "id": "zoom-salida", "codigo": "", "nombre": "Zoom de salida", "descripcion": "", "activo": true },
+    { "id": "zoom-golpe", "codigo": "", "nombre": "Zoom golpe (punch-in)", "descripcion": "", "activo": true },
+    { "id": "blur-fondo", "codigo": "", "nombre": "Desenfoque de fondo (blur)", "descripcion": "", "activo": true },
+    { "id": "icono-animado", "codigo": "", "nombre": "Icono animado", "descripcion": "", "activo": true },
+    { "id": "palabra-gigante", "codigo": "", "nombre": "Palabra clave gigante", "descripcion": "", "activo": true },
+    { "id": "tarjeta-color", "codigo": "", "nombre": "Tarjeta de color", "descripcion": "", "activo": true },
+    { "id": "contador", "codigo": "", "nombre": "Contador animado", "descripcion": "", "activo": true },
+    { "id": "destello", "codigo": "", "nombre": "Destello de luz", "descripcion": "", "activo": true },
+    { "id": "transicion-rapida", "codigo": "", "nombre": "Transición rápida", "descripcion": "", "activo": true },
+    { "id": "whoosh", "codigo": "", "nombre": "Sonido «whoosh» en el corte", "descripcion": "", "activo": true },
+    { "id": "subrayado", "codigo": "", "nombre": "Subrayado o resaltado de palabra", "descripcion": "", "activo": true }
+  ]
+}

@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Revisor EDIT AI</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2314b8a6'/%3E%3Cpath d='M12 9v14l11-7z' fill='%230d0f12'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app" class="vacio">
+  <header id="top">
+    <div class="marca"><span class="logo">▶</span><span>Revisor <b>EDIT AI</b></span></div>
+    <div class="ficha" id="ficha">
+      <div class="titulo" id="titulo" title="Clic para cambiar el nombre del vídeo">—</div>
+      <div class="chips">
+        <button class="chip" id="chCliente" title="Cambiar los datos del vídeo">—</button>
+        <button class="chip" id="chVersion" title="Cambiar los datos del vídeo">—</button>
+        <button class="chip chip-estilo" id="chEstilo" title="Cambiar los datos del vídeo">—</button>
+      </div>
+    </div>
+    <div class="acciones-top">
+      <button class="btn" id="bAbrir2" title="Abrir otro vídeo">Abrir vídeo</button>
+      <button class="btn" id="bGenerales">Cambios generales</button>
+      <button class="btn" id="bLibrerias">Librerías</button>
+      <button class="btn primario" id="bGenerar">Generar correcciones</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="stage">
+      <div id="videoWrap">
+        <video id="v" playsinline preload="auto"></video>
+        <div id="entrada">
+          <div class="entrada-caja">
+            <h1>Revisa un vídeo</h1>
+            <p>Arrastra aquí el vídeo terminado o ábrelo desde tu ordenador.<br>El vídeo <b>no se sube a ningún sitio</b>: se ve desde tu disco.</p>
+            <button class="btn primario grande" id="bAbrir">Abrir vídeo</button>
+            <p class="peq">MP4, MOV, WebM… lo que Chrome pueda reproducir.</p>
+            <div id="recientes"></div>
+          </div>
+        </div>
+        <div id="errorFormato" hidden>
+          <div class="entrada-caja">
+            <h2>Este formato no se puede ver en el navegador.</h2>
+            <p>Pide al editor la versión MP4.</p>
+            <p class="peq" id="errorDetalle"></p>
+            <button class="btn" id="bErrorOk">Abrir otro vídeo</button>
+          </div>
+        </div>
+        <div id="soltar"><div>Suelta el vídeo aquí</div></div>
+      </div>
+
+      <div id="controles">
+        <div class="grupo">
+          <button class="ctl" data-salto="-5" title="Atrás 5 s (Mayús + ←)">−5s</button>
+          <button class="ctl" data-salto="-1" title="Atrás 1 s (←)">−1s</button>
+          <button class="ctl" data-fot="-1" title="Fotograma anterior (,)">◂|</button>
+          <button class="ctl play" id="bPlay" title="Reproducir / pausa (Espacio)">▶</button>
+          <button class="ctl" data-fot="1" title="Fotograma siguiente (.)">|▸</button>
+          <button class="ctl" data-salto="1" title="Adelante 1 s (→)">+1s</button>
+          <button class="ctl" data-salto="5" title="Adelante 5 s (Mayús + →)">+5s</button>
+        </div>
+        <div class="tiempo"><span id="tAct">00:00.0</span><span class="sep">/</span><span id="tTot">00:00.0</span></div>
+        <div class="grupo velocidad" id="velocidad">
+          <button data-v="0.5">0,5x</button><button data-v="1" class="on">1x</button><button data-v="1.5">1,5x</button><button data-v="2">2x</button>
+        </div>
+        <div class="grupo derecha">
+          <button class="btn marcar" id="bMarcar" title="Marcar error (M)">● Marcar error <kbd>M</kbd></button>
+          <button class="ctl" id="bFull" title="Pantalla completa">⛶</button>
+        </div>
+      </div>
+
+      <div id="timeline">
+        <div id="pista">
+          <div id="rangos"></div>
+          <div id="progreso"></div>
+          <div id="marcas"></div>
+          <div id="cabezal"></div>
+        </div>
+        <div id="ondaWrap"><canvas id="onda"></canvas><div id="cabezal2"></div><span id="ondaEstado"></span></div>
+        <div id="hover"><canvas id="hoverCanvas"></canvas><span id="hoverT">00:00.0</span></div>
+      </div>
+    </section>
+
+    <aside id="side">
+      <div id="vistaLista">
+        <div class="side-cab">
+          <h2>Correcciones <span class="contador" id="contador">0</span></h2>
+          <select id="filtro"><option value="">Todos los tipos</option></select>
+        </div>
+        <div id="lista"></div>
+      </div>
+      <form id="vistaForm" hidden autocomplete="off"></form>
+    </aside>
+  </main>
+</div>
+
+<!-- Datos del vídeo -->
+<dialog id="dlgDatos" class="dlg">
+  <form method="dialog" id="fDatos">
+    <h2>Datos del vídeo</h2>
+    <p class="peq" id="datosArchivo"></p>
+    <div class="campo">
+      <label>Cliente</label>
+      <div class="fila">
+        <select id="dCliente"></select>
+        <button type="button" class="btn peq-btn" id="dEditarClientes">Editar lista</button>
+      </div>
+      <div id="dClientesEdit" hidden>
+        <textarea id="dClientesTxt" rows="5" placeholder="Un cliente por línea"></textarea>
+        <button type="button" class="btn peq-btn" id="dClientesOk">Guardar lista</button>
+      </div>
+    </div>
+    <div class="campo"><label>Nombre del vídeo <span class="peq">(igual que el guion)</span></label><input id="dNombre" required></div>
+    <div class="fila2">
+      <div class="campo"><label>Versión</label><select id="dVersion"></select></div>
+      <div class="campo"><label>Formato</label><div class="seg" id="dFormato"></div></div>
+    </div>
+    <div class="campo"><label>Estilo usado</label><select id="dEstilo"></select></div>
+    <div class="campo"><label>Guion <span class="peq">(opcional, se incluye como referencia)</span></label><textarea id="dGuion" rows="5" placeholder="Pega aquí el texto del guion"></textarea></div>
+    <div class="pie">
+      <button type="button" class="btn" id="dCancelar">Cancelar</button>
+      <button class="btn primario" id="dOk" value="ok">Empezar revisión</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Cambios generales -->
+<dialog id="dlgGenerales" class="dlg ancho">
+  <div class="dlg-cab"><h2>Cambios generales</h2><p class="peq">Lo que no va a un momento concreto. Solo salen en la exportación los apartados con contenido.</p></div>
+  <div id="generales"></div>
+  <div class="pie"><button class="btn primario" data-cerrar>Listo</button></div>
+</dialog>
+
+<!-- Librerías -->
+<dialog id="dlgLib" class="dlg ancho">
+  <div class="dlg-cab">
+    <h2>Librerías</h2>
+    <div class="tabs" id="libTabs"><button data-t="estilos" class="on">Estilos</button><button data-t="efectos">Efectos</button></div>
+  </div>
+  <p class="peq" id="libNota"></p>
+  <div id="libLista"></div>
+  <div class="pie separado">
+    <div>
+      <button class="btn" id="libAnadir">+ Añadir</button>
+    </div>
+    <div>
+      <button class="btn" id="libExportar">Exportar librerías</button>
+      <label class="btn">Importar librerías<input type="file" id="libImportar" accept=".json,application/json" hidden></label>
+      <button class="btn" id="libRestaurar">Volver a las del proyecto</button>
+      <button class="btn primario" data-cerrar>Listo</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- Exportar -->
+<dialog id="dlgExport" class="dlg ancho">
+  <div class="dlg-cab"><h2>Correcciones para el editor</h2><p class="peq">Cópialo y pégaselo al editor tal cual.</p></div>
+  <textarea id="expTexto" readonly spellcheck="false"></textarea>
+  <div class="pie separado">
+    <div><button class="btn" id="expJson">Descargar datos (.json)</button></div>
+    <div>
+      <button class="btn primario grande" id="expCopiar">Copiar</button>
+      <button class="btn grande" id="expMd">Descargar .md</button>
+      <button class="btn grande" id="expZip">Descargar capturas (.zip)</button>
+      <button class="btn" data-cerrar>Cerrar</button>
+    </div>
+  </div>
+</dialog>
+
+<!-- Revisión de la versión anterior -->
+<dialog id="dlgRev" class="dlg ancho">
+  <div class="dlg-cab"><h2 id="revTitulo">Correcciones de la versión anterior</h2><p class="peq">Comprueba cada una en esta versión. Las que sigan mal pasan a la lista nueva.</p></div>
+  <div id="revLista"></div>
+  <div class="pie"><button class="btn primario" data-cerrar>Listo</button></div>
+</dialog>
+
+<div id="toast"></div>
+<input type="file" id="fileInput" accept="video/*,.mov,.mp4,.m4v,.webm,.mkv" hidden>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

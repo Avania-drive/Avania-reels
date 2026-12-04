@@ -1,0 +1,6 @@
+[Unit]
+Description=Revisor EDIT AI: publicar la última versión de GitHub
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/avania-reels-actualizar

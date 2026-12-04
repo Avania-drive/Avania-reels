@@ -1,0 +1,22 @@
+# Revisor EDIT AI · reels.goavania.com
+# nginx sirve los archivos de /var/www/avania-reels/app (copia que se actualiza sola desde GitHub).
+# Usuario y contraseña: /etc/avania-reels/htpasswd (fuera de git). Se cambia con deploy/cambiar-clave.sh
+services:
+  avania-reels:
+    image: nginx:1.27-alpine
+    container_name: avania-reels
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8083:80"   # solo localhost: Traefik hace de puerta de entrada
+    volumes:
+      - /var/www/avania-reels/app:/usr/share/nginx/html:ro
+      - /var/www/avania-reels/deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - /etc/avania-reels:/etc/nginx/acceso:ro
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.avania-reels.rule=Host(`reels.goavania.com`)"
+      - "traefik.http.routers.avania-reels.entrypoints=websecure"
+      - "traefik.http.routers.avania-reels.tls=true"
+      - "traefik.http.routers.avania-reels.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.avania-reels.service=avania-reels"
+      - "traefik.http.services.avania-reels.loadbalancer.server.url=http://127.0.0.1:8083"
