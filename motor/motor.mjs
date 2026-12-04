@@ -459,7 +459,7 @@ async function prepararCarpeta(A, av, carpetaPedido) {
     return new Promise((ok, ko) => {
       const texto = `${orden}\n\nSigue CLAUDE.md de esta carpeta (procesa los pedidos pendientes y las aprobaciones nuevas). Trabaja solo dentro de esta carpeta.`;
       const args = ['-p', texto, '--output-format', 'text', '--permission-mode', 'acceptEdits', '--add-dir', BIB];
-      const cmd = USUARIO ? 'runuser' : 'nice';
+      const cmd = USUARIO ? (fs.existsSync('/usr/sbin/runuser') ? '/usr/sbin/runuser' : 'runuser') : 'nice';
       const pre = USUARIO ? ['-u', USUARIO, '--', 'env', `HOME=${path.join(TRABAJO, 'casa')}`, 'nice', '-n', '10', CLAUDE] : ['-n', '10', CLAUDE];
       const salidaLog = fs.openSync(path.join(W, 'registro-claude.txt'), 'a');
       fs.writeSync(salidaLog, `\n──── ${hora()} · ${orden}\n`);
