@@ -156,3 +156,12 @@
 - Siempre flotan y parpadean; el que trabaja enciende la antena, teclea y le sale el bocadillo «…»; el que te espera
   saluda con la mano. Con error, ojos naranjas y tiembla. Quitados los iconos de cristal y su CSS (`v3-`).
 - Probado en Chromium: claro y oscuro a 1360, móvil 390, sin errores ni desbordes.
+
+## 4-dic · Miniaturas de los estilos
+- Pedido de Pascual. Una miniatura vertical (9:16) por estilo, R01–R10 y E00–E03, en `app/data/miniaturas/<CÓDIGO>.png`.
+  Las hace `deploy/miniaturas/generar.mjs` solo con HTML, con las tipografías, las paletas y los iconos del
+  catálogo, más lo que dice la guía de «Reel superior». La persona es una silueta dibujada, sin fotos de nadie.
+  Los textos van a la altura del pecho y no tapan la cara. Son **muestras orientativas para aprobar**: los
+  documentos de cada estilo aún no están en Drive.
+- En el Editor (Estilos y la ficha de cada estilo) salen estas si no hay una propia en Drive
+  (`03 Recursos/miniaturas/<CÓDIGO>`). La de Drive manda.

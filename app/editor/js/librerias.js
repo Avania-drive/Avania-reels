@@ -17,6 +17,9 @@ async function cargarMiniaturas() {
   catch { miniaturas = {}; }
   return miniaturas;
 }
+// Miniaturas de muestra del proyecto (app/data/miniaturas, deploy/miniaturas/generar.mjs). Mandan las de Drive si las hay.
+const PROYECTO = new Set(['R01', 'R02', 'R03', 'R04', 'R05', 'R06', 'R07', 'R08', 'R09', 'R10', 'E00', 'E01', 'E02', 'E03']);
+const urlMini = (mins, cod) => mins?.[cod] ? medio(mins[cod]) : PROYECTO.has(cod) ? `/data/miniaturas/${cod}.png` : null;
 export async function vistaEstilos(caja) {
   const b = B(), lista = estilos();
   caja.innerHTML = `<div class="ed-cab"><h1>Estilos</h1><p class="muted">Elige un estilo principal y, si quieres, complementos (por ejemplo, R08 + R09). Son los mismos estilos que el Revisor.</p>
@@ -27,7 +30,7 @@ export async function vistaEstilos(caja) {
   $('#eGrid').innerHTML = lista.map(e => {
     const papel = b.estilo.principal === e.codigo ? 'principal' : b.estilo.complementos.includes(e.codigo) ? 'complemento' : '';
     return `<button type="button" class="estilo col ${papel}" data-c="${esc(e.codigo)}">
-      <span class="e-img">${mins[e.codigo] ? `<img src="${medio(mins[e.codigo])}" alt="" loading="lazy">` : `<span class="e-sin">${esc(e.codigo)}<small>miniatura pendiente</small></span>`}</span>
+      <span class="e-img">${urlMini(mins, e.codigo) ? `<img src="${urlMini(mins, e.codigo)}" alt="" loading="lazy">` : `<span class="e-sin">${esc(e.codigo)}<small>miniatura pendiente</small></span>`}</span>
       ${papel ? `<span class="e-papel">${papel === 'principal' ? 'Principal' : 'Complemento'}</span>` : ''}
       <span class="e-txt"><b>${esc(e.codigo)} · ${esc(e.nombre)}</b><span class="muted peq">${esc(e.paraQue || e.resumen?.split('. ')[0] || 'Resumen pendiente de leer su documento')}</span>
       <span class="etqs">${(e.etiquetas || []).map(t => `<i>${esc(t)}</i>`).join('')}</span></span>
@@ -41,7 +44,7 @@ function fichaEstilo(cod, alCambiar) {
   const par = K.PAREJAS.find(x => x.id === e.pareja), pal = e.paleta ? paleta(e.paleta) : null;
   const esPrincipal = b.estilo.principal === cod, esComp = b.estilo.complementos.includes(cod);
   form.innerHTML = `<h2>${esc(e.codigo)} · ${esc(e.nombre)}</h2>
-    ${miniaturas?.[cod] ? `<img class="f-img" src="${medio(miniaturas[cod])}" alt="">` : ''}
+    ${urlMini(miniaturas, cod) ? `<img class="f-img" src="${urlMini(miniaturas, cod)}" alt="">` : ''}
     <p>${esc(e.resumen || 'Resumen pendiente: se rellena al leer su documento (' + (e.doc || 'sin documento') + ').')}</p>
     ${(e.etiquetas || []).length ? `<p class="etqs">${e.etiquetas.map(t => `<i>${esc(t)}</i>`).join('')}</p>` : ''}
     <div class="ed-grid2"><div><b>Paleta</b>${pal ? `<div class="sw">${(pal.colores || []).map(c => `<i style="background:${c.hex}" title="${esc(c.nombre)} ${c.hex}"></i>`).join('')}</div><span class="muted peq">${esc(pal.nombre)}</span>` : '<p class="muted peq">La del documento del estilo</p>'}</div>
