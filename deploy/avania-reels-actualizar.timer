@@ -1,5 +1,5 @@
 [Unit]
-Description=Avania Reels · Revisor: comprobar GitHub cada minuto
+Description=Avania Reels: comprobar GitHub cada minuto
 
 [Timer]
 OnBootSec=1min
