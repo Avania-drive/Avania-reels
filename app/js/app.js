@@ -2,6 +2,7 @@ import { $, $$, esc, uid, fmt, fmtDur, parseT, fechaLarga, fmtBytes, huella, des
 import * as db from './db.js';
 import { TIPOS, tipo, PRIORIDADES, ACCIONES, accion, GENERALES, FORMATOS, CLIENTES_INICIO, etiquetaLib } from './catalogo.js';
 import { analizar, ondaMp4, ondaSimple } from './onda.js';
+import * as nube from './nube.js';
 
 const app = $('#app');
 const v = $('#v');
@@ -29,6 +30,8 @@ async function init() {
   pintarRecientes();
   estadoMenu();
   quienSoy();
+  avisoNube();
+  subirLocales();
   abrirDesdeEditor();
 }
 
@@ -171,10 +174,47 @@ function guardar() {
 function guardarYa() {
   clearTimeout(tGuardar); tGuardar = null;
   if (!S.rec) return Promise.resolve();
-  return db.put('videos', structuredClone(S.rec)).catch(e => aviso('No se ha podido guardar: ' + e.message, 'error'));
+  const rec = structuredClone(S.rec);
+  nube.subir(rec);   // también al servidor (solo marcas y textos)
+  return db.put('videos', rec).catch(e => aviso('No se ha podido guardar: ' + e.message, 'error'));
 }
-window.addEventListener('beforeunload', () => { if (tGuardar) guardarYa(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden && tGuardar) guardarYa(); });
+window.addEventListener('beforeunload', () => { if (tGuardar) guardarYa(); nube.vaciar({ alSalir: true }); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (tGuardar) guardarYa(); nube.vaciar({ alSalir: true }); } });
+
+// ---------------------------------------------------------------- revisiones en el servidor (Pascual, 4-dic-2026)
+// Para seguir una revisión en cualquier ordenador. Solo marcas y textos: el vídeo y las capturas no salen del ordenador
+// (las capturas se vuelven a sacar del vídeo al abrirlo en el otro ordenador: rehacerCapturas).
+function avisoNube() {
+  const el = $('#liveNube'), txt = el && el.lastElementChild;
+  let avisado = false;
+  nube.alCambiar(e => {
+    if (!el) return;
+    el.classList.toggle('on', e === 'ok'); el.classList.toggle('sube', e === 'subiendo'); el.classList.toggle('error', e === 'error');
+    txt.textContent = e === 'error' ? 'sin conexión: guardado solo aquí' : e === 'subiendo' ? 'guardando en el servidor…' : 'guardado en el servidor';
+    if (e === 'error' && !avisado) { avisado = true; aviso('No llego al servidor: las correcciones se guardan en este ordenador y se subirán solas al volver la conexión.', 'error'); }
+    if (e === 'ok') avisado = false;
+  });
+}
+// Lo que había solo en este navegador (por ejemplo, revisiones de antes de existir el servidor) se sube al abrir el Revisor.
+// El servidor se queda con la más reciente.
+async function subirLocales() {
+  try { for (const r of await db.all('videos')) if (r?.id && Array.isArray(r.anotaciones)) nube.subir(r); await nube.vaciar(); } catch { }
+}
+// Capturas que faltan (revisión hecha en otro ordenador): se sacan del vídeo, en su tiempo, sin parar al usuario.
+let tareaCapturas = 0;
+async function rehacerCapturas() {
+  const yo = ++tareaCapturas, rec = S.rec;
+  if (!rec) return;
+  let hechas = 0;
+  for (const a of [...rec.anotaciones]) {
+    if (yo !== tareaCapturas || S.rec !== rec) return;
+    if (await db.get('capturas', a.id)) continue;
+    const shot = await capturarEn(a.start).catch(() => null);
+    if (yo !== tareaCapturas || S.rec !== rec) return;
+    if (shot) { await db.put('capturas', { id: a.id, blob: shot }); olvidarUrl(a.id); hechas++; }
+  }
+  if (hechas) pintarLista();
+}
 
 // ---------------------------------------------------------------- abrir vídeo
 async function elegirArchivo() {
@@ -198,6 +238,12 @@ async function abrirArchivo(file, handle) {
   S.file = file;
   if (handle) db.put('accesos', { id, handle }).catch(() => { });
   let rec = await db.get('videos', id);
+  // ¿Está en el servidor una versión más reciente (hecha en otro ordenador)?
+  const enNube = await nube.leer(id);
+  if (enNube?.revision && (!rec || (enNube.revision.actualizado || 0) > (rec.actualizado || 0))) {
+    rec = enNube.revision;
+    await db.put('videos', structuredClone(rec)).catch(() => { });
+  }
   const nuevo = !rec;
   if (rec) {
     rec.archivo = { nombre: file.name, tamano: file.size };
@@ -209,6 +255,7 @@ async function abrirArchivo(file, handle) {
   if (nuevo) abrirDatos(true);
   else { guardar(); aviso(`Revisión recuperada: ${rec.anotaciones.length} correcciones`, 'ok'); }
   prepararOnda();
+  if (!nuevo) rehacerCapturas();
 }
 
 function cargarVideo(file) {
@@ -280,20 +327,29 @@ function entrarRevision() {
 }
 
 // ---------------------------------------------------------------- recientes
+let enServidor = new Map();   // id → resumen de las revisiones del servidor
 async function pintarRecientes() {
-  const recs = (await db.all('videos')).sort((a, b) => (b.actualizado || 0) - (a.actualizado || 0)).slice(0, 8);
-  const el = $('#recientes');
-  if (!recs.length) { el.innerHTML = ''; return; }
-  el.innerHTML = '<h3>Revisiones guardadas en este ordenador</h3>' + recs.map(r => `
-    <div class="reciente" data-id="${r.id}">
-      <div class="r-tit"><b>${esc(r.nombre)}</b><span>${esc(r.cliente)} · ${esc(r.version)} · ${r.anotaciones.length} correcciones · ${new Date(r.actualizado).toLocaleDateString('es-ES')}</span></div>
-      <button class="r-del" data-del="${r.id}" title="Borrar esta revisión">✕</button>
+  const pintar = locales => {
+    const todas = new Map();
+    for (const r of enServidor.values()) todas.set(r.id, { id: r.id, nombre: r.nombre, cliente: r.cliente, version: r.version, n: r.correcciones, actualizado: r.actualizado, otro: true });
+    for (const r of locales) { const s = todas.get(r.id); if (!s || (r.actualizado || 0) >= (s.actualizado || 0)) todas.set(r.id, { id: r.id, nombre: r.nombre, cliente: r.cliente, version: r.version, n: r.anotaciones.length, actualizado: r.actualizado, otro: false }); }
+    const recs = [...todas.values()].sort((a, b) => (b.actualizado || 0) - (a.actualizado || 0)).slice(0, 12);
+    const el = $('#recientes');
+    if (!recs.length) { el.innerHTML = ''; return; }
+    el.innerHTML = '<h3>Revisiones guardadas</h3>' + recs.map(r => `
+    <div class="reciente${r.otro ? ' otro' : ''}" data-id="${esc(r.id)}">
+      <div class="r-tit"><b>${esc(r.nombre)}</b><span>${esc(r.cliente)} · ${esc(r.version)} · ${r.n} correcciones · ${new Date(r.actualizado).toLocaleDateString('es-ES')}</span></div>
+      <button class="r-del" data-del="${esc(r.id)}" title="Borrar esta revisión">✕</button>
     </div>`).join('');
+  };
+  const locales = await db.all('videos');
+  pintar(locales);
+  try { enServidor = new Map((await nube.lista()).map(r => [r.id, r])); pintar(await db.all('videos')); } catch { }
 }
 
 async function abrirReciente(id) {
   const acc = await db.get('accesos', id);
-  const rec = await db.get('videos', id);
+  const rec = await db.get('videos', id) || (enServidor.has(id) ? { archivo: { nombre: enServidor.get(id).archivo } } : null);
   if (acc?.handle) {
     try {
       let p = await acc.handle.queryPermission({ mode: 'read' });
@@ -306,8 +362,11 @@ async function abrirReciente(id) {
 }
 
 async function borrarReciente(id) {
-  const r = await db.get('videos', id);
-  if (!r || !confirm(`¿Borrar la revisión de «${r.nombre}» (${r.version})? Se pierden sus ${r.anotaciones.length} correcciones.`)) return;
+  const s = enServidor.get(id);
+  const r = await db.get('videos', id) || (s ? { nombre: s.nombre, version: s.version, anotaciones: [] } : null);
+  const n = Math.max(r?.anotaciones.length || 0, s?.correcciones || 0);
+  if (!r || !confirm(`¿Borrar la revisión de «${r.nombre}» (${r.version})? Se pierden sus ${n} correcciones, también en el servidor y en los demás ordenadores.`)) return;
+  await nube.borrar(id); enServidor.delete(id);
   for (const a of r.anotaciones) await db.del('capturas', a.id);
   await db.del('videos', id); await db.del('ondas', id); await db.del('accesos', id);
   if (S.rec && S.rec.id === id) { S.rec = null; v.pause(); v.removeAttribute('src'); v.load(); app.classList.add('vacio'); app.classList.remove('ver-inicio'); document.title = 'Avania Reels · Revisor'; estadoMenu(); }

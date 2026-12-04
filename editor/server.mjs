@@ -22,6 +22,7 @@ const F_EQUIPOS = path.join(DIR, 'equipos.json');         // { <id>: { nombre, h
 const F_DESTINOS = path.join(DIR, 'destinos.json');       // dónde se edita cada pedido: { "<pedido>": "<id>", "s:<salidaId>": "<id>" } (sin entrada = servidor)
 const F_VERSION = path.join(DIR, 'version');              // commit publicado (lo escribe actualizar.sh): los Mac se actualizan solos
 const F_ULTIMOS = path.join(DIR, 'equipos-ultimo.json');  // último trabajo de cada equipo
+const F_PG = path.join(DIR, 'postgres.url');             // conexión a la base avania_reels (Postgres local avania-postgres; la crea el servidor, no se copia)
 const F_CANCELADOS = path.join(DIR, 'cancelados.json');   // pedidos cancelados: { "<pedido>": fecha, "s:<salidaId>": fecha } (el motor lo vigila)
 const BASE = process.env.BASE_URL || 'https://reels.goavania.com';
 const VUELTA = BASE + '/editor/api/google/vuelta';
@@ -113,6 +114,20 @@ function pasarCola(pedido, salidaId, motor) {
 }
 
 // ───────── Equipos (Macs con el motor) ─────────
+// ───────── Revisiones del Revisor en Postgres (Pascual, 4-dic: verlas en cualquier ordenador) ─────────
+// Solo marcas y textos: ni el vídeo ni las capturas salen del ordenador. Manda la versión más reciente (actualizado, ms).
+let pg = null;
+async function base() {
+  if (pg) return pg;
+  const url = fs.readFileSync(F_PG, 'utf8').trim();
+  const { default: postgres } = await import('./vendor/postgres/index.js');
+  pg = postgres(url, { max: 3, idle_timeout: 60, connect_timeout: 10, onnotice: () => { } });
+  return pg;
+}
+const ID_REV = /^[\w-]{4,128}$/;
+const resumenRev = r => ({ id: r.id, actualizado: Number(r.actualizado), borrado: r.borrado, nombre: r.datos?.nombre || '', cliente: r.datos?.cliente || '',
+  version: r.datos?.version || '', archivo: r.datos?.archivo?.nombre || '', correcciones: (r.datos?.anotaciones || []).length });
+
 const huella = k => crypto.createHash('sha256').update(String(k)).digest('hex');
 const codigos = new Map();          // código de emparejar → { hasta, intentos }
 const vivos = new Map();            // id → { res (conexión abierta), enviados, visto, trabajando, version }
@@ -379,6 +394,39 @@ http.createServer(async (req, res) => {
       if (d.json) await subir(`${base} (${sello}).json`, 'application/json; charset=UTF-8', JSON.stringify(d.json, null, 2));
       encolar({ tipo: 'correcciones', pedido: String(d.pedido || '').slice(0, 140), carpetaSalida: salidaId, usuario, cuando: new Date().toISOString() });
       return json(res, 200, { ok: true });
+    }
+    if (p === '/revisiones' && req.method === 'GET') {
+      const sql = await base();
+      const filas = await sql`select id, datos, actualizado, borrado from revisiones where not borrado order by actualizado desc limit 200`;
+      return json(res, 200, { ok: true, revisiones: filas.map(resumenRev) });
+    }
+    const mr = p.match(/^\/revisiones\/([^/]+)$/);
+    if (mr) {
+      const id = mr[1];
+      if (!ID_REV.test(id)) return json(res, 400, { ok: false });
+      const sql = await base();
+      if (req.method === 'GET') {
+        const [r] = await sql`select datos, actualizado, borrado from revisiones where id = ${id}`;
+        return json(res, 200, { ok: true, revision: r && !r.borrado ? { ...r.datos, actualizado: Number(r.actualizado) } : null, borrado: !!r?.borrado });
+      }
+      if (req.method === 'PUT') {
+        const d = await cuerpo(req, 3_500_000);
+        const rec = d.revision;
+        if (!rec || rec.id !== id || !Array.isArray(rec.anotaciones) || !Number.isFinite(Number(rec.actualizado))) return json(res, 400, { ok: false, error: 'Revisión no válida.' });
+        const act = Math.round(Number(rec.actualizado));
+        // Solo se guarda si es igual o más nueva que la del servidor (y no resucita una borrada más tarde)
+        const [r] = await sql`
+          insert into revisiones (id, datos, actualizado, usuario) values (${id}, ${sql.json(rec)}, ${act}, ${usuario || null})
+          on conflict (id) do update set datos = excluded.datos, actualizado = excluded.actualizado, usuario = excluded.usuario, borrado = false, cambiado = now()
+            where excluded.actualizado >= revisiones.actualizado
+          returning actualizado`;
+        return json(res, 200, { ok: true, guardada: !!r });
+      }
+      if (req.method === 'DELETE') {
+        await sql`update revisiones set borrado = true, actualizado = ${Date.now()}, cambiado = now(), usuario = ${usuario || null} where id = ${id}`;
+        return json(res, 200, { ok: true });
+      }
+      return json(res, 405, { ok: false });
     }
     // Ver un vídeo de Drive (corte, muestra, final) en la web, con saltos: el servidor lo pide a Drive con el permiso guardado.
     const mv = p.match(/^\/(?:video|medio)\/([\w-]{10,100})$/);

@@ -115,3 +115,14 @@
 - Al cerrar o saltar un vídeo de la sala (proxy `/editor/api/medio/…`), cancelar el flujo de Drive daba un error sin
   recoger y el contenedor `avania-reels-editor` se reiniciaba (10 veces hoy). Ahora se corta el flujo con `destroy()`.
   Probado cortando 5 descargas seguidas sin caída.
+
+## 4-dic · Revisiones del Revisor en el servidor (verlas en cualquier ordenador)
+- Pascual no veía en el Mac Mini la revisión de esta mañana: el Revisor la guardaba solo en el navegador del ordenador
+  donde se hizo. Ahora cada revisión se guarda también en el Postgres del servidor (base nueva `avania_reels`, con
+  copia cada noche como las demás). **Solo marcas y textos**: el vídeo y las capturas siguen sin salir del ordenador
+  (lo eligió Pascual); en el otro ordenador las capturas se vuelven a sacar del vídeo al abrirlo.
+- Al abrir el Revisor en un ordenador, las revisiones que solo estaban en su navegador se suben solas. «Revisiones
+  guardadas» enseña también las del servidor («en otro ordenador»); al abrir el mismo vídeo se recupera la revisión.
+  Si dos ordenadores cambian la misma, gana el último cambio. Borrar una revisión la borra también del servidor.
+- Indicador abajo del menú: «guardado en el servidor», «guardando…» o «sin conexión: guardado solo aquí» (se reintenta solo).
+- Probado en Chromium con dos navegadores contra la base real (10 de 10), escritorio 1360 y móvil 390, sin errores.

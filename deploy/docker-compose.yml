@@ -38,3 +38,9 @@ services:
     volumes:
       - /var/www/avania-reels/editor:/app:ro
       - /var/lib/avania-reels-editor:/datos   # permiso de Google Drive, cuentas permitidas y cola de avisos (fuera de git)
+    networks: [default, avania-db]   # para llegar a la base avania_reels (Postgres local avania-postgres)
+
+networks:
+  avania-db:
+    external: true
+    name: avania-db_default

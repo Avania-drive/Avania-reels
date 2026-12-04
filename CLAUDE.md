@@ -8,6 +8,14 @@ el editor (motor de Avania Reels), marque errores por tiempo y exporte las corre
   la letra Inter de Google Fonts (la carga el estilo maestro, como en Avania Setex).
 - Datos en el navegador (IndexedDB `revisor-edit-ai`): `videos` (revisión por huella del archivo), `capturas` (JPG),
   `ondas`, `accesos` (FileSystemHandle para reabrir), `ajustes` (clientes, librerías, últimos valores).
+- **Revisiones también en el servidor** (4-dic, pedido de Pascual: verlas en el Mac Mini y en cualquier ordenador):
+  `app/js/nube.js` sube cada revisión (solo marcas y textos; **ni vídeo ni capturas**) a `/editor/api/revisiones/<huella>`
+  → `editor/server.mjs` → Postgres local `avania-postgres`, base `avania_reels` (usuario `reels_app`, tabla `revisiones`,
+  esquema en `deploy/sql/`; conexión en `/var/lib/avania-reels-editor/postgres.url`, solo root, no se lee ni se copia).
+  Manda la más reciente (`actualizado`). Al abrir el Revisor se suben las revisiones que solo estaban en el navegador;
+  al abrir un vídeo se trae la versión del servidor si es más nueva y las capturas que falten se sacan del vídeo
+  (`rehacerCapturas`). Cliente de Postgres sin dependencias copiado en `editor/vendor/postgres`. El contenedor del
+  Editor está también en la red `avania-db_default`. Copias: cada noche con las demás bases (`/root/avania-db/copia.sh`).
 - La huella del vídeo = SHA-256 de tamaño + primer y último mega (no lee el archivo entero).
 - Forma de onda (`app/js/onda.js`): en MP4/MOV lee el índice `moov` y el audio AAC por trozos del disco y lo descodifica
   con WebCodecs; con WebM < 700 MB usa `decodeAudioData`. Probado con 4,7 GB / 28 min sin colgarse.

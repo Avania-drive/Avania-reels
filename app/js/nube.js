@@ -1,0 +1,64 @@
+// Revisiones en el servidor de AVANIA (Postgres avania_reels, a través del Editor) para verlas en cualquier ordenador
+// (Pascual, 4-dic-2026). Solo marcas y textos: el vídeo y las capturas NO salen del ordenador.
+// Manda la versión más reciente (campo actualizado); el servidor no deja que una vieja pise a una nueva.
+const API = '/editor/api/revisiones';
+const pendientes = new Map();   // id → revisión por subir
+let temporizador = null, reintento = null;
+let estado = 'ok';              // ok · subiendo · error
+const oyentes = new Set();
+export const alCambiar = fn => { oyentes.add(fn); fn(estado); };
+const poner = e => { if (e !== estado) { estado = e; oyentes.forEach(fn => fn(e)); } };
+
+// Lo que se sube: la revisión tal cual (no lleva imágenes; por si acaso, fuera cualquier campo con un Blob)
+const limpia = rec => JSON.parse(JSON.stringify(rec, (k, x) => (x instanceof Blob ? undefined : x)));
+
+export async function lista() {
+  const r = await fetch(API, { cache: 'no-store' });
+  if (!r.ok) throw new Error('servidor ' + r.status);
+  return (await r.json()).revisiones || [];
+}
+
+/** La revisión guardada en el servidor ({ revision, borrado }) o null si no se puede consultar. */
+export async function leer(id) {
+  try {
+    const r = await fetch(`${API}/${encodeURIComponent(id)}`, { cache: 'no-store' });
+    if (!r.ok) return null;
+    return await r.json();
+  } catch { return null; }
+}
+
+export function subir(rec) {
+  if (!rec?.id) return;
+  pendientes.set(rec.id, limpia(rec));
+  clearTimeout(temporizador);
+  temporizador = setTimeout(vaciar, 1200);
+}
+
+export async function vaciar({ alSalir = false } = {}) {
+  clearTimeout(temporizador); temporizador = null;
+  if (!pendientes.size) return;
+  poner('subiendo');
+  for (const [id, rec] of [...pendientes]) {
+    try {
+      const cuerpo = JSON.stringify({ revision: rec });
+      const r = await fetch(`${API}/${encodeURIComponent(id)}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: cuerpo,
+        keepalive: alSalir && cuerpo.length < 60000,
+      });
+      if (!r.ok) throw new Error('servidor ' + r.status);
+      if (pendientes.get(id) === rec) pendientes.delete(id);
+    } catch {
+      poner('error');
+      clearTimeout(reintento); reintento = setTimeout(vaciar, 30000);
+      return;
+    }
+  }
+  poner(pendientes.size ? 'subiendo' : 'ok');
+}
+
+export async function borrar(id) {
+  pendientes.delete(id);
+  try { await fetch(`${API}/${encodeURIComponent(id)}`, { method: 'DELETE' }); } catch { }
+}
+
+window.addEventListener('online', () => vaciar());
