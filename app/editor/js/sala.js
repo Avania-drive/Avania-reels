@@ -1,76 +1,137 @@
-// La «sala de edición»: un puesto por fase con su muñequito (SVG propio, colores AVANIA) que trabaja cuando le toca.
+// La «sala de edición»: un puesto por fase con su icono de cristal en 3D (SVG propio) que se anima cuando le toca.
 // Lee el estado.json que escribe el motor (ver docs/estado-json.md).
 import { PUESTOS } from './catalogo.js';
 
+// Iconos de cristal en 3D, uno por puesto: detrás, una pieza de color con volumen (degradados y brillo); delante,
+// un cristal esmerilado que deja ver la pieza desenfocada. Mientras el puesto trabaja: flota, le pasa un brillo y su pieza se mueve.
 const NAVY = '#051c2c', ROJO = '#d50037', BLANCO = '#ffffff';
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-// Cuerpo común: cabeza blanca con borde navy, cuerpo navy, brazos. La cara cambia según el estado.
-function cuerpo(extra = '', gorro = '') {
-  return `
-  <g class="m-cuerpo">
-    <rect x="44" y="58" width="32" height="34" rx="12" fill="${NAVY}"/>
-    <rect x="47" y="90" width="9" height="16" rx="4" fill="${NAVY}"/><rect x="64" y="90" width="9" height="16" rx="4" fill="${NAVY}"/>
-    <g class="m-brazo-i"><rect x="34" y="62" width="10" height="24" rx="5" fill="${NAVY}"/></g>
-    <g class="m-brazo-d"><rect x="76" y="62" width="10" height="24" rx="5" fill="${NAVY}"/></g>
-    <circle cx="60" cy="42" r="16" fill="${BLANCO}" stroke="${NAVY}" stroke-width="3"/>
-    <g class="m-cara">
-      <circle class="m-ojo" cx="54" cy="41" r="2.2" fill="${NAVY}"/><circle class="m-ojo" cx="66" cy="41" r="2.2" fill="${NAVY}"/>
-      <path class="m-boca m-feliz" d="M54 48q6 5 12 0" stroke="${NAVY}" stroke-width="2.2" fill="none" stroke-linecap="round"/>
-      <path class="m-boca m-apuro" d="M54 51q6-4 12 0" stroke="${NAVY}" stroke-width="2.2" fill="none" stroke-linecap="round"/>
-      <path class="m-gota" d="M76 34q3 5 0 7q-3-2 0-7z" fill="#5ab4e6"/>
-    </g>
-    ${gorro}
-  </g>${extra}`;
-}
-const CAFE = `<g class="m-cafe"><rect x="88" y="84" width="14" height="14" rx="3" fill="${BLANCO}" stroke="${NAVY}" stroke-width="2"/><path d="M102 88h3a3 3 0 0 1 0 6h-3" stroke="${NAVY}" stroke-width="2" fill="none"/><path class="m-vapor" d="M93 80q-2-4 0-7M98 80q-2-4 0-7" stroke="${NAVY}" stroke-width="1.6" fill="none" opacity=".5"/></g>`;
+const COLORES = {
+  recepcion: [['#ffc27a', '#ff6a3d', '#c81d3a'], ['#ffe08a', '#ffb02e', '#e07800']],
+  escucha: [['#d4b8ff', '#8a5cff', '#4b1fb8'], ['#ffb3e0', '#ff4fa0', '#c2186b']],
+  corte: [['#ffa3c0', '#ec2d62', '#9e1039'], ['#ffd1dc', '#ff7a9c', '#d5345e']],
+  subtitulos: [['#a6dcff', '#3a86ff', '#1c3fb8'], ['#ffd27a', '#ff9f1c', '#d96a00']],
+  graficos: [['#ffe08a', '#ff8a3d', '#e0482a'], ['#ff9be6', '#c04bff', '#6a1fc4']],
+  sonido: [['#8ff5e8', '#1fb8cc', '#11609e'], ['#d0a8ff', '#7a4bff', '#3d1fa8']],
+  color: [['#ffa6c9', '#ff3d7f', '#c0124f'], ['#fff09a', '#ffc93c', '#e09400'], ['#8ff0dc', '#16c2a3', '#0b7d6e']],
+  render: [['#ffe6a0', '#ff8a1f', '#e0303a'], ['#ffd0a8', '#ff6a3d', '#b81d2f']],
+  calidad: [['#b0f5cf', '#25c48f', '#0d7a66'], ['#7b8ba3', '#33425a', '#141d2c']],
+};
+let uid = 0;
+const pon = (el, attrs) => el.replace(/\/>\s*$/, ` ${attrs}/>`);
 
-const PROPS = {
-  recepcion: n => cuerpo(`
-    <g class="p-estante"><rect x="88" y="54" width="28" height="3" fill="${NAVY}"/><rect x="88" y="78" width="28" height="3" fill="${NAVY}"/>
-      ${Array.from({ length: Math.min(5, n || 1) }, (_, i) => `<rect x="${89 + (i % 3) * 9}" y="${i < 3 ? 69 : 45}" width="8" height="9" fill="${ROJO}" stroke="${NAVY}" stroke-width="1"/>`).join('')}</g>
-    <g class="p-caja"><rect x="16" y="72" width="16" height="14" fill="${ROJO}" stroke="${NAVY}" stroke-width="1.5"/><path d="M16 79h16" stroke="${BLANCO}" stroke-width="1.5"/></g>`,
-    `<path d="M44 32q16-14 32 0z" fill="${ROJO}"/><rect x="42" y="30" width="36" height="4" rx="2" fill="${ROJO}"/>`),
-  escucha: () => cuerpo(`
-    <g class="p-libreta"><rect x="84" y="64" width="26" height="30" rx="2" fill="${BLANCO}" stroke="${NAVY}" stroke-width="2"/>
-      <path class="p-renglon" d="M88 72h18M88 78h18M88 84h18M88 90h12" stroke="${ROJO}" stroke-width="2"/></g>`,
-    `<path d="M43 42a17 17 0 0 1 34 0" stroke="${ROJO}" stroke-width="4" fill="none"/><rect x="39" y="38" width="7" height="12" rx="3" fill="${ROJO}"/><rect x="74" y="38" width="7" height="12" rx="3" fill="${ROJO}"/>`),
-  corte: () => cuerpo(`
-    <g class="p-pelicula"><rect x="4" y="76" width="32" height="12" fill="${NAVY}"/>${[7, 15, 23, 31].map(x => `<rect x="${x}" y="78" width="4" height="2" fill="${BLANCO}"/><rect x="${x}" y="84" width="4" height="2" fill="${BLANCO}"/>`).join('')}</g>
-    <g class="p-tijeras"><circle cx="92" cy="78" r="4" fill="none" stroke="${ROJO}" stroke-width="2.5"/><circle cx="92" cy="90" r="4" fill="none" stroke="${ROJO}" stroke-width="2.5"/>
-      <path class="p-hoja1" d="M95 80l16-6" stroke="${NAVY}" stroke-width="3" stroke-linecap="round"/><path class="p-hoja2" d="M95 88l16 6" stroke="${NAVY}" stroke-width="3" stroke-linecap="round"/></g>
-    <g class="p-trozos"><rect x="38" y="96" width="5" height="5" fill="${NAVY}"/><rect x="28" y="100" width="4" height="4" fill="${NAVY}"/><rect x="18" y="97" width="5" height="4" fill="${NAVY}"/></g>`),
-  subtitulos: () => cuerpo(`
-    <g class="p-pizarra"><rect x="84" y="46" width="32" height="34" rx="3" fill="${BLANCO}" stroke="${NAVY}" stroke-width="2"/>
-      <rect class="p-letrero l1" x="88" y="52" width="22" height="6" rx="2" fill="${NAVY}"/><rect class="p-letrero l2" x="88" y="61" width="16" height="6" rx="2" fill="${ROJO}"/><rect class="p-letrero l3" x="88" y="70" width="20" height="6" rx="2" fill="${NAVY}"/></g>`),
-  graficos: () => cuerpo(`
-    <g class="p-tablero"><rect x="82" y="44" width="36" height="38" rx="3" fill="${BLANCO}" stroke="${NAVY}" stroke-width="2"/>
-      <rect class="p-tarjeta" x="86" y="50" width="12" height="9" rx="2" fill="${ROJO}"/><circle class="p-icono" cx="108" cy="56" r="5" fill="${NAVY}"/>
-      <path class="p-flecha" d="M88 74h20l-5-4M108 74l-5 4" stroke="${NAVY}" stroke-width="2.4" fill="none" stroke-linecap="round"/></g>`),
-  sonido: () => cuerpo(`
-    <g class="p-mesa"><rect x="80" y="76" width="38" height="18" rx="3" fill="${NAVY}"/>
-      ${[88, 99, 110].map(x => `<g class="p-perilla" style="transform-origin:${x}px 85px"><circle cx="${x}" cy="85" r="4" fill="${BLANCO}"/><path d="M${x} 85v-4" stroke="${ROJO}" stroke-width="2"/></g>`).join('')}</g>
-    <g class="p-notas"><text x="88" y="66" fill="${ROJO}" font-size="12">♪</text><text x="102" y="60" fill="${NAVY}" font-size="12">♫</text></g>`,
-    `<path d="M43 42a17 17 0 0 1 34 0" stroke="${NAVY}" stroke-width="4" fill="none"/><rect x="39" y="38" width="7" height="12" rx="3" fill="${ROJO}"/><rect x="74" y="38" width="7" height="12" rx="3" fill="${ROJO}"/>`),
-  color: () => cuerpo(`
-    <g class="p-marco"><rect x="84" y="46" width="32" height="40" fill="${BLANCO}" stroke="${NAVY}" stroke-width="3"/><rect class="p-pintura" x="87" y="49" width="26" height="34" fill="${ROJO}" opacity=".85"/></g>
-    <g class="p-brocha"><rect x="74" y="58" width="4" height="18" rx="2" fill="${NAVY}" transform="rotate(-30 76 67)"/><rect x="78" y="52" width="7" height="7" rx="1" fill="${ROJO}" transform="rotate(-30 81 55)"/></g>
-    <g class="p-cartel"><rect x="80" y="58" width="40" height="14" rx="3" fill="${BLANCO}" stroke="${NAVY}" stroke-width="1.5"/><text x="100" y="68" text-anchor="middle" font-size="7" font-weight="700" fill="${NAVY}">Color original</text></g>`,
-    `<path d="M45 30q15-10 30 0l-2 4h-26z" fill="${ROJO}"/>`),
-  render: () => cuerpo(`
-    <g class="p-horno"><rect x="82" y="50" width="36" height="42" rx="4" fill="${NAVY}"/><rect x="86" y="58" width="28" height="22" rx="3" fill="#2b3d4c"/>
-      <rect class="p-fuego" x="88" y="60" width="24" height="18" rx="2" fill="${ROJO}"/><circle cx="90" cy="86" r="2" fill="${BLANCO}"/><circle cx="98" cy="86" r="2" fill="${BLANCO}"/></g>
-    <g class="p-cinta"><rect x="70" y="72" width="14" height="10" rx="1" fill="${BLANCO}" stroke="${NAVY}" stroke-width="1.5"/><path d="M75 75l4 2-4 2z" fill="${ROJO}"/></g>`,
-    `<path d="M46 30h28v-6q-14-8-28 0z" fill="${BLANCO}" stroke="${NAVY}" stroke-width="2"/>`),
-  calidad: () => cuerpo(`
-    <g class="p-fotos">${[0, 1, 2].map(i => `<rect x="${84 + i * 11}" y="${74}" width="10" height="16" rx="1" fill="${BLANCO}" stroke="${NAVY}" stroke-width="1.5"/>`).join('')}</g>
-    <g class="p-lupa"><circle cx="96" cy="62" r="8" fill="#ffffff88" stroke="${NAVY}" stroke-width="3"/><path d="M90 68l-8 8" stroke="${NAVY}" stroke-width="4" stroke-linecap="round"/></g>
-    <g class="p-sello"><rect x="88" y="44" width="26" height="12" rx="2" fill="none" stroke="${ROJO}" stroke-width="2.5" transform="rotate(-10 101 50)"/><text x="101" y="53" text-anchor="middle" font-size="9" font-weight="800" fill="${ROJO}" transform="rotate(-10 101 50)">OK</text></g>`,
-    `<path d="M45 32q15-12 30 0" stroke="${NAVY}" stroke-width="5" fill="none"/>`),
+function defs(u, id) {
+  const deg = (n, [a, b, c]) => `<linearGradient id="${n}${u}" x1="0" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="${a}"/><stop offset=".55" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></linearGradient>`;
+  const [a, b, c] = COLORES[id];
+  return `<defs>${deg('a', a)}${deg('b', b)}${c ? deg('c', c) : ''}
+    <linearGradient id="vi${u}" x1="0" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".7"/><stop offset=".45" stop-color="${a[0]}" stop-opacity=".42"/><stop offset="1" stop-color="${a[1]}" stop-opacity=".38"/></linearGradient>
+    <linearGradient id="bo${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="1"/><stop offset=".45" stop-color="#fff" stop-opacity=".25"/><stop offset="1" stop-color="#fff" stop-opacity=".7"/></linearGradient>
+    <radialGradient id="br${u}" cx=".32" cy=".28" r=".6"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset=".45" stop-color="#fff" stop-opacity=".18"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="so${u}"><stop offset="0" stop-color="${a[2]}" stop-opacity=".45"/><stop offset="1" stop-color="${a[2]}" stop-opacity="0"/></radialGradient>
+    <filter id="f${u}" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4.5"/></filter>
+    <filter id="d${u}" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="1" stdDeviation="1.2" flood-color="${a[2]}" flood-opacity=".55"/></filter>
+    <filter id="s${u}" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="3" stdDeviation="2.5" flood-color="${a[2]}" flood-opacity=".35"/></filter>
+  </defs>`;
+}
+
+// Cristal: tapa lo de detrás con el fondo de la tarjeta, pinta esa pieza desenfocada, el velo blanco, el borde con luz y el brillo que pasa.
+function vidrio(u, k, forma, fondo, encima = '') {
+  return `<clipPath id="k${u}${k}">${forma}</clipPath>
+    <g class="v-vidrio" filter="url(#s${u})">
+      <g clip-path="url(#k${u}${k})">
+        <rect x="-20" y="-20" width="160" height="150" style="fill:var(--panel,#fff)"/>
+        <g filter="url(#f${u})" opacity=".95">${fondo}</g>
+      </g>
+      ${pon(forma, `fill="url(#vi${u})" stroke="url(#bo${u})" stroke-width="1.3"`)}
+      <g clip-path="url(#k${u}${k})"><rect class="v-brillo" x="-70" y="-20" width="22" height="150" fill="#fff" opacity="0" transform="skewX(-22)"/></g>
+      <g filter="url(#d${u})">${encima}</g>
+    </g>`;
+}
+const esfera = (u, g, cx, cy, r, cls = '') => `<g class="${cls}"><circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#${g}${u})"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#br${u})"/></g>`;
+
+const ICONOS = {
+  recepcion: (u, n) => {
+    const caja = `<g class="r-caja">
+      <path d="M36 30 L60 19 L84 30 L60 41Z" fill="url(#b${u})"/><path d="M36 30 L60 41 L60 69 L36 58Z" fill="url(#a${u})"/>
+      <path d="M60 41 L84 30 L84 58 L60 69Z" fill="url(#a${u})"/><path d="M60 41 L84 30 L84 58 L60 69Z" fill="#000" opacity=".2"/>
+      <path d="M48 24.5 L72 35.5" stroke="#fff" stroke-opacity=".55" stroke-width="4" stroke-linecap="round"/>
+      <path d="M37 31 L60 41.5 L83 31" stroke="#fff" stroke-opacity=".45" stroke-width="1" fill="none"/></g>`;
+    const k = Math.max(1, Math.min(5, n || 1));
+    const puntos = Array.from({ length: k }, (_, i) => `<circle class="r-punto" cx="${60 + (i - (k - 1) / 2) * 10}" cy="80" r="3" fill="#fff"/>`).join('');
+    return caja + vidrio(u, 1, '<rect x="22" y="54" width="76" height="38" rx="13"/>', caja,
+      `<path d="M42 66 h36" stroke="#fff" stroke-width="3.2" stroke-linecap="round" opacity=".95"/>${puntos}`);
+  },
+  escucha: u => {
+    const fondo = esfera(u, 'a', 40, 38, 24, 'e-bola') + esfera(u, 'b', 96, 26, 10, 'e-bola2');
+    const barras = [10, 20, 30, 16, 24, 12].map((h, i) => `<rect class="e-barra" x="${45 + i * 7.4}" y="${57 - h / 2}" width="4.2" height="${h}" rx="2.1" fill="#fff"/>`).join('');
+    return fondo + vidrio(u, 1, '<path d="M48 36h38a14 14 0 0 1 14 14v14a14 14 0 0 1-14 14H62l-13 11v-11a14 14 0 0 1-13-14V50a14 14 0 0 1 12-14z"/>', fondo, barras);
+  },
+  corte: u => {
+    const tijeras = `<g class="c-tijeras">
+      <g class="c-hojaA"><path d="M45 66 L71 13 Q76 12 76 17 L55 68Z" fill="url(#a${u})"/><path d="M47 62 L70 16" stroke="#fff" stroke-opacity=".5" stroke-width="1.5"/>
+        <circle cx="76" cy="80" r="10" fill="none" stroke="url(#a${u})" stroke-width="7"/></g>
+      <g class="c-hojaB"><path d="M75 66 L49 13 Q44 12 44 17 L65 68Z" fill="url(#b${u})"/>
+        <circle cx="44" cy="80" r="10" fill="none" stroke="url(#b${u})" stroke-width="7"/></g>
+      <circle cx="60" cy="46" r="3.4" fill="#fff"/></g>`;
+    const agujeros = Array.from({ length: 14 }, (_, i) => `<rect x="${8 + i * 9}" y="57" width="4.5" height="3.5" rx="1" fill="#fff" opacity=".9"/><rect x="${8 + i * 9}" y="71" width="4.5" height="3.5" rx="1" fill="#fff" opacity=".9"/>`).join('');
+    return tijeras + vidrio(u, 1, '<rect x="12" y="52" width="96" height="27" rx="8"/>', tijeras,
+      `<g clip-path="url(#k${u}1)"><g class="c-pelicula">${agujeros}</g></g><path class="c-linea" d="M60 50 v31" stroke="#fff" stroke-width="2" stroke-dasharray="3 3"/>`);
+  },
+  subtitulos: u => {
+    const fondo = `<g class="t-cuadro"><rect x="54" y="12" width="48" height="48" rx="14" fill="url(#a${u})" transform="rotate(12 78 36)"/><rect x="54" y="12" width="48" height="48" rx="14" fill="url(#br${u})" transform="rotate(12 78 36)"/></g>` + esfera(u, 'b', 28, 30, 11, 't-bola');
+    return fondo + vidrio(u, 1, '<rect x="16" y="34" width="82" height="56" rx="15"/>', fondo,
+      `<text x="29" y="61" font-size="20" font-weight="800" fill="#fff" font-family="Inter,system-ui,sans-serif">Aa</text>
+       <rect class="t-l1" x="29" y="69" width="54" height="5.5" rx="2.75" fill="#fff"/><rect class="t-l2" x="29" y="78" width="34" height="5.5" rx="2.75" fill="#fff" opacity=".85"/>
+       <rect class="t-cursor" x="66" y="76.5" width="2.4" height="8.5" rx="1.2" fill="#fff"/>`);
+  },
+  graficos: u => {
+    const fondo = `<g class="g-tri"><path d="M82 14 L104 52 L60 52Z" fill="url(#b${u})" stroke="url(#b${u})" stroke-width="6" stroke-linejoin="round"/><path d="M82 14 L104 52 L60 52Z" fill="url(#br${u})"/></g>` + esfera(u, 'a', 36, 38, 19, 'g-bola');
+    const chispa = (cx, cy, s, cls) => `<g transform="translate(${cx} ${cy}) scale(${s})"><path class="${cls}" d="M0 -12 Q2 -2 12 0 Q2 2 0 12 Q-2 2 -12 0 Q-2 -2 0 -12Z" fill="#fff"/></g>`;
+    return fondo + vidrio(u, 1, '<rect x="22" y="44" width="78" height="47" rx="15"/>', fondo,
+      chispa(56, 68, 1, 'g-chispa') + chispa(80, 58, .5, 'g-chispa2') + chispa(84, 78, .38, 'g-chispa3'));
+  },
+  sonido: u => {
+    const nota = `<g class="s-nota"><ellipse cx="40" cy="64" rx="13" ry="9.5" transform="rotate(-22 40 64)" fill="url(#a${u})"/><ellipse cx="37" cy="61" rx="6" ry="3.5" transform="rotate(-22 37 61)" fill="#fff" opacity=".5"/>
+      <rect x="47" y="16" width="7" height="50" rx="3.5" fill="url(#a${u})"/><path d="M50 16 q24 3 26 24 q-9-9-26-9z" fill="url(#a${u})"/></g>` + esfera(u, 'b', 94, 28, 12, 's-bola');
+    const pistas = [58, 74, 90].map((x, i) => `<path d="M${x} 57 v28" stroke="#fff" stroke-opacity=".55" stroke-width="3" stroke-linecap="round"/><rect class="s-mando s-m${i + 1}" x="${x - 6.5}" y="${[74, 61, 69][i]}" width="13" height="7.5" rx="3.75" fill="#fff"/>`).join('');
+    return nota + vidrio(u, 1, '<rect x="42" y="48" width="64" height="45" rx="14"/>', nota, pistas);
+  },
+  color: u => {
+    const fondo = `<g class="o-rueda">${esfera(u, 'a', 47, 38, 17)}${esfera(u, 'b', 73, 38, 17)}${esfera(u, 'c', 60, 60, 17)}</g>`;
+    return fondo + vidrio(u, 1, '<path d="M60 32 C60 32 85 58 85 72 A25 25 0 0 1 35 72 C35 58 60 32 60 32Z"/>', fondo,
+      `<ellipse cx="49" cy="70" rx="4" ry="8" fill="#fff" opacity=".75" transform="rotate(20 49 70)"/>`)
+      + `<g class="v-cartel"><rect x="20" y="88" width="80" height="17" rx="8.5" fill="#fff" fill-opacity=".92" stroke="${NAVY}" stroke-opacity=".15"/><text x="60" y="99.5" text-anchor="middle" font-size="8.5" font-weight="700" fill="${NAVY}" font-family="Inter,system-ui,sans-serif">Color original</text></g>`;
+  },
+  render: u => {
+    const fondo = esfera(u, 'a', 60, 40, 27, 'h-sol') + esfera(u, 'b', 98, 22, 8, 'h-chispa');
+    return fondo + vidrio(u, 1, '<rect x="26" y="44" width="68" height="49" rx="17"/>', fondo,
+      `<circle cx="60" cy="68.5" r="15" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="4"/>
+       <circle class="h-anillo" cx="60" cy="68.5" r="15" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-dasharray="94.2" stroke-dashoffset="30" transform="rotate(-90 60 68.5)"/>
+       <path d="M56 61.5 L67 68.5 L56 75.5Z" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>`);
+  },
+  calidad: u => {
+    const escudo = `<g class="q-escudo"><path d="M54 12 L80 22 V46 C80 64 68 76 54 82 C40 76 28 64 28 46 V22Z" fill="url(#a${u})"/>
+      <path d="M54 12 L80 22 V46 C80 64 68 76 54 82 C40 76 28 64 28 46 V22Z" fill="url(#br${u})"/>
+      <path class="q-check" d="M42 46 L51 55 L67 37" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+    // La lupa aumenta lo que tiene debajo (sin desenfocar) y se pasea por el escudo
+    return escudo + `<g class="q-lupa">
+      <path d="M89 82 L103 96" stroke="url(#b${u})" stroke-width="9" stroke-linecap="round"/><path d="M90 81 L101 92" stroke="#fff" stroke-opacity=".3" stroke-width="2" stroke-linecap="round"/>
+      <clipPath id="k${u}1"><circle cx="76" cy="66" r="20"/></clipPath>
+      <g filter="url(#s${u})"><g clip-path="url(#k${u}1)"><rect x="40" y="30" width="80" height="80" style="fill:var(--panel,#fff)"/>
+        <g class="q-dentro"><g transform="translate(76 66) scale(1.3) translate(-76 -66)">${escudo}</g></g></g>
+      <circle cx="76" cy="66" r="20" fill="url(#vi${u})" fill-opacity=".55" stroke="url(#bo${u})" stroke-width="3"/>
+      <path d="M63 58 A15 15 0 0 1 74 50" stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none" opacity=".85"/></g></g>`;
+  },
 };
 
 export function figura(id, datos = {}) {
-  return `<svg class="muneco m-${id}" viewBox="0 0 120 110" aria-hidden="true">${PROPS[id](datos.brutos)}${CAFE}</svg>`;
+  const u = 'v' + (++uid);
+  return `<svg class="icono3d i-${id}" viewBox="0 0 120 110" aria-hidden="true">${defs(u, id)}
+    <ellipse class="v-sombra" cx="60" cy="102" rx="34" ry="5" fill="url(#so${u})"/>
+    <g class="v-icono">${ICONOS[id](u, datos.brutos)}</g>
+    <g class="v-error"><circle cx="102" cy="16" r="11" fill="#f59e0b"/><circle cx="102" cy="16" r="11" fill="url(#br${u})"/><path d="M102 10 v7" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="102" cy="22" r="1.8" fill="#fff"/></g>
+  </svg>`;
 }
 
 // estado.json → lo que se pinta

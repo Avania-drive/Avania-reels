@@ -97,3 +97,16 @@
   del pedido): ahora solo cuenta lo de ese intento y, si es otro fallo, se enseña el último mensaje de Claude Code.
   En el Mac, si la configuración de Claude no se lee bien, el motor ya no la reescribe.
 - Pruebas: Mac 67 de 67 (dos Mac a la vez, cancelar mientras edita), motor del servidor con su usuario 22 de 22.
+
+## 4-dic · Sala de edición: iconos de cristal en 3D
+
+- Pedido de Pascual: cambiar los monigotes planos por gráficos en 3D de cristal, animados y más bonitos.
+- `app/editor/js/sala.js` (`figura`): cada puesto tiene ahora un icono SVG con una pieza de color con volumen (degradados
+  y brillo) detrás y un cristal esmerilado delante, que la deja ver desenfocada. Las piezas son: caja que cae en la bandeja,
+  bocadillo con onda de voz, tijeras sobre la película, tarjeta «Aa» de subtítulos, esfera y pirámide con destellos,
+  nota musical con mesa de mezclas, gota de color sobre la rueda RGB, botón de reproducir con anillo de progreso, y
+  escudo con lupa que lo aumenta.
+- Animaciones solo en el puesto activo: flota, un brillo recorre el cristal y cada pieza se mueve a su manera. Si falla,
+  tiembla y sale una insignia «!». «Color original» sale en un cartel. En «Te toca» todo queda quieto.
+  El modo sencillo y «reducir movimiento» las apagan.
+- CSS en `editor.css` (prefijo `v3-`). Probado en Chromium, en claro y oscuro, a 1360 y 390, sin desbordes ni errores.
