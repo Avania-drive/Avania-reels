@@ -194,3 +194,15 @@
   capturas y forma de onda) y no las vuelve a subir; si una se rehízo después, se respeta.
 - Probado en Chromium (1360 y 390) con Drive de mentira, 36 de 36; revisiones contra la base real con filas de prueba
   (borradas al acabar); limpieza del Revisor en los dos tamaños.
+
+## 5-dic · Mediciones de tiempos del motor
+- Pascual quiere saber si trabajar en local (Mac Mini) iría más rápido que con Drive. Antes de cambiar nada, el motor
+  mide cada turno: bajada de brutos (tamaño y MB/s), biblioteca, tiempo de Claude y de **cada puesto** mientras está
+  activo (Escucha, Corte, Render…; lo lee de `estado.json` cada 2 s, archivo local), subidas a Drive (vídeos y veces que
+  sube el estado) y en qué equipo (servidor o Mac, con procesador y memoria).
+- Dónde se ve: al final de cada línea del registro del motor (`⏱ …`), `tiempos.json` en la carpeta de salida del pedido
+  (Drive) y `avania-reels-motor tiempos [n]`, que enseña los últimos turnos y las medias por equipo para comparar.
+- Decidido para la fase siguiente (modo local): al terminar se borran los temporales y solo quedan bruto, salida y tres
+  textos (transcripción, ficha del pedido y estado), que son lo que se copia a Drive en segundo plano.
+- Probado con la prueba completa del motor (Drive y Claude de mentira): 21 de 22 (el fallo es la falta de Postgres en la
+  copia de pruebas, como antes).

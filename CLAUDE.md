@@ -54,7 +54,9 @@ vídeo y la web enseña la «sala de edición» (10 puestos; el 10, «Actualizar
   `/srv/avania-reels/pedidos/<id>/`, biblioteca a `/srv/avania-reels/biblioteca/`, lanza `claude -p` como usuario **avania-reels**
   (no ve `/var/lib/avania-reels-editor`) con `motor/CLAUDE.md` y `motor/permisos-claude.json`, y sube a Drive lo que
   aparece en `estado.json` mientras trabaja. Registro: `/srv/avania-reels/registro-motor.txt` y `Avania Reels/registro-motor.txt`.
-- Órdenes: `avania-reels-motor estado | pausar | seguir | procesar`. Pausa = los avisos pasan a `avisos-en-espera/`.
+- Órdenes: `avania-reels-motor estado | pausar | seguir | procesar | tiempos`. `tiempos` = mediciones de cada turno
+  (bajada, biblioteca, Claude y cada puesto, subidas; por equipo), también al final de cada línea del registro y en
+  `tiempos.json` de la carpeta de salida (5-dic, para comparar servidor y Mac antes del modo local). Pausa = los avisos pasan a `avisos-en-espera/`.
 - Instalación (una vez): `sh /var/www/avania-reels/deploy/instalar-reels-motor.sh` (usuario avania-reels, venv con
   faster-whisper + Pillow, Claude Code, servicios). **Claude Code del motor necesita que Pascual inicie sesión**:
   `su - avania-reels`, `claude`, `/login`.

@@ -12,6 +12,7 @@
 //           avania-reels-motor seguir     vuelve a trabajar y atiende lo que esperaba
 //           avania-reels-motor estado     cómo está
 //           avania-reels-motor procesar   revisa Drive y procesa pedidos pendientes y aprobaciones nuevas
+//           avania-reels-motor tiempos    cuánto tarda cada fase (últimos turnos y medias por equipo)
 //
 // En un Mac (Mac Mini, MacBook…; modo «equipo»: existe ~/AvaniaReels/.motor/equipo.json) el mismo programa se queda escuchando al
 // servidor (avania-reels-motor escuchar, lo arranca launchd): una conexión abierta por la que llegan los avisos de los
@@ -19,6 +20,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import os from 'node:os';
 import { spawn, execFileSync } from 'node:child_process';
 
 const HOME = process.env.HOME || '/root';
@@ -53,6 +55,51 @@ const ahora = () => new Date().toISOString();
 const hora = () => new Date().toLocaleString('es-ES', { timeZone: 'Europe/Madrid', dateStyle: 'short', timeStyle: 'short' });
 const seguro = s => String(s || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '-').replace(/^\.+/, '').slice(0, 150) || 'archivo';
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
+
+// ───────────────────────── Mediciones (5-dic): cuánto tarda cada fase, para comparar servidor y Mac ─────────────────────────
+// Por turno: bajada de brutos, biblioteca, Claude (y cada puesto mientras está activo), subidas a Drive. Se guarda en
+// tiempos.jsonl del equipo, en tiempos.json de la carpeta de salida (Drive) y en una línea del registro.
+const F_TIEMPOS = path.join(TRABAJO, 'tiempos.jsonl');
+const PUESTOS = ['', 'Recepción', 'Escucha', 'Corte', 'Subtítulos', 'Gráficos', 'Sonido', 'Color', 'Render', 'Control de calidad', 'Revisión'];
+const durac = ms => { const s = Math.round(ms / 1000); return s < 60 ? s + ' s' : s < 3600 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} min` : `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min`; };
+const tamano = b => b >= 1e9 ? (b / 1e9).toFixed(1).replace('.', ',') + ' GB' : Math.max(0, Math.round(b / 1e6)) + ' MB';
+const velocidad = (b, ms) => ms > 0 && b > 0 ? ` (${(b / 1e6 / (ms / 1000)).toFixed(1).replace('.', ',')} MB/s)` : '';
+function nuevoCrono(av) {
+  const cpus = os.cpus();
+  return { pedido: av.pedido, tipo: av.tipo, equipo: EQUIPO ? NOMBRE_EQ : 'Servidor', cpu: `${cpus.length} × ${(cpus[0]?.model || '?').trim()}`, ram: Math.round(os.totalmem() / 1e9) + ' GB',
+    inicio: ahora(), t0: Date.now(), ms: 0, fases: {}, puestos: {}, bajada: { bytes: 0, ms: 0, archivos: 0, yaEstaban: 0 }, subida: { bytes: 0, ms: 0, archivos: 0, estados: 0, msEstados: 0 } };
+}
+// Mira estado.json: cuándo empieza y acaba cada puesto (activo → hecho/saltado/otro puesto)
+function marcarPuestos(c, e) {
+  if (!c || !e?.puestos) return;
+  const t = Date.now();
+  for (const [n, p] of Object.entries(e.puestos)) {
+    const m = c.puestos[n] || (c.puestos[n] = { ms: 0 });
+    const activo = p?.estado === 'activo' && !e.esperaAprobacion && !e.error;
+    if (activo && !m.desde) m.desde = t;
+    if (!activo && m.desde) { m.ms += t - m.desde; delete m.desde; }
+  }
+}
+function cerrarCrono(c) {
+  const t = Date.now();
+  for (const m of Object.values(c.puestos)) if (m.desde) { m.ms += t - m.desde; delete m.desde; }
+  for (const k of Object.keys(c.puestos)) if (!c.puestos[k].ms) delete c.puestos[k];
+  c.ms = t - c.t0; delete c.t0; c.fin = ahora();
+}
+function resumenCrono(c) {
+  const f = c.fases, b = c.bajada, s = c.subida, partes = [];
+  if (b.archivos) partes.push(`brutos ${tamano(b.bytes)} en ${durac(b.ms)}${velocidad(b.bytes, b.ms)}`);
+  else if (b.yaEstaban) partes.push('brutos ya estaban');
+  if (f.biblioteca > 1500) partes.push(`biblioteca ${durac(f.biblioteca)}`);
+  if (f.claude) {
+    const pu = Object.entries(c.puestos).filter(([, m]) => m.ms >= 1000).map(([n, m]) => `${PUESTOS[n] || 'puesto ' + n} ${durac(m.ms)}`);
+    partes.push(`Claude ${durac(f.claude)}${pu.length ? ' [' + pu.join(', ') + ']' : ''}`);
+  }
+  if (s.archivos) partes.push(`subidas ${s.archivos} archivo(s), ${tamano(s.bytes)} en ${durac(s.ms)}${velocidad(s.bytes, s.ms)}`);
+  if (s.estados) partes.push(`estado subido ${s.estados} veces (${durac(s.msEstados)})`);
+  return `⏱ ${c.equipo}: ${partes.join(' · ') || durac(c.ms)}`;
+}
+let cronoTurno = null;   // el del aviso que se está atendiendo (para la línea del registro)
 
 class Fallo extends Error { constructor(texto, queHacer) { super(texto); this.queHacer = queHacer; } }
 class Cancelado extends Error { constructor() { super('pedido cancelado'); } }
@@ -236,7 +283,8 @@ async function atender() {
         if (bien) fs.rmSync(r, { force: true }); else if (fs.existsSync(r)) fs.renameSync(r, path.join(FALLIDOS, f));
       }
       const min = Math.max(1, Math.round((Date.now() - t0) / 60e3));
-      const linea = `${hora()} · ${av?.pedido || nombre} · ${({ pedido: 'pedido nuevo', aprobacion: 'aprobación', correcciones: 'correcciones', reintentar: 'reintento', revisar: 'revisión de pendientes', cancelar: 'cancelado: limpieza', eliminar: 'eliminado: rastros borrados' })[av?.tipo] || av?.tipo} · ${bien ? 'bien' : 'MAL'} (${min} min)${texto ? ' · ' + texto : ''}`;
+      const resumen = cronoTurno ? ' · ' + resumenCrono(cronoTurno) : ''; cronoTurno = null;
+      const linea = `${hora()} · ${av?.pedido || nombre} · ${({ pedido: 'pedido nuevo', aprobacion: 'aprobación', correcciones: 'correcciones', reintentar: 'reintento', revisar: 'revisión de pendientes', cancelar: 'cancelado: limpieza', eliminar: 'eliminado: rastros borrados' })[av?.tipo] || av?.tipo} · ${bien ? 'bien' : 'MAL'} (${min} min)${texto ? ' · ' + texto : ''}${resumen}`;
       await registrar(linea);
       escribir(F_ULTIMO, { cuando: ahora(), pedido: av?.pedido || null, tipo: av?.tipo || null, bien, texto });
       if (EQUIPO) await alServidor('/ultimo', { trabajando: null, ultimo: { pedido: av?.pedido, tipo: av?.tipo, bien, texto } }).catch(() => {});
@@ -290,7 +338,11 @@ async function atenderAviso(av) {
 
   const parar = () => { if (cancelado(av)) throw new Cancelado(); };
   parar();
-  const W = await prepararCarpeta(A, av, carpetaPedido);
+  const crono = cronoTurno = nuevoCrono(av);
+  const fase = async (n, fn) => { const t = Date.now(); try { return await fn(); } finally { crono.fases[n] = (crono.fases[n] || 0) + Date.now() - t; } };
+  let W = null;
+  try {
+  W = await fase('preparar', () => prepararCarpeta(A, av, carpetaPedido, crono));
   const est = W.estado();
   if (av.tipo === 'pedido' && (!est.estado || est.estado === 'Pendiente')) {
     Object.assign(est, { estado: 'Recibido', inicio: est.inicio || ahora(), puestoActivo: 1, error: null });
@@ -299,16 +351,17 @@ async function atenderAviso(av) {
   }
   if (av.tipo === 'reintentar') { est.error = null; W.guardarEstado(est); await W.sincronizar(true); }
 
-  await W.bajarBrutos(av.tipo === 'pedido'); parar();
-  await W.bajarBiblioteca(); parar();
+  await fase('brutos', () => W.bajarBrutos(av.tipo === 'pedido')); parar();
+  await fase('biblioteca', () => W.bajarBiblioteca()); parar();
   const e2 = W.estado();
   if (e2.puestoActivo === 1 && e2.puestos?.[1]?.estado === 'activo') {
     e2.puestos[1] = { estado: 'hecho', linea: 'Brutos recibidos y comprobados', dato: `${W.pedido.brutos.length} ${W.pedido.brutos.length === 1 ? 'bruto' : 'brutos'} · ${W.gbBrutos()}` };
     e2.puestoActivo = 2; e2.estado = 'En edición'; W.guardarEstado(e2); await W.sincronizar(true);
   }
 
-  await W.claude(ORDENES[av.tipo], av); parar();
-  await W.sincronizar(true);
+  await fase('claude', () => W.claude(ORDENES[av.tipo], av)); parar();
+  await fase('subidaFinal', () => W.sincronizar(true));
+  } finally { cerrarCrono(crono); if (W) await W.guardarTiempos(crono).catch(e => log('  tiempos:', e.message)); }
 
   const fin = W.estado();
   await limpiarAvisosDrive(subc.avisos.id, av.pedido);
@@ -400,7 +453,7 @@ async function marcarError(av, e) {
 const MIME = { '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json', '.md': 'text/markdown; charset=UTF-8', '.txt': 'text/plain; charset=UTF-8', '.srt': 'text/plain; charset=UTF-8', '.wav': 'audio/wav', '.mp3': 'audio/mpeg' };
 const deUsuario = p => { if (USUARIO) execFileSync('chown', ['-R', `${USUARIO}:${USUARIO}`, p]); };
 
-async function prepararCarpeta(A, av, carpetaPedido) {
+async function prepararCarpeta(A, av, carpetaPedido, crono = null) {
   const W = path.join(PEDIDOS, seguro(av.pedido));
   const SAL = path.join(W, 'salida');
   for (const d of [W, path.join(W, 'brutos'), SAL, path.join(W, 'trabajo'), ...['intermedias', 'finales', 'correcciones'].map(s => path.join(SAL, s))]) fs.mkdirSync(d, { recursive: true });
@@ -437,6 +490,7 @@ async function prepararCarpeta(A, av, carpetaPedido) {
         otraVez = false; vueltas++;
         let aMedias = false;
         const e = leerEstado();
+        marcarPuestos(crono, e);
         const refs = new Set();
         const add = r => { if (typeof r === 'string' && r && !/^[\w-]{25,}$/.test(r)) refs.add(path.normalize(r).replace(/^(\.\.(\/|$))+/, '')); };
         add(e.esperaAprobacion?.archivo); (e.versiones || []).forEach(v => add(v.archivo)); Object.values(e.puestos || {}).forEach(p => add(p?.miniatura));
@@ -451,7 +505,9 @@ async function prepararCarpeta(A, av, carpetaPedido) {
           const ya = subidos[rel];
           if (ya && ya.tam === st.size && ya.mtime === st.mtimeMs) continue;
           const padre = await carpetaDrive(path.dirname(rel) === '.' ? '' : path.dirname(rel));
+          const tS = Date.now();
           const r = await subir(padre, path.basename(rel), local, MIME[path.extname(rel).toLowerCase()] || 'application/octet-stream', ya?.id || null);
+          if (crono) { crono.subida.ms += Date.now() - tS; crono.subida.bytes += st.size; crono.subida.archivos++; }
           subidos[rel] = { id: r.id, tam: st.size, mtime: st.mtimeMs }; escribir(F_SUBIDOS, subidos, 0o644);
           log('  ↑', rel);
         }
@@ -464,7 +520,9 @@ async function prepararCarpeta(A, av, carpetaPedido) {
         e.actualizado = ahora();
         const tmp = path.join(W, '.estado-subir.json'); fs.writeFileSync(tmp, JSON.stringify(e, null, 2));
         const ef = subidos['estado.json']?.id || (await hijo(salidaId, 'estado.json'))?.id;
+        const tE = Date.now();
         const r = await subir(salidaId, 'estado.json', tmp, 'application/json', ef || null);
+        if (crono) { crono.subida.msEstados += Date.now() - tE; crono.subida.estados++; }
         subidos['estado.json'] = { id: r.id }; escribir(F_SUBIDOS, subidos, 0o644);
         if (otraVez) await dormir(2000);
       } while (otraVez);
@@ -478,12 +536,14 @@ async function prepararCarpeta(A, av, carpetaPedido) {
     let hecho = 0, ultimo = 0;
     for (const b of pedido.brutos) {
       const nombre = `${String(b.orden).padStart(2, '0')} ${seguro(b.nombre)}`, destino = path.join(dir, nombre);
-      if (fs.existsSync(destino) && (!b.tamano || fs.statSync(destino).size === +b.tamano)) { hecho += +b.tamano || 0; continue; }
+      if (fs.existsSync(destino) && (!b.tamano || fs.statSync(destino).size === +b.tamano)) { hecho += +b.tamano || 0; if (crono) crono.bajada.yaEstaban++; continue; }
       if (!b.driveId) throw new Fallo(`El bruto «${b.nombre}» no está en Drive.`, 'Vuelve a subirlo desde la web y envía otra vez el pedido.');
       const meta = await api(`/drive/v3/files/${b.driveId}?fields=${CAMPOS}&supportsAllDrives=true`).catch(() => null);
       if (!meta) throw new Fallo(`No encuentro el bruto «${b.nombre}» en Drive.`, 'Comprueba que no lo has movido o borrado en «01 Brutos» y pulsa Reintentar.');
       fs.rmSync(destino, { force: true });
+      const tB = Date.now();
       await bajar(meta, destino);
+      if (crono) { crono.bajada.ms += Date.now() - tB; crono.bajada.bytes += fs.statSync(destino).size; crono.bajada.archivos++; }
       fs.chmodSync(destino, 0o444);                    // solo lectura: Claude no lo puede cambiar
       hecho += +b.tamano || 0;
       if (avisarProgreso && Date.now() - ultimo > 5000) {
@@ -535,6 +595,15 @@ async function prepararCarpeta(A, av, carpetaPedido) {
     }
   }
 
+  // tiempos.json del pedido (todos sus turnos) en la carpeta de trabajo y en Drive, y una línea en tiempos.jsonl del equipo
+  async function guardarTiempos(c) {
+    const F_T = path.join(W, 'tiempos.json'), todos = leer(F_T, []);
+    todos.push(c); escribir(F_T, todos, 0o644);
+    fs.mkdirSync(TRABAJO, { recursive: true }); fs.appendFileSync(F_TIEMPOS, JSON.stringify(c) + '\n');
+    const ya = await hijo(salidaId, 'tiempos.json').catch(() => null);
+    await subir(salidaId, 'tiempos.json', F_T, 'application/json', ya?.id || null);
+  }
+
   function claude(orden, av = null) {
     confiar(W);
     return new Promise((ok, ko) => {
@@ -561,12 +630,13 @@ async function prepararCarpeta(A, av, carpetaPedido) {
       // Matar a Claude y a todo lo que haya lanzado (ffmpeg, python…): van en su propio grupo de procesos
       const matar = () => { try { process.kill(-hijoProc.pid, 'SIGTERM'); } catch { try { hijoProc.kill('SIGTERM'); } catch { } } setTimeout(() => { try { process.kill(-hijoProc.pid, 'SIGKILL'); } catch { } }, 10e3).unref(); };
       const reloj = setTimeout(matar, LIMITE_MS);
+      const medir = setInterval(() => marcarPuestos(crono, leerEstado()), 2000);   // solo lee el archivo local
       // Cancelación desde la web: la web (servidor) o el aviso «cancelar» (Mac) escriben cancelados.json
       let porCancelar = false;
       const vigiaCancelar = fs.watch(DATOS, (_, f) => { if (f === 'cancelados.json' && !porCancelar && cancelado(av)) { porCancelar = true; log('  Pedido cancelado desde la web: paro a Claude.'); matar(); } });
-      hijoProc.on('error', () => { clearTimeout(reloj); vigia.close(); vigiaCancelar.close(); ko(new Fallo('Claude Code no está instalado en el motor.', 'Hay que instalarlo e iniciar sesión (README, apartado «Motor»).')); });
+      hijoProc.on('error', () => { clearTimeout(reloj); clearInterval(medir); vigia.close(); vigiaCancelar.close(); ko(new Fallo('Claude Code no está instalado en el motor.', 'Hay que instalarlo e iniciar sesión (README, apartado «Motor»).')); });
       hijoProc.on('exit', (codigo, senal) => {
-        clearTimeout(reloj); clearTimeout(espera); vigia.close(); vigiaCancelar.close(); fs.closeSync(salidaLog);
+        clearTimeout(reloj); clearTimeout(espera); clearInterval(medir); marcarPuestos(crono, leerEstado()); vigia.close(); vigiaCancelar.close(); fs.closeSync(salidaLog);
         if (porCancelar) return ko(new Cancelado());
         const reg = fs.readFileSync(F_REG).subarray(desde).toString('utf8').slice(-3000);
         if (codigo === 0) return ok();
@@ -579,7 +649,7 @@ async function prepararCarpeta(A, av, carpetaPedido) {
   }
 
   return {
-    pedido, salidaId, estado: leerEstado, sincronizar, bajarBrutos, bajarBiblioteca, claude, gbBrutos,
+    pedido, salidaId, estado: leerEstado, sincronizar, bajarBrutos, bajarBiblioteca, claude, gbBrutos, guardarTiempos,
     guardarEstado: e => { const f = path.join(SAL, 'estado.json'); fs.writeFileSync(f, JSON.stringify(e, null, 2)); deUsuario(f); },
   };
 }
@@ -762,6 +832,25 @@ if (orden === 'atender') {
     const l = await listar(id);
     console.log(`${l.length ? '✓' : '✘'} ${k}: «${meta?.name}»${meta?.trashed ? ' (EN LA PAPELERA)' : ''} · ruta en ajustes: ${r.ruta || '(por defecto)'}${r.id ? ' (elegida por id)' : ''} · ${l.length} elemento(s)${l.length ? ': ' + l.slice(0, 8).map(f => f.name + (f.mimeType === CARPETA ? '/' : '')).join(', ') : ''}`);
   }
+} else if (orden === 'tiempos') {
+  // Comparar: últimos turnos y medias por equipo de cada fase (avania-reels-motor tiempos [n])
+  const l = (() => { try { return fs.readFileSync(F_TIEMPOS, 'utf8').trim().split('\n').map(x => JSON.parse(x)); } catch { return []; } })();
+  if (!l.length) console.log('Aún no hay mediciones: se apuntan a partir del próximo turno del motor.');
+  const n = +process.argv[3] || 15;
+  for (const c of l.slice(-n)) console.log(`${new Date(c.inicio).toLocaleString('es-ES', { timeZone: 'Europe/Madrid', dateStyle: 'short', timeStyle: 'short' })} · ${c.pedido} · ${c.tipo} · ${durac(c.ms)}\n   ${resumenCrono(c)}`);
+  const porEq = {};
+  for (const c of l) {
+    const e = porEq[c.equipo] || (porEq[c.equipo] = { cpu: c.cpu, turnos: 0, puestos: {}, bajB: 0, bajMs: 0, subB: 0, subMs: 0 });
+    e.turnos++; e.bajB += c.bajada.bytes; e.bajMs += c.bajada.ms; e.subB += c.subida.bytes; e.subMs += c.subida.ms;
+    for (const [k, m] of Object.entries(c.puestos || {})) { const x = e.puestos[k] || (e.puestos[k] = { ms: 0, n: 0 }); x.ms += m.ms; x.n++; }
+  }
+  if (l.length) console.log('\nMedias por equipo:');
+  for (const [eq, e] of Object.entries(porEq)) {
+    console.log(`  ${eq} (${e.cpu}) · ${e.turnos} turno(s)`);
+    console.log(`    bajada${velocidad(e.bajB, e.bajMs) || ': sin datos'} · subida${velocidad(e.subB, e.subMs) || ': sin datos'}`);
+    const pu = Object.entries(e.puestos).sort((a, b) => a[0] - b[0]).map(([k, x]) => `${PUESTOS[k] || k} ${durac(x.ms / x.n)}`);
+    if (pu.length) console.log('    puestos (media cuando se hacen): ' + pu.join(' · '));
+  }
 } else if (orden === 'pausar') {
   const m = leer(F_MOTOR, {}); m.pausado = true; escribir(F_MOTOR, m);
   console.log('Motor de Avania Reels en pausa. Los pedidos que lleguen esperan. Para volver: avania-reels-motor seguir');
@@ -781,6 +870,6 @@ if (orden === 'atender') {
     u ? `Último: ${new Date(u.cuando).toLocaleString('es-ES', { timeZone: 'Europe/Madrid' })} · ${u.pedido} · ${u.bien ? 'bien' : 'MAL'} · ${u.texto || ''}` : 'Aún no ha hecho ningún trabajo.',
   ].join('\n'));
 } else {
-  console.log(`Órdenes: avania-reels-motor [${EQUIPO ? 'estado | procesar | prueba' : 'pausar | seguir | estado | procesar | prueba'}]`);
+  console.log(`Órdenes: avania-reels-motor [${EQUIPO ? 'estado | procesar | prueba | tiempos' : 'pausar | seguir | estado | procesar | prueba | tiempos'}]`);
   process.exitCode = 2;
 }
