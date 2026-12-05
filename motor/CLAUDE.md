@@ -16,6 +16,7 @@ cambios, el motor te vuelve a lanzar.
 |---|---|---|
 | `pedido.json` / `pedido.md` | El pedido (datos, brutos en orden con su papel y nota, estilo, tipografías, paleta, iconos, música, opciones) | leer |
 | `brutos/` | Los brutos, numerados en el orden del pedido (`01 …`, `02 …`) | **solo leer** (nunca los modifiques: trabaja con copias en `trabajo/`) |
+| `recursos/` | Solo en tutoriales (estilo R11): capturas de pantalla, grabaciones de pantalla y documentos, numerados en el orden en que salen en el vídeo (`01 …png`, `02 …`). En `pedido.json` → `recursos` va cada uno con su `nota` (qué se ve o qué señalar) | **solo leer** |
 | `biblioteca/recursos/` | Documentos del proyecto Avania Reels: CELULAR-CLAUDE.md, guía del editor, R01–R10, estilos aprobados, pautas | leer |
 | `biblioteca/tipografias/` · `iconos/<ICx>/` · `musica/` · `efectos de sonido/` · `luts/` · `marcas/<cliente>/` | Recursos del pedido | leer |
 | `salida/` | Lo que ve Pascual: `estado.json`, `estado.md`, `intermedias/`, `finales/` | escribir |
@@ -110,6 +111,16 @@ al terminar («23 silencios quitados · 1:12 → 0:48») y, si puedes, una `mini
 10. **Actualizar la revisión (La Correctora)**: solo cuando llegan correcciones del Revisor (ver la tabla de arriba).
    `linea` mientras trabaja («Aplicando correcciones: 3 de 8»). No renderiza el final: espera a que Pascual pulse Generar.
    Si un pedido no tiene correcciones, no lo toques (la web lo enseña «Espera tus correcciones del Revisor»).
+
+## Tutoriales (estilo R11)
+
+Si el pedido trae `tutorial` y `recursos` (estilo R11): sigue el documento del R11 de `biblioteca/recursos/`. Las capturas
+de `recursos/` son los **planos de pantalla**, en el orden en que se nombran en la grabación: emparéjalas con la
+transcripción (lo que dice Pascual cuando habla de esa pantalla; la `nota` de cada una ayuda) y aplica zoom, recuadro y
+composición del R11. Las grabaciones de pantalla van como planos de pantalla en movimiento; los documentos (guion,
+pasos) son para entender el orden, no salen en el vídeo. Si una captura tiene datos personales reales a la vista, no la
+uses tal cual: dilo en `estado.md` (y, si no hay otra, tápalos con un desenfoque). Si sobran o faltan capturas para lo
+que se dice, apúntalo en `estado.md`.
 
 ## Nombres
 

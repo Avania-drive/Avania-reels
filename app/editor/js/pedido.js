@@ -5,7 +5,12 @@ import { analizar, tam, dur, esVideo } from './brutos.js';
 import { S, $, $$, esc, uid, slug, hoy, aviso, fallo, carpeta, guardarBorrador, nuevoBorrador, estilo, paleta, guardarClientes, equipos, equipo } from './estado.js';
 import { ir, elegirCarpeta, avisoSinDrive } from './main.js';
 
-const RT = new Map();   // uid → { file, estado, cargado, total, vel, ctrl }
+const RT = new Map();   // uid → { file, estado, cargado, total, vel, ctrl }   (brutos y recursos del tutorial)
+// ¿Es un tutorial? (estilo R11 como principal o complemento)
+export const esTutorial = b => [b.estilo?.principal, ...(b.estilo?.complementos || [])].includes(K.ESTILO_TUTORIAL);
+const dos = n => String(n).padStart(2, '0');
+const limpio = s => String(s || '').trim().replace(/[\\/:*?"<>|]/g, '-');
+const nombreCarpetaTutorial = b => `${dos(+b.tutorial.numero || 0)} ${limpio(b.datos.nombre) || 'Tutorial'}`;
 const B = () => S.borrador;
 
 export async function vistaNuevo(caja) {
@@ -13,6 +18,13 @@ export async function vistaNuevo(caja) {
   const clientes = [...S.clientes]; if (d.cliente && !clientes.includes(d.cliente)) clientes.push(d.cliente);
   caja.innerHTML = `
   <div class="ed-cab"><h1>Nuevo pedido</h1><p class="muted">Sube de 1 a 5 brutos, rellena los datos y elige estilo, letras, colores, iconos y música en el menú. Todo se guarda solo mientras lo preparas.</p></div>
+  ${esTutorial(b) ? `<section class="col ed-card tut">
+    <h2>Tutorial <span class="muted peq">(estilo ${K.ESTILO_TUTORIAL})</span></h2>
+    <div class="ed-grid2">
+      <label>Tutorial nº<input id="tNum" inputmode="numeric" value="${esc(b.tutorial.numero)}" placeholder="—"></label>
+      <div class="tut-carpeta"><span class="muted peq">Carpeta en Drive</span><b id="tCarpeta"></b><span class="muted peq">Dentro: brutos, capturas y salida. El número se cuenta por cliente.</span></div>
+    </div>
+  </section>` : ''}
   <section class="col ed-card">
     <h2>Brutos <span class="muted peq">(de 1 a ${K.MAX_BRUTOS})</span></h2>
     <div class="ed-soltar" id="zona" tabindex="0">
@@ -21,6 +33,14 @@ export async function vistaNuevo(caja) {
     </div>
     <ol class="ed-brutos" id="lista"></ol>
   </section>
+  ${esTutorial(b) ? `<section class="col ed-card">
+    <h2>Capturas y recursos <span class="muted peq">(hasta ${K.MAX_RECURSOS})</span></h2>
+    <div class="ed-soltar" id="rZona" tabindex="0">
+      <b>Arrastra aquí las capturas, grabaciones de pantalla y documentos</b><span class="muted">Imágenes (PNG, JPG…), vídeos de pantalla y guion o pasos (PDF, Word, texto). Ordénalas como salen en el vídeo: al enviar se numeran 01, 02, 03…</span>
+      <div class="fila"><label class="btn">Elegir archivos<input type="file" id="rIn" accept="${K.ACEPTA_RECURSOS}" multiple hidden></label></div>
+    </div>
+    <ol class="ed-recursos" id="rLista"></ol>
+  </section>` : ''}
 
   <section class="col ed-card">
     <h2>Datos del pedido</h2>
@@ -64,6 +84,7 @@ export async function vistaNuevo(caja) {
   avisoSinDrive(caja, 'subir los brutos');
 
   pintarBrutos();
+  if (esTutorial(b)) prepararTutorial(caja);
   const zona = $('#zona');
   zona.ondragover = e => { e.preventDefault(); zona.classList.add('encima'); };
   zona.ondragleave = () => zona.classList.remove('encima');
@@ -91,6 +112,7 @@ export async function vistaNuevo(caja) {
       if (n) { await guardarClientes([...S.clientes.filter(c => c !== n), n]); d.cliente = n; } guardarBorrador(); return vistaNuevo(caja);
     }
     d.cliente = e.target.value; guardarBorrador(); pintarSeleccion();
+    if (esTutorial(b) && !b.tutorial.carpeta) { b.tutorial.numero = ''; sugerirNumero(); }
   };
   $('#dGuionF').onchange = async e => { const f = e.target.files[0]; if (!f) return; d.guion = await f.text(); d.guionArchivo = f.name; $('#dGuion').value = d.guion; $('#dGuionN').textContent = f.name; guardarBorrador(); };
   $$('[data-o]', caja).forEach(x => x.onclick = () => { b.opciones[x.dataset.o] = x.dataset.val; guardarBorrador(); $$(`[data-o="${x.dataset.o}"]`).forEach(y => y.classList.toggle('on', y === x)); });
@@ -118,6 +140,7 @@ async function anadir(files) {
 async function carpetaBrutos() {
   const b = B();
   if (b.carpetaBrutos) return b.carpetaBrutos;
+  if (esTutorial(b)) { const t = await carpetaTutorial(); b.carpetaBrutos = t.brutos; guardarBorrador(); return t.brutos; }
   if (!b.id) b.id = `${hoy()} ${slug(b.datos.nombre) || 'pedido'}-${uid().slice(-4)}`;
   const raiz = await carpeta('brutos');
   const f = await D.asegurarCarpeta(raiz, b.id);
@@ -210,6 +233,113 @@ function pintarProgreso(id) {
 }
 window.addEventListener('beforeunload', e => { if ([...RT.values()].some(r => r.estado === 'subiendo')) { e.preventDefault(); e.returnValue = ''; } });
 
+// ───────── Tutoriales (R11): número, carpeta propia y capturas/recursos ─────────
+function prepararTutorial(caja) {
+  const b = B();
+  const pintaCarpeta = () => { const c = $('#tCarpeta'); if (c) c.textContent = `11 Tutoriales / ${b.datos.cliente || '(cliente)'} / ${+b.tutorial.numero > 0 ? nombreCarpetaTutorial(b) : '(número) ' + (b.datos.nombre || '(nombre del vídeo)')}`; };
+  $('#tNum').oninput = e => { b.tutorial.numero = e.target.value.replace(/\D/g, '').slice(0, 3); guardarBorrador(); pintaCarpeta(); pintarSeleccion(); };
+  $('#dNombre').addEventListener('input', pintaCarpeta);
+  $('#dCliente').addEventListener('change', pintaCarpeta);
+  pintaCarpeta(); pintarRecursos();
+  if (!b.tutorial.numero) sugerirNumero().then(pintaCarpeta);
+  const zona = $('#rZona');
+  zona.ondragover = e => { e.preventDefault(); zona.classList.add('encima'); };
+  zona.ondragleave = () => zona.classList.remove('encima');
+  zona.ondrop = e => { e.preventDefault(); zona.classList.remove('encima'); anadirRecursos([...e.dataTransfer.files]); };
+  $('#rIn').onchange = e => { anadirRecursos([...e.target.files]); e.target.value = ''; };
+}
+// Siguiente número libre del cliente: el mayor «NN …» de su carpeta de tutoriales + 1
+async function sugerirNumero() {
+  const b = B(); if (!b.datos.cliente || !S.drive) return;
+  try {
+    const cli = await D.hijo(await carpeta('tutoriales', { crear: true }), limpio(b.datos.cliente), true);
+    const usados = cli ? (await D.listar(cli.id, { soloCarpetas: true })).map(f => +(f.name.match(/^(\d+)\s/) || [])[1] || 0) : [];
+    if (b.tutorial.numero) return;   // lo ha escrito mientras tanto
+    b.tutorial.numero = String(Math.max(0, ...usados) + 1); guardarBorrador();
+    const i = $('#tNum'); if (i) i.value = b.tutorial.numero;
+  } catch { }
+}
+// La carpeta del tutorial (se crea al subir el primer archivo): 11 Tutoriales/<cliente>/<NN> <nombre>/{brutos,capturas}
+let creandoTutorial = null;   // el bruto y las capturas pueden pedirla a la vez: se crea una sola vez
+function carpetaTutorial() {
+  const t = B().tutorial;
+  if (t.carpeta && t.brutos && t.capturas) return Promise.resolve(t);
+  return creandoTutorial ||= crearCarpetaTutorial().finally(() => { creandoTutorial = null; });
+}
+async function crearCarpetaTutorial() {
+  const b = B(), t = b.tutorial;
+  if (!b.datos.cliente || !b.datos.nombre.trim() || !(+t.numero > 0)) throw new Error('Antes de subir archivos del tutorial, pon el cliente, el nombre del vídeo y el número del tutorial.');
+  const cli = await D.asegurarCarpeta(await carpeta('tutoriales', { crear: true }), limpio(b.datos.cliente));
+  const nombre = nombreCarpetaTutorial(b);
+  if (await D.hijo(cli.id, nombre, true)) throw new Error(`Ya hay una carpeta «${nombre}» en los tutoriales de ${b.datos.cliente}. Cambia el número del tutorial.`);
+  const c = await D.crearCarpeta(cli.id, nombre);
+  const [br, ca] = await Promise.all([D.crearCarpeta(c.id, 'brutos'), D.crearCarpeta(c.id, 'capturas')]);
+  Object.assign(t, { carpeta: c.id, carpetaNombre: nombre, cliente: cli.id, brutos: br.id, capturas: ca.id });
+  if (!b.id) b.id = `${hoy()} ${slug(b.datos.nombre) || 'tutorial'}-${uid().slice(-4)}`;
+  guardarBorrador();
+  const n = $('#tNum'); if (n) { n.disabled = true; n.title = 'La carpeta ya está creada con este número'; }
+  return t;
+}
+let colaRecursos = Promise.resolve();
+function anadirRecursos(files) {
+  const b = B();
+  const sitio = K.MAX_RECURSOS - b.recursos.length;
+  if (files.length > sitio) aviso(`Como mucho ${K.MAX_RECURSOS} capturas y recursos por tutorial. ${sitio ? `Solo caben ${sitio} más.` : ''}`, 'error', 7000);
+  for (const file of files.slice(0, Math.max(0, sitio))) {
+    let x = b.recursos.find(y => !y.driveId && y.nombre === file.name && y.tamano === file.size);
+    if (!x) { x = { uid: uid(), nombre: file.name, tamano: file.size, tipo: K.tipoRecurso(file), nota: '', driveId: null }; b.recursos.push(x); }
+    RT.set(x.uid, { file, estado: 'en cola', cargado: 0, total: file.size, vista: x.tipo === 'imagen' ? URL.createObjectURL(file) : null });
+    colaRecursos = colaRecursos.then(() => subirRecurso(x));   // de una en una: no satura la conexión
+  }
+  guardarBorrador(); pintarRecursos(); pintarSeleccion();
+}
+async function subirRecurso(x) {
+  const rt = RT.get(x.uid); if (!rt || x.driveId || !B().recursos.includes(x)) return;
+  if (!S.drive) { rt.estado = 'sin-drive'; return pintarRecursos(); }
+  rt.estado = 'subiendo'; rt.ctrl = new AbortController(); pintarRecursos();
+  try {
+    const t = await carpetaTutorial();
+    const f = await D.subir(rt.file, t.capturas, { senal: rt.ctrl.signal, alProgreso: (n, total) => { rt.cargado = n; rt.total = total; const i = document.querySelector(`[data-rprog="${x.uid}"] i`); if (i) i.style.width = Math.floor(n / total * 100) + '%'; } });
+    x.driveId = f.id; rt.estado = 'subido'; guardarBorrador();
+  } catch (e) { rt.estado = e.name === 'AbortError' ? 'pausado' : 'error'; rt.error = e.message; if (rt.estado === 'error') aviso(e.message, 'error', 8000); }
+  pintarRecursos(); pintarSeleccion();
+}
+function pintarRecursos() {
+  const ol = $('#rLista'); if (!ol) return;
+  const b = B();
+  const icono = { imagen: '🖼', video: '🎬', documento: '📄' };
+  ol.innerHTML = b.recursos.map((x, i) => {
+    const rt = RT.get(x.uid), est = x.driveId ? ['ok', 'En Drive ✓'] : !rt ? ['mal', 'Subida interrumpida: vuelve a añadir este archivo'] : ({ 'en cola': ['va', 'En cola'], subiendo: ['va', 'Subiendo…'], pausado: ['mal', 'En pausa'], error: ['mal', rt.error || 'Error'], 'sin-drive': ['mal', 'Conecta Google Drive'] })[rt.estado] || ['va', ''];
+    return `<li class="recurso" draggable="true" data-uid="${x.uid}">
+      <span class="asa" title="Arrastra para cambiar el orden">⋮⋮</span><span class="num">${dos(i + 1)}</span>
+      <div class="rmini">${rt?.vista ? `<img src="${rt.vista}" alt="">` : `<span>${icono[x.tipo] || '📄'}</span>`}</div>
+      <div class="info"><b title="${esc(x.nombre)}">${esc(x.nombre)}</b><span class="muted peq">${esc(x.tipo)} · ${tam(x.tamano)}</span>
+        ${x.driveId ? '' : `<div class="prog ${est[0]}" data-rprog="${x.uid}"><i style="width:${rt?.total ? Math.floor(rt.cargado / rt.total * 100) : 0}%"></i></div>`}
+        <span class="peq est ${est[0]}">${esc(est[1])}</span></div>
+      <input data-k="nota" placeholder="Qué se ve o qué hay que señalar (opcional)" value="${esc(x.nota)}">
+      <div class="acc">${rt && !x.driveId && ['pausado', 'error', 'sin-drive'].includes(rt.estado) ? '<button type="button" class="ctl" data-a="seguir" title="Seguir">▶</button>' : ''}<button type="button" class="ctl" data-a="quitar" title="Quitar">✕</button></div></li>`;
+  }).join('');
+  $$('.recurso', ol).forEach(li => {
+    const x = b.recursos.find(y => y.uid === li.dataset.uid);
+    $('[data-k=nota]', li).oninput = e => { x.nota = e.target.value; guardarBorrador(); };
+    $$('[data-a]', li).forEach(btn => btn.onclick = () => {
+      if (btn.dataset.a === 'seguir') { colaRecursos = colaRecursos.then(() => subirRecurso(x)); return; }
+      if (!confirm(`¿Quitar «${x.nombre}» del tutorial?${x.driveId ? ' (Se queda en la carpeta de capturas de Drive.)' : ''}`)) return;
+      RT.get(x.uid)?.ctrl?.abort(); RT.delete(x.uid); b.recursos = b.recursos.filter(y => y !== x); guardarBorrador(); pintarRecursos(); pintarSeleccion();
+    });
+    li.ondragstart = e => { e.dataTransfer.setData('text/x-recurso', x.uid); li.classList.add('moviendo'); };
+    li.ondragend = () => li.classList.remove('moviendo');
+    li.ondragover = e => { if ([...e.dataTransfer.types].includes('text/x-recurso')) { e.preventDefault(); li.classList.add('sobre'); } };
+    li.ondragleave = () => li.classList.remove('sobre');
+    li.ondrop = e => {
+      const de = e.dataTransfer.getData('text/x-recurso'); if (!de) return;
+      e.preventDefault(); e.stopPropagation(); li.classList.remove('sobre');
+      const a = b.recursos.findIndex(y => y.uid === de), z = b.recursos.findIndex(y => y.uid === x.uid);
+      const [m] = b.recursos.splice(a, 1); b.recursos.splice(z, 0, m); guardarBorrador(); pintarRecursos();
+    };
+  });
+}
+
 // ───────── Barra del pedido (abajo) y resumen en el menú ─────────
 export function pintarSeleccion() {
   const b = B(); if (!b) return;
@@ -243,6 +373,10 @@ export function queFalta() {
   if (b.brutos.length && !b.brutos.some(x => x.papel === 'Principal')) f.push('marcar un bruto como «Principal»');
   if (!d.cliente) f.push('el cliente'); if (!d.nombre.trim()) f.push('el nombre del vídeo');
   if (!b.estilo.principal) f.push('el estilo principal (Estilos)');
+  if (esTutorial(b)) {
+    if (!(+b.tutorial.numero > 0)) f.push('el número del tutorial');
+    if (b.recursos.some(x => !x.driveId)) f.push('que terminen de subirse las capturas y recursos');
+  }
   if (!b.letras.fuentes.slice(0, b.letras.cuantas).every(x => x.familia)) f.push('las tipografías');
   if (!b.colores.paleta) f.push('la paleta de colores (Colores)');
   else if (!(paleta(b.colores.paleta)?.colores || []).length) f.push('los códigos de la paleta elegida');
@@ -273,6 +407,10 @@ export function pedidoJSON(b, rutas) {
     musica: b.musica.sin ? { sinMusica: true } : { pista: b.musica.pistaNombre, driveId: b.musica.pista, empiezaEnSegundo: +b.musica.inicio || 0, nivel: b.musica.nivel, lufsFinal: -14 },
     efectosSonido: { cantidad: b.musica.sonidos, tipos: b.musica.tiposSonido },
     analizarYCrearRecurso: b.analizarNuevo || [],
+    ...(esTutorial(b) ? {
+      tutorial: { numero: +b.tutorial.numero, carpetaId: b.tutorial.carpeta, carpetaNombre: b.tutorial.carpetaNombre },
+      recursos: b.recursos.filter(x => x.driveId).map((x, i) => ({ orden: i + 1, nombre: x.nombreDrive || `${dos(i + 1)} ${x.nombre}`, original: x.nombre, tipo: x.tipo, nota: x.nota, driveId: x.driveId, tamano: x.tamano })),
+    } : {}),
     motor: motorDe(b),
     rutas,
   };
@@ -289,6 +427,7 @@ export function pedidoMD(p) {
   l.push('## Opciones', `- Densidad de animaciones: ${p.opciones.densidadAnimaciones}`, `- Color de la imagen: ${p.opciones.colorImagen}${/No tocar/.test(p.opciones.colorImagen) ? ' → no corregir la grabación' : ''}`, `- Subtítulos: ${p.opciones.subtitulos ? 'sí' : 'no'}`, `- Muestra antes del vídeo completo: ${p.opciones.muestraAntes ? 'sí' : 'no'}`, `- Paradas para aprobar: ${p.opciones.automatico ? '**automático, sin paradas** (vídeo entero de una vez)' : 'sí (corte y muestra)'}`, '');
   l.push('## Iconos', `- Modelo: ${p.iconos.modelo || 'el del estilo'}`, ...(p.iconos.obligatorios.length ? [`- Obligatorios: ${p.iconos.obligatorios.join(', ')}`] : []), ...(p.iconos.pedirNuevos ? [`- Generar nuevos (con el modelo elegido, nunca logos de otras marcas): ${p.iconos.pedirNuevos}`] : []), '');
   l.push('## Música y sonido', p.musica.sinMusica ? '- Sin música' : `- Pista: ${p.musica.pista}, desde el segundo ${p.musica.empiezaEnSegundo}, nivel ${p.musica.nivel}. Volumen final −14 LUFS.`, `- Efectos de sonido: ${p.efectosSonido.cantidad}${p.efectosSonido.tipos.length ? ' (' + p.efectosSonido.tipos.join(', ') + ')' : ''}`, '');
+  if (p.tutorial) l.push('## Tutorial', `- Tutorial nº ${p.tutorial.numero} · carpeta «${p.tutorial.carpetaNombre}»`, '', `## Capturas y recursos (${p.recursos.length}, en el orden en que salen)`, ...p.recursos.map(r => `${r.orden}. ${r.nombre} (${r.tipo})${r.nota ? ` — ${r.nota}` : ''}`), '');
   if (p.nombresDificiles.length) l.push('## Nombres difíciles (para la transcripción)', p.nombresDificiles.join(', '), '');
   if (p.analizarYCrearRecurso.length) l.push('## Analizar y crear recurso nuevo', ...p.analizarYCrearRecurso.map(a => `- ${a}`), '');
   if (p.guion) l.push('## Guion o pauta', p.guion, '');
@@ -308,13 +447,27 @@ async function enviar() {
     const [pedidosId, salidasId] = await Promise.all([carpeta('pedidos'), carpeta('salidas')]);
     const pendientes = await D.asegurarCarpeta(pedidosId, 'pendientes');
     const avisos = await D.asegurarCarpeta(pedidosId, 'avisos');
+    let salida, nombreFinal, salidaRuta;
+    if (esTutorial(b)) {
+      // Tutorial: todo en su carpeta (brutos, capturas y salida); si ha cambiado el nombre, se renombra; capturas numeradas 01, 02…
+      const t = await carpetaTutorial(), nombre = nombreCarpetaTutorial(b);
+      if (t.carpetaNombre !== nombre) { await D.renombrar(t.carpeta, nombre); t.carpetaNombre = nombre; }
+      for (const [i, x] of b.recursos.entries()) {
+        const n = `${dos(i + 1)} ${x.nombre.replace(/^\d{2,3} /, '')}`;
+        if (x.nombreDrive !== n) { await D.renombrar(x.driveId, n); x.nombreDrive = n; }
+      }
+      salida = await D.hijo(t.carpeta, 'salida', true) || await D.crearCarpeta(t.carpeta, 'salida');
+      nombreFinal = nombre; salidaRuta = `${S.ajustes.rutas.tutoriales.ruta}/${b.datos.cliente}/${nombre}/salida`;
+    } else {
     const cli = await D.asegurarCarpeta(salidasId, b.datos.cliente.replace(/[\\/:*?"<>|]/g, '-'));
-    let salida = await D.hijo(cli.id, nombreSalida, true);
-    const nombreFinal = salida ? `${nombreSalida} (${uid().slice(-4)})` : nombreSalida;
+    salida = await D.hijo(cli.id, nombreSalida, true);
+    nombreFinal = salida ? `${nombreSalida} (${uid().slice(-4)})` : nombreSalida;
     salida = await D.crearCarpeta(cli.id, nombreFinal);
-    await Promise.all(['intermedias', 'finales', 'correcciones'].map(s => D.crearCarpeta(salida.id, s)));
+    salidaRuta = `${S.ajustes.rutas.salidas.ruta}/${b.datos.cliente}/${nombreFinal}`;
+    }
+    for (const s of ['intermedias', 'finales', 'correcciones']) if (!await D.hijo(salida.id, s, true)) await D.crearCarpeta(salida.id, s);
     const carpetaPedido = await D.crearCarpeta(pendientes.id, b.id);
-    const rutas = { salidaId: salida.id, salidaRuta: `${S.ajustes.rutas.salidas.ruta}/${b.datos.cliente}/${nombreFinal}`, pedidoCarpetaId: carpetaPedido.id, brutosCarpetaId: b.carpetaBrutos || null };
+    const rutas = { salidaId: salida.id, salidaRuta, pedidoCarpetaId: carpetaPedido.id, brutosCarpetaId: b.carpetaBrutos || null };
     const p = pedidoJSON(b, rutas);
     await D.guardarArchivo(carpetaPedido.id, 'pedido.json', p, 'application/json', null);
     await D.guardarArchivo(carpetaPedido.id, 'pedido.md', pedidoMD(p), 'text/markdown', null);
@@ -325,7 +478,7 @@ async function enviar() {
     await fetch('/editor/api/aviso', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo: 'pedido', pedido: b.id, carpetaSalida: salida.id, motor: p.motor }) });
     // Índice de pedidos (para el panel)
     const { anotarPedido } = await import('./pedidos.js');
-    await anotarPedido({ id: b.id, cliente: p.cliente, nombre: p.nombre, enviado: p.enviado, salidaId: salida.id, pedidoCarpetaId: carpetaPedido.id, motor: p.motor, estilo: [p.estilo.principal, ...p.estilo.complementos].join(' + ') });
+    await anotarPedido({ id: b.id, cliente: p.cliente, nombre: p.nombre, enviado: p.enviado, salidaId: salida.id, pedidoCarpetaId: carpetaPedido.id, carpetaTutorial: p.tutorial?.carpetaId || null, motor: p.motor, estilo: [p.estilo.principal, ...p.estilo.complementos].join(' + ') });
     localStorage.setItem('editor-ultimo-pedido', JSON.stringify(p));
     nuevoBorrador(); RT.clear();
     { const e = equipo(p.motor); aviso(e && !e.conectado ? `Pedido enviado a «${e.nombre}». Empezará en cuanto se conecte.` : `Pedido enviado${e ? ` a «${e.nombre}»` : ''}. El motor empieza en cuanto recibe el aviso (normalmente en menos de un minuto).`, 'ok', 9000); }
@@ -338,7 +491,7 @@ export function duplicar(p) {
   nuevoBorrador(nuevoDesde(p)); RT.clear(); ir('nuevo');
 }
 function nuevoDesde(p) {
-  const base = { id: null, creado: Date.now(), brutos: [], carpetaBrutos: null, analizarNuevo: [], motor: p.motor || null };
+  const base = { id: null, creado: Date.now(), brutos: [], carpetaBrutos: null, analizarNuevo: [], motor: p.motor || null, tutorial: { numero: '', carpeta: null, carpetaNombre: '', brutos: null, capturas: null }, recursos: [] };
   return {
     ...base,
     datos: { cliente: p.cliente, nombre: p.nombre + ' (copia)', destino: p.destino, formato: p.formato, duracion: p.duracionObjetivo || '', cta: p.llamadaAccion?.tipo || '', ctaTexto: p.llamadaAccion?.texto || '', guion: p.guion || '', guionArchivo: p.guionArchivo || '', nombresDificiles: (p.nombresDificiles || []).join(', '), notas: p.notas || '' },

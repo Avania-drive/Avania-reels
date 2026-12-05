@@ -206,3 +206,26 @@
   textos (transcripción, ficha del pedido y estado), que son lo que se copia a Drive en segundo plano.
 - Probado con la prueba completa del motor (Drive y Claude de mentira): 21 de 22 (el fallo es la falta de Postgres en la
   copia de pruebas, como antes).
+
+## 5-dic · Modo automático (sin paradas)
+- Pascual: se pierde mucho tiempo esperando a que apruebe. Opción nueva en el pedido, «Paradas para aprobar: Con paradas ·
+  Automático». En automático el motor no para en el corte ni en la muestra: hace el vídeo entero de una vez; luego se
+  revisa completo en el Revisor y las correcciones se aplican y se generan solas (sin parar en «Generar»).
+- En la sala, en una parada de corte o muestra: «Aprobar y terminar en automático» (aprueba y el resto va sin paradas).
+  La cabecera dice «· en automático». Campo `automatico` en `pedido.json` (opciones) y `estado.json`; reglas en
+  `motor/CLAUDE.md` y `motor/estado-json.md`.
+- Probado en Chromium (1360 y 390): 18 de 18.
+
+## 5-dic · Tutoriales (estilo R11)
+- Pascual: los tutoriales llevan muchas capturas de pantalla además de los brutos; una carpeta por tutorial con número.
+  Decidido: número **por cliente**, todo (también el vídeo final) **dentro de la carpeta del tutorial**, y en recursos
+  caben imágenes, grabaciones de pantalla y documentos.
+- Con R11 en el pedido aparecen «Tutorial nº» (propone el siguiente libre del cliente) y «Capturas y recursos» (hasta 150,
+  de una en una, se ordenan arrastrando y cada una admite una nota de qué se ve o qué señalar).
+- Drive: `11 Tutoriales/<cliente>/<NN> <nombre>/` con `brutos/`, `capturas/` y `salida/`. La carpeta se crea al subir el
+  primer archivo; al enviar se renombra si cambió el nombre y las capturas pasan a `01 …`, `02 …` en su orden.
+  Ruta nueva «Tutoriales» en Ajustes (dentro de la raíz de verdad).
+- Motor: baja las capturas y recursos a `recursos/` del pedido (solo lectura) y Claude las monta según R11
+  (`motor/CLAUDE.md`, apartado Tutoriales). Al eliminar un tutorial se borra su carpeta entera.
+- Arreglado en las pruebas: el bruto y las capturas creaban la carpeta a la vez y la segunda chocaba; ahora se crea una vez.
+- Probado en Chromium (1360 y 390) con Drive de mentira: 29 de 29; eliminar, automático y motor siguen igual.

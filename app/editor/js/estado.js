@@ -37,7 +37,9 @@ export async function cargarAjustes() {
   const f = await D.hijo(S.raiz, 'ajustes.json');
   if (f) {
     S.ajustesId = f.id;
-    try { const a = await D.leerJSON(f.id); S.ajustes = { ...AJUSTES_BASE(), ...a, rutas: { ...AJUSTES_BASE().rutas, ...(a.rutas || {}) } }; } catch { }
+    try { const a = await D.leerJSON(f.id); S.ajustes = { ...AJUSTES_BASE(), ...a, rutas: { ...AJUSTES_BASE().rutas, ...(a.rutas || {}) } };
+      // Rutas nuevas (p. ej. Tutoriales) que aún no estaban guardadas: dentro de la raíz de verdad, no en «Avania Reels» desde Mi unidad
+      for (const r of K.RUTAS) { const x = S.ajustes.rutas[r.k]; if (r.k !== 'raiz' && !a.rutas?.[r.k] && x && S.ajustes.rutas.raiz?.ruta) x.ruta = r.def.replace(/^Avania Reels/, S.ajustes.rutas.raiz.ruta); } } catch { }
   }
   S.ajustes.rutas.raiz = { tipo: 'drive', ruta: S.ajustes.rutas.raiz?.ruta || 'Avania Reels', id: S.raiz };
   for (const [k, r] of Object.entries(S.ajustes.rutas)) if (r.tipo === 'drive' && r.id) S.ids[k] = r.id;
@@ -57,7 +59,9 @@ export async function carpeta(k, { crear = false } = {}) {
   if (S.ids[k]) return S.ids[k];
   const r = S.ajustes?.rutas?.[k];
   if (!r || r.tipo !== 'drive') throw new Error(`La ruta «${K.RUTAS.find(x => x.k === k)?.nombre || k}» no está en Drive (Ajustes).`);
-  const f = await D.porRuta(r.ruta, { crear });
+  // Dentro de la raíz (que puede estar en una unidad compartida): se busca desde ella, no desde «Mi unidad»
+  const raizR = S.ajustes?.rutas?.raiz?.ruta;
+  const f = S.raiz && raizR && k !== 'raiz' && r.ruta.startsWith(raizR + '/') ? await D.porRuta(r.ruta.slice(raizR.length + 1), { crear, desde: S.raiz }) : await D.porRuta(r.ruta, { crear });
   if (!f) throw new Error(`No encuentro la carpeta «${r.ruta}» en Drive. Ve a Ajustes y pulsa «Crear estructura en Drive».`);
   S.ids[k] = f.id; r.id = f.id; return f.id;
 }
@@ -100,6 +104,8 @@ export const BORRADOR_BASE = () => ({
   letras: { cuantas: 2, fuentes: [{ rol: 'Títulos', familia: 'Anton', peso: 400, cursiva: false }, { rol: 'Subtítulos', familia: 'Montserrat', peso: 800, cursiva: false }], pareja: 'impacto' },
   colores: { paleta: null },
   iconos: { modelo: null, obligatorios: [], pedir: '' },
+  tutorial: { numero: '', carpeta: null, carpetaNombre: '', brutos: null, capturas: null },   // solo con el estilo R11
+  recursos: [],   // capturas, grabaciones de pantalla y documentos del tutorial: { uid, nombre, tamano, tipo, nota, driveId }
   musica: { pista: null, pistaNombre: '', sin: false, inicio: 0, nivel: 'baja', sonidos: 'Pocos', tiposSonido: [] },
   analizarNuevo: [],
 });

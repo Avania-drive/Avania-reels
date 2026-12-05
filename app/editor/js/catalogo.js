@@ -15,6 +15,7 @@ export const RUTAS = [
   { k: 'marcas', nombre: 'Marcas y logos', para: 'Logos y fichas de marca de cada cliente', def: 'Avania Reels/08 Marcas' },
   { k: 'luts', nombre: 'LUTs', para: 'Tablas de color de cámara (p. ej., DJI D-Log a Rec.709)', def: 'Avania Reels/09 LUTs' },
   { k: 'salidas', nombre: 'Salidas', para: 'Todo lo que genera el motor', def: 'Avania Reels/10 Salidas' },
+  { k: 'tutoriales', nombre: 'Tutoriales', para: 'Una carpeta por tutorial (estilo R11), por cliente: brutos, capturas y salida', def: 'Avania Reels/11 Tutoriales' },
 ];
 
 // ───────── Pedido ─────────
@@ -30,6 +31,11 @@ export const OPCIONES = {
   paradas: { titulo: 'Paradas para aprobar', valores: ['Con paradas', 'Automático'], def: 'Con paradas' },
 };
 export const MAX_BRUTOS = 5;
+// Tutoriales (estilo R11, 5-dic): carpeta por tutorial y cliente «11 Tutoriales/<cliente>/<NN> <nombre>/» con brutos/, capturas/ y salida/
+export const ESTILO_TUTORIAL = 'R11';
+export const MAX_RECURSOS = 150;
+export const ACEPTA_RECURSOS = 'image/*,video/*,.pdf,.md,.txt,.doc,.docx,.mov,.mp4';
+export const tipoRecurso = f => /^image\//.test(f.type) || /\.(png|jpe?g|webp|gif|heic)$/i.test(f.name) ? 'imagen' : /^video\//.test(f.type) || /\.(mp4|mov|m4v|webm)$/i.test(f.name) ? 'video' : 'documento';
 
 // ───────── Estilos: lo que añade el Editor a la librería compartida (documento, etiquetas, letras y colores) ─────────
 // resumen y etiquetas se rellenan al leer cada documento; hasta entonces quedan vacíos («pendiente»).

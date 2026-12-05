@@ -456,7 +456,7 @@ const deUsuario = p => { if (USUARIO) execFileSync('chown', ['-R', `${USUARIO}:$
 async function prepararCarpeta(A, av, carpetaPedido, crono = null) {
   const W = path.join(PEDIDOS, seguro(av.pedido));
   const SAL = path.join(W, 'salida');
-  for (const d of [W, path.join(W, 'brutos'), SAL, path.join(W, 'trabajo'), ...['intermedias', 'finales', 'correcciones'].map(s => path.join(SAL, s))]) fs.mkdirSync(d, { recursive: true });
+  for (const d of [W, path.join(W, 'brutos'), path.join(W, 'recursos'), SAL, path.join(W, 'trabajo'), ...['intermedias', 'finales', 'correcciones'].map(s => path.join(SAL, s))]) fs.mkdirSync(d, { recursive: true });
   // Instrucciones para Claude Code (las del repositorio mandan; se copian en cada trabajo, con las rutas de este equipo)
   instrucciones(W);
   try { fs.symlinkSync('../../biblioteca', path.join(W, 'biblioteca')); } catch { }
@@ -550,6 +550,17 @@ async function prepararCarpeta(A, av, carpetaPedido, crono = null) {
         ultimo = Date.now(); const e = leerEstado();
         if (e.puestos?.[1]?.estado === 'activo') { e.puestos[1].porcentaje = Math.round(hecho / total * 100); e.puestos[1].linea = `Recibiendo los brutos… ${e.puestos[1].porcentaje} %`; fs.writeFileSync(path.join(SAL, 'estado.json'), JSON.stringify(e, null, 2)); await sincronizar(true); }
       }
+    }
+    // Tutoriales (R11): capturas, grabaciones de pantalla y documentos, numerados en el orden en que salen (solo lectura)
+    const dirR = path.join(W, 'recursos');
+    for (const r of pedido.recursos || []) {
+      const destino = path.join(dirR, seguro(r.nombre));
+      if (fs.existsSync(destino) && (!r.tamano || fs.statSync(destino).size === +r.tamano)) { if (crono) crono.bajada.yaEstaban++; continue; }
+      const meta = r.driveId && await api(`/drive/v3/files/${r.driveId}?fields=${CAMPOS}&supportsAllDrives=true`).catch(() => null);
+      if (!meta) throw new Fallo(`No encuentro «${r.nombre}» (capturas y recursos del tutorial) en Drive.`, 'Comprueba que sigue en la carpeta «capturas» del tutorial y pulsa Reintentar.');
+      fs.rmSync(destino, { force: true });
+      const tB = Date.now(); await bajar(meta, destino); fs.chmodSync(destino, 0o444);
+      if (crono) { crono.bajada.ms += Date.now() - tB; crono.bajada.bytes += fs.statSync(destino).size; crono.bajada.archivos++; }
     }
     // Comprobar que se leen (ffprobe); un bruto roto se dice ya, no a mitad de edición
     for (const f of fs.readdirSync(dir)) {

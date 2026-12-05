@@ -346,3 +346,24 @@ html.ed-sencillo .icono3d *, html.ed-sencillo .mIC2 > span { animation: none !im
 .elim-lista li { overflow-wrap: anywhere; }
 .ed-dlg label.elim-ok { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-top: 4px; }
 .ed-dlg label.elim-ok input { width: auto; }
+
+/* Tutoriales (R11, 5-dic): número, carpeta y capturas/recursos */
+.tut-carpeta { display: grid; gap: 3px; align-content: center; min-width: 0; }
+.tut-carpeta b { overflow-wrap: anywhere; font-size: 14px; }
+.ed-recursos { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 560px; overflow: auto; }
+.recurso { display: grid; grid-template-columns: 18px 26px 72px minmax(0, 1fr) minmax(160px, 280px) auto; gap: 10px; align-items: center; padding: 6px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.recurso.moviendo { opacity: .5; } .recurso.sobre { border-color: var(--accent); }
+.recurso .asa { cursor: grab; color: var(--muted); letter-spacing: -2px; }
+.recurso .num { font-weight: 800; color: var(--accent); font-variant-numeric: tabular-nums; }
+.recurso .rmini { width: 72px; height: 44px; border-radius: 6px; background: #0d1312; display: grid; place-items: center; overflow: hidden; font-size: 20px; }
+.recurso .rmini img { width: 100%; height: 100%; object-fit: cover; }
+.recurso .info { display: grid; gap: 2px; min-width: 0; }
+.recurso .info b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
+.recurso .est.ok { color: #16a34a; } .recurso .est.mal { color: #b45309; }
+.recurso .acc { display: flex; gap: 4px; }
+@media (max-width: 900px) {
+  .recurso { grid-template-columns: 18px 26px 64px minmax(0, 1fr) auto; }
+  .recurso .rmini { width: 64px; }
+  .recurso input[data-k=nota] { grid-column: 3 / -1; }
+  .recurso .acc { grid-row: 1; grid-column: 5; }
+}

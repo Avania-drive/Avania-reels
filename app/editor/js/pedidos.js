@@ -86,7 +86,7 @@ export async function vistaDetalle(caja, id) {
       <h1>${esc(p.nombre)}</h1><p class="muted">${esc(p.cliente)} · ${esc(p.estilo || '')} · enviado ${new Date(p.enviado).toLocaleString('es-ES')}</p>
       <p class="sala-motor" id="tMotor"></p>
       <div class="sala-tiempos"><span>Tiempo: <b id="tTrans">—</b></span><span>Falta (estimado): <b id="tFalta">—</b></span><span class="pe-est" id="tEstado">—</span><span class="muted peq" id="tRetraso"></span></div>
-      <div class="fila"><button type="button" class="btn ghost" id="bDup">Duplicar pedido</button><button type="button" class="btn ghost" id="bReint" hidden>Reintentar</button><label class="sel-motor" id="lMotor" hidden>Editar en <select id="sMotor"></select></label><button type="button" class="btn ghost peligro" id="bCancelar" hidden>Cancelar pedido</button><button type="button" class="btn peligro" id="bEliminar" hidden>Eliminar pedido</button><a class="btn ghost" id="bCarpeta" target="_blank" rel="noopener" href="https://drive.google.com/drive/folders/${esc(p.salidaId)}">Abrir la carpeta en Drive</a></div>
+      <div class="fila"><button type="button" class="btn ghost" id="bDup">Duplicar pedido</button><button type="button" class="btn ghost" id="bReint" hidden>Reintentar</button><label class="sel-motor" id="lMotor" hidden>Editar en <select id="sMotor"></select></label><button type="button" class="btn ghost peligro" id="bCancelar" hidden>Cancelar pedido</button><button type="button" class="btn peligro" id="bEliminar" hidden>Eliminar pedido</button><a class="btn ghost" id="bCarpeta" target="_blank" rel="noopener" href="https://drive.google.com/drive/folders/${esc(p.carpetaTutorial || p.salidaId)}">Abrir la carpeta en Drive</a></div>
     </div>
     <div id="tuTurno"></div>
     <div class="sala" id="sala"></div>
@@ -158,7 +158,11 @@ export async function vistaDetalle(caja, id) {
     const carpetas = [];
     // Solo se borra una carpeta si es de verdad la de este pedido (salida: su pedido.json; pedido y brutos: se llaman como el pedido)
     const sal = await D.info(p.salidaId).catch(() => null);
-    if (sal && !sal.trashed) carpetas.push({ id: sal.id, que: 'Carpeta de salida en Drive', nombre: sal.name, detalle: 'estado, muestras, intermedias, versiones finales y correcciones', ...(await D.arbol(sal.id)) });
+    // Tutorial (R11): su carpeta lo lleva todo (brutos, capturas y salida); solo si se llama como se creó
+    const tut = pedido.tutorial?.carpetaId && await D.info(pedido.tutorial.carpetaId).catch(() => null);
+    const enTut = tut && !tut.trashed && tut.name === pedido.tutorial.carpetaNombre;
+    if (enTut) carpetas.push({ id: tut.id, que: 'Carpeta del tutorial', nombre: tut.name, detalle: 'brutos, capturas y recursos, y la salida (estado, muestras, versiones finales y correcciones)', ...(await D.arbol(tut.id)) });
+    if (sal && !sal.trashed && !(enTut && sal.parents?.includes(tut.id))) carpetas.push({ id: sal.id, que: 'Carpeta de salida en Drive', nombre: sal.name, detalle: 'estado, muestras, intermedias, versiones finales y correcciones', ...(await D.arbol(sal.id)) });
     for (const [id, que, detalle] of [[pedido.rutas?.pedidoCarpetaId || p.pedidoCarpetaId, 'Carpeta del pedido', 'pedido.json y pedido.md'], [pedido.rutas?.brutosCarpetaId, 'Brutos subidos', 'los vídeos originales que subiste para este pedido']]) {
       if (!id || carpetas.some(c => c.id === id)) continue;
       const f = await D.info(id).catch(() => null);
