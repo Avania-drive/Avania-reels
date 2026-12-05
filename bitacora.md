@@ -229,3 +229,8 @@
   (`motor/CLAUDE.md`, apartado Tutoriales). Al eliminar un tutorial se borra su carpeta entera.
 - Arreglado en las pruebas: el bruto y las capturas creaban la carpeta a la vez y la segunda chocaba; ahora se crea una vez.
 - Probado en Chromium (1360 y 390) con Drive de mentira: 29 de 29; eliminar, automático y motor siguen igual.
+
+## 5-dic · Mac Mini: «El bruto «aude» no se puede leer»
+- En la comparación, el pedido del Mac Mini se paró tras el corte (34 tramos · 2:16 → 1:17) con ese error. «aude» era
+  `.claude` (una carpeta oculta que aparece dentro de `brutos/` en el Mac) sin sus tres primeros caracteres: la
+  comprobación de brutos con ffprobe la trataba como un vídeo. Ahora solo comprueba archivos normales, no ocultos.

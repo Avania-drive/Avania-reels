@@ -563,12 +563,12 @@ async function prepararCarpeta(A, av, carpetaPedido, crono = null) {
       if (crono) { crono.bajada.ms += Date.now() - tB; crono.bajada.bytes += fs.statSync(destino).size; crono.bajada.archivos++; }
     }
     // Comprobar que se leen (ffprobe); un bruto roto se dice ya, no a mitad de edición
-    for (const f of fs.readdirSync(dir)) {
+    for (const f of fs.readdirSync(dir).filter(f => !f.startsWith('.') && fs.statSync(path.join(dir, f)).isFile())) {   // en el Mac aparecen carpetas ocultas (.claude…): no son brutos
       try { execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path.join(dir, f)], { timeout: 60e3 }); }
       catch { throw new Fallo(`El bruto «${f.slice(3)}» no se puede leer (¿está dañado o a medio subir?).`, 'Súbelo otra vez desde la web y envía el pedido de nuevo.'); }
     }
   }
-  const gbBrutos = () => { const t = fs.readdirSync(path.join(W, 'brutos')).reduce((s, f) => s + fs.statSync(path.join(W, 'brutos', f)).size, 0); return t > 1e9 ? (t / 1e9).toFixed(1).replace('.', ',') + ' GB' : Math.round(t / 1e6) + ' MB'; };
+  const gbBrutos = () => { const t = fs.readdirSync(path.join(W, 'brutos')).filter(f => !f.startsWith('.')).reduce((s, f) => s + fs.statSync(path.join(W, 'brutos', f)).size, 0); return t > 1e9 ? (t / 1e9).toFixed(1).replace('.', ',') + ' GB' : Math.round(t / 1e6) + ' MB'; };
 
   async function bajarBiblioteca() {
     const sinc = async (k, sub, filtro, opc = {}) => {
