@@ -257,7 +257,7 @@ export async function vistaDetalle(caja, id) {
       const minis = {};
       await Promise.all(Object.entries(e.puestos || {}).map(async ([k, d]) => { if (d?.miniatura) minis[d.miniatura] = await idDe(d.miniatura).catch(() => null); }));
       pintarSala($('#sala'), e, { brutos: e.brutos || 1, sencillo: document.documentElement.classList.contains('ed-sencillo'), miniatura: ref => minis[ref] ? `<img src="${medio(minis[ref])}" alt="Resultado" loading="lazy">` : '' });
-      $('#tEstado').textContent = e.estado || '—'; $('#tEstado').className = 'pe-est ' + claseEstado(e);
+      $('#tEstado').textContent = (e.estado || '—') + (e.automatico && !/lista/i.test(e.estado || '') ? ' · en automático' : ''); $('#tEstado').className = 'pe-est ' + claseEstado(e);
       $('#tFalta').textContent = e.restanteSeg != null ? minutos(e.restanteSeg) : '—';
       $('#tRetraso').textContent = tarda(p, e) ? 'El motor no ha respondido aún: avísame y lo miro.' : `Actualizado ${hace(e.actualizado)}. Puede ir hasta medio minuto por detrás.`;
       $('#bReint').hidden = !e.error || e.estado === 'Cancelado';
@@ -296,28 +296,29 @@ export async function vistaDetalle(caja, id) {
     caja.innerHTML = `<section class="col ed-card turno"><h2>Te toca: aprueba ${que}</h2>
       ${vid ? `<video src="${medio(vid)}" controls preload="metadata" playsinline></video>` : '<p class="muted">El vídeo aún se está sincronizando con Drive…</p>'}
       ${esp.nota ? `<p>${esc(esp.nota)}</p>` : ''}
-      <div class="fila"><button type="button" class="btn" id="tAprobar">Aprobar</button><button type="button" class="btn ghost" id="tCambios">Pedir cambios</button></div>
+      <div class="fila"><button type="button" class="btn" id="tAprobar">Aprobar</button><button type="button" class="btn ghost" id="tCambios">Pedir cambios</button><button type="button" class="btn ghost" id="tAuto" title="Aprueba esto y el motor hace el resto sin volver a parar">Aprobar y terminar en automático</button></div>
       <div id="tCambiosCaja" hidden><textarea id="tTexto" rows="3" placeholder="Qué quieres cambiar (p. ej., quita la toma del minuto 0:42, empieza por la frase del precio…)"></textarea><button type="button" class="btn" id="tEnviarCambios">Enviar los cambios</button></div>
     </section>`;
     }
     $('#tAprobar').onclick = () => responder(esp, 'aprobado', '');
+    if ($('#tAuto')) $('#tAuto').onclick = () => { if (confirm('¿Terminar en automático?\n\nSe aprueba lo que ves y el motor hace el resto del vídeo de una vez, sin volver a parar. Después lo revisas completo en el Revisor y mandas las correcciones (también se aplican y se generan solas).')) responder(esp, 'aprobado', 'Terminar en automático: sin más paradas.', true); };
     $('#tCambios').onclick = () => { $('#tCambiosCaja').hidden = false; $('#tTexto').focus(); };
     $('#tEnviarCambios').onclick = () => { const t = $('#tTexto').value.trim(); if (!t) return aviso('Escribe qué quieres cambiar.', 'error'); responder(esp, 'cambios', t); };
   }
-  async function responder(esp, decision, texto) {
+  async function responder(esp, decision, texto, automatico = false) {
     try {
       $$('#tuTurno button').forEach(b => b.disabled = true);
-      const r = { tipo: esp.tipo, archivo: esp.archivo || esp.fileId || null, decision, texto, cuando: new Date().toISOString(), quien: S.servidor?.usuario || '' };
+      const r = { tipo: esp.tipo, archivo: esp.archivo || esp.fileId || null, decision, texto, cuando: new Date().toISOString(), quien: S.servidor?.usuario || '', ...(automatico ? { automatico: true } : {}) };
       // 1) respuesta en su propio archivo (no la pisa el motor); 2) también dentro de estado.json, como pide el pedido
       const f = await D.hijo(p.salidaId, 'respuestas.json');
       const prev = f ? await D.leerJSON(f.id).catch(() => ({ respuestas: [] })) : { respuestas: [] };
       prev.respuestas = [...(prev.respuestas || []), r];
       await D.guardarArchivo(p.salidaId, 'respuestas.json', prev, 'application/json', f?.id || null);
       const ef = await D.hijo(p.salidaId, 'estado.json');
-      if (ef) { const e = await D.leerJSON(ef.id); e.respuestas = [...(e.respuestas || []), r]; e.ultimaRespuesta = r; await D.guardarArchivo(p.salidaId, 'estado.json', e, 'application/json', ef.id); }
+      if (ef) { const e = await D.leerJSON(ef.id); e.respuestas = [...(e.respuestas || []), r]; e.ultimaRespuesta = r; if (automatico) e.automatico = true; await D.guardarArchivo(p.salidaId, 'estado.json', e, 'application/json', ef.id); }
       await avisar('aprobacion');
       const gen = esp.tipo === 'revision' && decision === 'aprobado';
-      aviso(gen ? 'Generando: vuelve al render y al control de calidad.' : decision === 'aprobado' ? 'Aprobado. El motor sigue.' : 'Cambios enviados. El motor los aplica y te lo vuelve a enseñar.', 'ok');
+      aviso(automatico ? 'En automático: el motor termina el vídeo entero sin volver a parar.' : gen ? 'Generando: vuelve al render y al control de calidad.' : decision === 'aprobado' ? 'Aprobado. El motor sigue.' : 'Cambios enviados. El motor los aplica y te lo vuelve a enseñar.', 'ok');
       $('#tuTurno').innerHTML = `<section class="col ed-card turno hecho"><b>${gen ? '✓ Generando la versión nueva' : decision === 'aprobado' ? '✓ Aprobado' : '✓ Cambios enviados'}</b> <span class="muted">Esperando al motor…</span></section>`;
     } catch (e) { fallo(e); $$('#tuTurno button').forEach(b => b.disabled = false); }
   }

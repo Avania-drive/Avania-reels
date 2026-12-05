@@ -104,7 +104,7 @@ export const BORRADOR_BASE = () => ({
   analizarNuevo: [],
 });
 export function cargarBorrador() {
-  try { const b = JSON.parse(localStorage.getItem('editor-borrador')); if (b) { S.borrador = { ...BORRADOR_BASE(), ...b }; return; } } catch { }
+  try { const b = JSON.parse(localStorage.getItem('editor-borrador')); if (b) { const base = BORRADOR_BASE(); S.borrador = { ...base, ...b, opciones: { ...base.opciones, ...(b.opciones || {}) } }; return; } } catch { }
   S.borrador = BORRADOR_BASE();
 }
 let tB;

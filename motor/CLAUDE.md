@@ -57,6 +57,13 @@ cambios, el motor te vuelve a lanzar.
 
 Al empezar, lee `salida/estado.json`, `salida/respuestas.json` (si existe) y `salida/correcciones/`.
 
+**Modo automático** (`automatico: true` en `estado.json`, en `pedido.json` → `opciones.automatico`, o una respuesta con
+`automatico: true`): Pascual no quiere esperar a aprobar. **No pongas ninguna `esperaAprobacion`**: haz corte, puestos
+4 a 7, sin muestra, render (8) y control de calidad (9) **en este mismo turno** hasta `Versión N lista`. Sé más exigente
+tú mismo en el corte (tomas repetidas, silencios, fallos), porque nadie lo revisa antes. Si llegan correcciones del
+Revisor (puesto 10), aplícalas y genera directamente la versión siguiente (render + control de calidad), sin parar en
+`revision`. Apunta en `estado.md` lo que habrías enseñado en cada parada. El resto de la tabla no cambia.
+
 | Situación | Qué haces | Parada |
 |---|---|---|
 | Sin corte todavía (puesto 2 o 3) | Puestos 2 Escucha y 3 Corte → `salida/intermedias/corte_v1.mp4` | `esperaAprobacion: { tipo: "corte", archivo: "intermedias/corte_v1.mp4", nota }` |

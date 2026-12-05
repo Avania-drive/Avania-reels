@@ -27,6 +27,7 @@ export const OPCIONES = {
   color: { titulo: 'Color de la imagen', valores: ['No tocar (conservar el HDR del móvil)', 'Aplicar LUT', 'Corrección ligera'], def: 'No tocar (conservar el HDR del móvil)' },
   subtitulos: { titulo: 'Subtítulos', valores: ['Sí', 'No'], def: 'Sí' },
   muestra: { titulo: 'Muestra antes del vídeo completo', valores: ['Sí', 'No'], def: 'Sí' },
+  paradas: { titulo: 'Paradas para aprobar', valores: ['Con paradas', 'Automático'], def: 'Con paradas' },
 };
 export const MAX_BRUTOS = 5;
 

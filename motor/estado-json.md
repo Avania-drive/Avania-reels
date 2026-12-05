@@ -30,7 +30,9 @@ La web (sala de edición y panel de pedidos) lee este archivo cada 15–20 s. Es
   "versiones": [ { "v": 1, "archivo": "finales/reel-implantes_v1.mp4" } ],
   "correccionesAplicadas": [ "Correcciones - … - v1 (2026-12-04 12-30).md" ],
   "respuestas": [ … ], "ultimaRespuesta": { … },      // los escribe la web: consérvalos tal cual
-  "muestraAntes": true, "colorOriginal": false, "brutos": 2   // los pone la web al enviar: no los cambies
+  "muestraAntes": true, "automatico": false, "colorOriginal": false, "brutos": 2   // los pone la web al enviar: no los cambies
+  // automatico: true = sin paradas (ni corte, ni muestra, ni revisión): hasta la versión lista de una vez. La web lo puede
+  // activar en una parada («Aprobar y terminar en automático»): consérvalo al reescribir el estado.
 }
 ```
 
