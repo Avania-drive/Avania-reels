@@ -36,7 +36,7 @@ async function api(url, opt = {}, intento = 0) {
 }
 const espera = ms => new Promise(r => setTimeout(r, ms));
 const q = s => s.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-const CAMPOS = 'id,name,mimeType,size,modifiedTime,parents,thumbnailLink,videoMediaMetadata,webViewLink,capabilities(canAddChildren,canEdit)';
+const CAMPOS = 'id,name,mimeType,size,modifiedTime,parents,thumbnailLink,videoMediaMetadata,webViewLink,trashed,capabilities(canAddChildren,canEdit)';
 
 export async function info(id) {
   return (await api(`${API}/files/${id}?fields=${CAMPOS}&supportsAllDrives=true`)).json();
@@ -103,6 +103,29 @@ export async function mover(id, deCarpeta, aCarpeta) {
 }
 export async function renombrar(id, nombre) {
   return (await api(`${API}/files/${id}?fields=id,name&supportsAllDrives=true`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: nombre }) })).json();
+}
+// ───────── Borrar para siempre (eliminar pedido; no pasa por la papelera) ─────────
+export async function borrarParaSiempre(id) {
+  try { await api(`${API}/files/${id}?supportsAllDrives=true`, { method: 'DELETE' }); }
+  catch (e) { if (e.status !== 404) throw e; }   // ya no estaba
+}
+// Hijos de una carpeta, también los que están en la papelera
+export async function listarConPapelera(padre) {
+  const out = []; let pt = '';
+  do {
+    const u = `${API}/files?q=${encodeURIComponent(`'${padre}' in parents`)}&fields=nextPageToken,files(id,name,mimeType,size,trashed)&pageSize=500&supportsAllDrives=true&includeItemsFromAllDrives=true${pt ? '&pageToken=' + pt : ''}`;
+    const d = await (await api(u)).json(); out.push(...d.files); pt = d.nextPageToken;
+  } while (pt);
+  return out;
+}
+// Todo lo que hay dentro de una carpeta (con subcarpetas y papelera): { archivos, carpetas, bytes, papelera, lista }
+export async function arbol(id, acc = { archivos: 0, carpetas: 0, bytes: 0, papelera: 0, lista: [] }, prof = 0) {
+  for (const f of await listarConPapelera(id)) {
+    if (f.trashed) acc.papelera++;
+    if (f.mimeType === CARPETA) { acc.carpetas++; if (prof < 6) await arbol(f.id, acc, prof + 1); }
+    else { acc.archivos++; acc.bytes += +f.size || 0; if (acc.lista.length < 400) acc.lista.push(f); }
+  }
+  return acc;
 }
 export async function aPapelera(id) {
   return (await api(`${API}/files/${id}?supportsAllDrives=true`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) })).json();

@@ -215,7 +215,22 @@ function avisoNube() {
 // Lo que había solo en este navegador (por ejemplo, revisiones de antes de existir el servidor) se sube al abrir el Revisor.
 // El servidor se queda con la más reciente.
 async function subirLocales() {
-  try { for (const r of await db.all('videos')) if (r?.id && Array.isArray(r.anotaciones)) nube.subir(r); await nube.vaciar(); } catch { }
+  // Las borradas en otro ordenador (o al eliminar su pedido en el Editor) se quitan también de aquí, con capturas y onda;
+  // así no queda copia y no se vuelven a subir. Si aquí hay cambios posteriores al borrado, se respetan.
+  let fuera = new Map(), quitadas = 0; try { fuera = await nube.borradas(); } catch { }
+  try {
+    for (const r of await db.all('videos')) {
+      if (!r?.id || !Array.isArray(r.anotaciones)) continue;
+      if (fuera.has(r.id) && (+r.actualizado || 0) <= fuera.get(r.id)) { await quitarLocal(r); quitadas++; continue; }
+      nube.subir(r);
+    }
+    if (quitadas) pintarRecientes();
+    await nube.vaciar();
+  } catch { }
+}
+async function quitarLocal(r) {
+  for (const a of r.anotaciones || []) await db.del('capturas', a.id);
+  await db.del('videos', r.id); await db.del('ondas', r.id); await db.del('accesos', r.id);
 }
 // Capturas que faltan (revisión hecha en otro ordenador): se sacan del vídeo, en su tiempo, sin parar al usuario.
 let tareaCapturas = 0;
@@ -257,6 +272,8 @@ async function abrirArchivo(file, handle) {
   let rec = await db.get('videos', id);
   // ¿Está en el servidor una versión más reciente (hecha en otro ordenador)?
   const enNube = await nube.leer(id);
+  // Borrada en otro ordenador o al eliminar su pedido: la copia de este navegador también se va (si no tiene cambios posteriores)
+  if (rec && enNube?.borrado && (rec.actualizado || 0) <= (enNube.borradoEn || 0)) { await quitarLocal(rec); rec = null; }
   if (enNube?.revision && (!rec || (enNube.revision.actualizado || 0) > (rec.actualizado || 0))) {
     rec = enNube.revision;
     await db.put('videos', structuredClone(rec)).catch(() => { });

@@ -56,6 +56,13 @@ export async function vaciar({ alSalir = false } = {}) {
   poner(pendientes.size ? 'subiendo' : 'ok');
 }
 
+/** Revisiones borradas en el servidor (por quien sea, también al eliminar un pedido): Map id → cuándo. */
+export async function borradas() {
+  const r = await fetch(`${API}?borradas=1`, { cache: 'no-store' });
+  if (!r.ok) throw new Error('servidor ' + r.status);
+  return new Map((await r.json()).borradas || []);
+}
+
 export async function borrar(id) {
   pendientes.delete(id);
   try { await fetch(`${API}/${encodeURIComponent(id)}`, { method: 'DELETE' }); } catch { }

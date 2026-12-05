@@ -337,3 +337,12 @@ html.ed-sencillo .icono3d *, html.ed-sencillo .mIC2 > span { animation: none !im
 .ed-equipos { display: grid; gap: 8px; margin: 10px 0; }
 .ed-equipo { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 13.5px; line-height: 1.5; }
 .ed-equipo > div { min-width: 0; }
+
+/* Eliminar pedido cancelado (5-dic): botón rojo y lista de lo que se borra */
+.btn.peligro:not(.ghost) { background: var(--danger, #b91c1c); border-color: var(--danger, #b91c1c); color: #fff; }
+.btn.peligro:not(.ghost):disabled { opacity: .45; }
+.elim-tit { margin: 6px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.elim-lista { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; }
+.elim-lista li { overflow-wrap: anywhere; }
+.ed-dlg label.elim-ok { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-top: 4px; }
+.ed-dlg label.elim-ok input { width: auto; }

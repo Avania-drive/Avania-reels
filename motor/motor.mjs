@@ -211,7 +211,7 @@ async function atender() {
       const av = leer(ruta, null);
       // Avisos repetidos del mismo pedido y tipo (doble clic): se atienden de una vez
       const iguales = lista.filter(f => { const o = leer(path.join(COLA, f), {}); return av && o.pedido === av.pedido && o.tipo === av.tipo; });
-      if (av?.tipo !== 'cancelar' && cancelado(av)) {   // pedido cancelado: sus avisos se descartan (menos el de limpiar)
+      if (av?.tipo !== 'cancelar' && av?.tipo !== 'eliminar' && cancelado(av)) {   // pedido cancelado: sus avisos se descartan (menos los de limpiar)
         for (const f of iguales) fs.rmSync(path.join(COLA, f), { force: true });
         await registrar(`${hora()} · ${av.pedido} · aviso descartado (pedido cancelado)`); continue;
       }
@@ -236,7 +236,7 @@ async function atender() {
         if (bien) fs.rmSync(r, { force: true }); else if (fs.existsSync(r)) fs.renameSync(r, path.join(FALLIDOS, f));
       }
       const min = Math.max(1, Math.round((Date.now() - t0) / 60e3));
-      const linea = `${hora()} · ${av?.pedido || nombre} · ${({ pedido: 'pedido nuevo', aprobacion: 'aprobación', correcciones: 'correcciones', reintentar: 'reintento', revisar: 'revisión de pendientes', cancelar: 'cancelado: limpieza' })[av?.tipo] || av?.tipo} · ${bien ? 'bien' : 'MAL'} (${min} min)${texto ? ' · ' + texto : ''}`;
+      const linea = `${hora()} · ${av?.pedido || nombre} · ${({ pedido: 'pedido nuevo', aprobacion: 'aprobación', correcciones: 'correcciones', reintentar: 'reintento', revisar: 'revisión de pendientes', cancelar: 'cancelado: limpieza', eliminar: 'eliminado: rastros borrados' })[av?.tipo] || av?.tipo} · ${bien ? 'bien' : 'MAL'} (${min} min)${texto ? ' · ' + texto : ''}`;
       await registrar(linea);
       escribir(F_ULTIMO, { cuando: ahora(), pedido: av?.pedido || null, tipo: av?.tipo || null, bien, texto });
       if (EQUIPO) await alServidor('/ultimo', { trabajando: null, ultimo: { pedido: av?.pedido, tipo: av?.tipo, bien, texto } }).catch(() => {});
@@ -268,6 +268,7 @@ const ORDENES = {
 async function atenderAviso(av) {
   if (av.tipo === 'revisar') return revisarPendientes();
   if (av.tipo === 'cancelar') return limpiarCancelado(av);
+  if (av.tipo === 'eliminar') return limpiarEliminado(av);
   if (!ORDENES[av.tipo]) throw new Error('tipo de aviso desconocido: ' + av.tipo);
   const A = await ajustes();
   const pedidos = await A.carpeta('pedidos');
@@ -361,6 +362,13 @@ async function limpiarCancelado(av) {
     await marcarCancelado(av).catch(() => {});
   }
   return hechos.join(' · ') || 'nada que limpiar en este equipo';
+}
+
+// Pedido eliminado desde la web (5-dic): solo queda borrar la carpeta de trabajo de este equipo. Drive lo borra la web.
+async function limpiarEliminado(av) {
+  const W = path.join(PEDIDOS, seguro(av.pedido));
+  if (W.startsWith(PEDIDOS + path.sep) && fs.existsSync(W)) { fs.rmSync(W, { recursive: true, force: true }); return 'carpeta de trabajo borrada'; }
+  return 'nada que borrar en este equipo';
 }
 
 async function marcarCancelado(av) {

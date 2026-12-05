@@ -348,6 +348,44 @@ http.createServer(async (req, res) => {
       }
       return json(res, 200, { ok: true, quitados });
     }
+    // Eliminar un pedido cancelado y todos sus rastros fuera de Drive (Pascual, 5-dic). Drive lo borra la web con el permiso del usuario.
+    // GET = qué hay (para la confirmación) · POST = borrar: colas, destinos, cancelados, revisiones del Revisor y aviso «eliminar»
+    // a cada motor (servidor y Macs) para que borren su carpeta de trabajo.
+    if (p === '/eliminar') {
+      const a = req.method === 'POST' ? await cuerpo(req, 4096) : Object.fromEntries(url.searchParams);
+      const pedido = String(a.pedido || ''), salidaId = /^[\w-]{10,100}$/.test(String(a.carpetaSalida || '')) ? String(a.carpetaSalida) : '';
+      if (!/^[\w .\-áéíóúñÁÉÍÓÚÑ]{1,140}$/.test(pedido)) return json(res, 400, { ok: false });
+      const c = leer(F_CANCELADOS, {});
+      const cancelado = !!(c[pedido] || (salidaId && c['s:' + salidaId]));
+      const esDe = av => av && (av.pedido === pedido || (salidaId && av.carpetaSalida === salidaId));
+      const dirs = [...colas().map(colaDe), ...['avisos-en-espera', 'avisos-fallidos'].map(d => path.join(DIR, d))];
+      const enColas = [];
+      for (const dir of dirs) { let l = []; try { l = fs.readdirSync(dir).filter(x => x.endsWith('.json')); } catch { } for (const f of l) if (esDe(leer(path.join(dir, f), null))) enColas.push(path.join(dir, f)); }
+      let sql = null; try { sql = await base(); } catch { }
+      const revs = sql && salidaId ? await sql`select id from revisiones where not borrado and datos->'pedido'->>'salidaId' = ${salidaId}` : [];
+      const eqs = listaEquipos();
+      if (req.method === 'GET') return json(res, 200, { ok: true, cancelado, revisiones: revs.length, avisos: enColas.length, sinBase: !sql,
+        equipos: Object.entries(eqs).map(([id, e]) => ({ id, nombre: e.nombre, conectado: !!vivos.get(id)?.res })) });
+      if (req.method !== 'POST') return json(res, 405, { ok: false });
+      if (!cancelado) return json(res, 409, { ok: false, error: 'Solo se pueden eliminar pedidos cancelados. Cancélalo primero.' });
+      for (const f of enColas) fs.rmSync(f, { force: true });
+      // Revisiones del Revisor: se vacían y quedan marcadas como borradas (así ningún navegador las vuelve a subir y cada uno borra su copia)
+      if (revs.length) await sql`update revisiones set datos = '{}'::jsonb, borrado = true, actualizado = ${Date.now()}, cambiado = now(), usuario = ${usuario || null} where id in ${sql(revs.map(r => r.id))}`;
+      const d = leer(F_DESTINOS, {}); delete d[pedido]; if (salidaId) delete d['s:' + salidaId]; escribir(F_DESTINOS, d);
+      { const c2 = leer(F_CANCELADOS, {}); delete c2[pedido]; if (salidaId) delete c2['s:' + salidaId]; escribir(F_CANCELADOS, c2); }
+      for (const f of [F_ULTIMOS, path.join(DIR, 'motor-ultimo.json'), path.join(DIR, 'motor-ultimo-mac.json')]) {
+        const x = leer(f, null); if (!x) continue;
+        if (x.pedido === pedido) fs.rmSync(f, { force: true });
+        else if (f === F_ULTIMOS) { let cambia = false; for (const k of Object.keys(x)) if (x[k]?.pedido === pedido) { delete x[k]; cambia = true; } if (cambia) escribir(f, x); }
+      }
+      const cuando = new Date().toISOString();
+      for (const m of colas()) {
+        fs.mkdirSync(colaDe(m), { recursive: true });
+        escribir(path.join(colaDe(m), nombreAviso()), { tipo: 'eliminar', pedido, carpetaSalida: salidaId, usuario, cuando });
+        if (m !== 'servidor') mandarA(m);
+      }
+      return json(res, 200, { ok: true, revisiones: revs.length, avisos: enColas.length, equipos: Object.values(eqs).map(e => e.nombre) });
+    }
     // Cambiar de motor un pedido (servidor ↔ un Mac): lo que esperaba en la otra cola pasa a esta
     if (p === '/destino' && req.method === 'POST') {
       const a = await cuerpo(req, 4096);
@@ -396,6 +434,11 @@ http.createServer(async (req, res) => {
       encolar({ tipo: 'correcciones', pedido: String(d.pedido || '').slice(0, 140), carpetaSalida: salidaId, usuario, cuando: new Date().toISOString() });
       return json(res, 200, { ok: true });
     }
+    if (p === '/revisiones' && req.method === 'GET' && url.searchParams.has('borradas')) {
+      const sql = await base();
+      const filas = await sql`select id, actualizado from revisiones where borrado order by cambiado desc limit 2000`;
+      return json(res, 200, { ok: true, borradas: filas.map(r => [r.id, Number(r.actualizado)]) });
+    }
     if (p === '/revisiones' && req.method === 'GET') {
       const sql = await base();
       const filas = await sql`select id, datos, actualizado, borrado from revisiones where not borrado order by actualizado desc limit 200`;
@@ -408,7 +451,7 @@ http.createServer(async (req, res) => {
       const sql = await base();
       if (req.method === 'GET') {
         const [r] = await sql`select datos, actualizado, borrado from revisiones where id = ${id}`;
-        return json(res, 200, { ok: true, revision: r && !r.borrado ? { ...r.datos, actualizado: Number(r.actualizado) } : null, borrado: !!r?.borrado });
+        return json(res, 200, { ok: true, revision: r && !r.borrado ? { ...r.datos, actualizado: Number(r.actualizado) } : null, borrado: !!r?.borrado, borradoEn: r?.borrado ? Number(r.actualizado) : null });
       }
       if (req.method === 'PUT') {
         const d = await cuerpo(req, 3_500_000);

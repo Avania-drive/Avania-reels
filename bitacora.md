@@ -176,3 +176,21 @@
   (secretos, en archivos solo de root), colas del motor (las vigila el motor) y pedidos (viven en Drive).
 - Probado con dos navegadores (escritorio 1360 y móvil 390) contra la base real con una copia aparte del servicio,
   5 de 5, sin errores; datos de prueba borrados.
+
+## 5-dic · Eliminar un pedido cancelado (sin dejar rastro)
+- Pascual: los pedidos cancelados se quedaban para siempre y no había forma de quitarlos; quiere borrarlos con todo lo
+  que usaron, sin que quede nada en caché, y que antes de borrar se le pida confirmación de lo que se va a borrar.
+- En la sala de un pedido **cancelado** sale «Eliminar pedido» (en los demás no; antes hay que cancelarlo). Primero hace
+  inventario y lo enseña: carpeta de salida (estado, muestras, intermedias, finales, correcciones), carpeta del pedido,
+  brutos subidos (con su tamaño en GB), avisos de Drive, lo que guarda el servidor (cola, destino, cancelado), revisiones
+  del Revisor, carpeta de trabajo de cada motor y lo de este navegador. Hay que marcar «Entiendo que se borra todo» para
+  activar «Borrar todo para siempre». **No va a la papelera de Drive: no se puede recuperar.**
+- Seguridad: solo borra una carpeta si es de este pedido (la salida por su `pedido.json`; pedido y brutos porque se llaman
+  como el pedido). Los brutos elegidos desde otra carpeta de Drive no se tocan. El servidor rechaza eliminar un pedido
+  que no esté cancelado.
+- Servidor (`/editor/api/eliminar`): quita los avisos de todas las colas, destino y cancelado, vacía las revisiones del
+  Revisor de ese pedido (quedan como borradas) y manda el aviso `eliminar` a cada motor (servidor y Macs), que borra su
+  carpeta de trabajo. El Revisor, al abrirse en cualquier ordenador, borra sus copias de revisiones borradas (con
+  capturas y forma de onda) y no las vuelve a subir; si una se rehízo después, se respeta.
+- Probado en Chromium (1360 y 390) con Drive de mentira, 36 de 36; revisiones contra la base real con filas de prueba
+  (borradas al acabar); limpieza del Revisor en los dos tamaños.

@@ -86,7 +86,7 @@ export async function vistaDetalle(caja, id) {
       <h1>${esc(p.nombre)}</h1><p class="muted">${esc(p.cliente)} · ${esc(p.estilo || '')} · enviado ${new Date(p.enviado).toLocaleString('es-ES')}</p>
       <p class="sala-motor" id="tMotor"></p>
       <div class="sala-tiempos"><span>Tiempo: <b id="tTrans">—</b></span><span>Falta (estimado): <b id="tFalta">—</b></span><span class="pe-est" id="tEstado">—</span><span class="muted peq" id="tRetraso"></span></div>
-      <div class="fila"><button type="button" class="btn ghost" id="bDup">Duplicar pedido</button><button type="button" class="btn ghost" id="bReint" hidden>Reintentar</button><label class="sel-motor" id="lMotor" hidden>Editar en <select id="sMotor"></select></label><button type="button" class="btn ghost peligro" id="bCancelar" hidden>Cancelar pedido</button><a class="btn ghost" id="bCarpeta" target="_blank" rel="noopener" href="https://drive.google.com/drive/folders/${esc(p.salidaId)}">Abrir la carpeta en Drive</a></div>
+      <div class="fila"><button type="button" class="btn ghost" id="bDup">Duplicar pedido</button><button type="button" class="btn ghost" id="bReint" hidden>Reintentar</button><label class="sel-motor" id="lMotor" hidden>Editar en <select id="sMotor"></select></label><button type="button" class="btn ghost peligro" id="bCancelar" hidden>Cancelar pedido</button><button type="button" class="btn peligro" id="bEliminar" hidden>Eliminar pedido</button><a class="btn ghost" id="bCarpeta" target="_blank" rel="noopener" href="https://drive.google.com/drive/folders/${esc(p.salidaId)}">Abrir la carpeta en Drive</a></div>
     </div>
     <div id="tuTurno"></div>
     <div class="sala" id="sala"></div>
@@ -120,6 +120,7 @@ export async function vistaDetalle(caja, id) {
     $('#tMotor').innerHTML = cancel ? '<span class="muted">Pedido cancelado. Para retomarlo, «Duplicar pedido».</span>' : !hay && !eq ? '' : !eq ? 'Se edita en el <b>servidor</b>.'
       : `Se edita en <b>${esc(eq.nombre)}</b> <span class="punto ${eq.conectado ? 'on' : ''}"></span> ${eq.conectado ? (eq.trabajando === p.id ? 'trabajando en este pedido' : 'conectado') : '<span class="pe-aviso">no está conectado: el pedido espera a que se encienda (o pásalo a otro equipo)</span>'}`;
     $('#bCancelar').hidden = cancel;
+    $('#bEliminar').hidden = !cancel;
   }
   // Cancelar: el motor deja el pedido (si estaba editando, se para); los brutos y lo hecho se quedan en Drive
   $('#bCancelar').onclick = async () => {
@@ -142,6 +143,95 @@ export async function vistaDetalle(caja, id) {
       aviso('Pedido cancelado. El motor borra ahora sus archivos temporales.', 'ok', 7000); await cargar();
     } catch (er) { fallo(er); b.disabled = false; }
   };
+  // Eliminar (solo cancelados, Pascual 5-dic): primero se hace inventario y se enseña; nada se borra sin confirmar.
+  $('#bEliminar').onclick = async () => {
+    const b = $('#bEliminar'); b.disabled = true; const txt = b.textContent; b.textContent = 'Mirando qué hay…';
+    try { const inv = await inventario(); b.textContent = txt; b.disabled = false; confirmarEliminar(inv); }
+    catch (er) { b.textContent = txt; b.disabled = false; fallo(er); }
+  };
+  async function inventario() {
+    const vacio = () => ({ archivos: 0, carpetas: 0, bytes: 0, papelera: 0, lista: [] });
+    // pedido.json de la salida: dónde están los brutos y la carpeta del pedido
+    const pj = await D.hijo(p.salidaId, 'pedido.json').catch(() => null);
+    const pedido = pj ? await D.leerJSON(pj.id).catch(() => ({})) : {};
+    if (pedido.id && pedido.id !== p.id) throw new Error('La carpeta de salida no es de este pedido. No borro nada; avísame y lo miro.');
+    const carpetas = [];
+    // Solo se borra una carpeta si es de verdad la de este pedido (salida: su pedido.json; pedido y brutos: se llaman como el pedido)
+    const sal = await D.info(p.salidaId).catch(() => null);
+    if (sal && !sal.trashed) carpetas.push({ id: sal.id, que: 'Carpeta de salida en Drive', nombre: sal.name, detalle: 'estado, muestras, intermedias, versiones finales y correcciones', ...(await D.arbol(sal.id)) });
+    for (const [id, que, detalle] of [[pedido.rutas?.pedidoCarpetaId || p.pedidoCarpetaId, 'Carpeta del pedido', 'pedido.json y pedido.md'], [pedido.rutas?.brutosCarpetaId, 'Brutos subidos', 'los vídeos originales que subiste para este pedido']]) {
+      if (!id || carpetas.some(c => c.id === id)) continue;
+      const f = await D.info(id).catch(() => null);
+      if (f && f.name === p.id) carpetas.push({ id, que, nombre: f.name, detalle, ...(await D.arbol(id)) });
+    }
+    // Avisos del pedido en «avisos» de Drive
+    let avisos = [];
+    try { const av = await D.hijo(await carpeta('pedidos'), 'avisos', true); if (av) avisos = (await D.listarConPapelera(av.id)).filter(f => f.name === p.id + '.json' || f.name.startsWith(p.id + ' ')); } catch { }
+    const r = await fetch(`/editor/api/eliminar?pedido=${encodeURIComponent(p.id)}&carpetaSalida=${encodeURIComponent(p.salidaId)}`, { cache: 'no-store' });
+    const srv = r.ok ? await r.json() : null;
+    if (!srv) throw new Error('No he podido preguntar al servidor qué guarda de este pedido. Vuelve a intentarlo.');
+    if (!srv.cancelado) throw new Error('El servidor no tiene este pedido como cancelado. Cancélalo primero.');
+    return { carpetas, avisos, srv, vacio };
+  }
+  const gb = n => n >= 1e9 ? (n / 1e9).toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' GB' : (n < 1e6 ? 'menos de 1 MB' : Math.round(n / 1e6).toLocaleString('es-ES') + ' MB');
+  function confirmarEliminar({ carpetas, avisos, srv }) {
+    const dlg = $('#dlg'), form = $('#dlgForm');
+    const total = carpetas.reduce((a, c) => a + c.bytes, 0), nArch = carpetas.reduce((a, c) => a + c.archivos, 0);
+    const li = (t, d) => `<li><b>${t}</b>${d ? `<span class="muted"> · ${d}</span>` : ''}</li>`;
+    const enDrive = carpetas.map(c => li(`${esc(c.que)}: «${esc(c.nombre)}»`, `${c.archivos} archivo(s)${c.bytes ? ', ' + gb(c.bytes) : ''}${c.papelera ? `, ${c.papelera} ya en la papelera` : ''} — ${esc(c.detalle)}`)).join('')
+      + (avisos.length ? li(`${avisos.length} aviso(s) del pedido`, 'en «02 Pedidos/avisos»') : '');
+    const eqs = srv.equipos || [];
+    const fuera = li('Lo que guarda el servidor de AVANIA', `${srv.avisos} aviso(s) en cola, a qué equipo iba y que estaba cancelado`)
+      + li(srv.revisiones ? `${srv.revisiones} revisión(es) del Revisor` : 'Revisiones del Revisor', srv.revisiones ? 'marcas y textos; también se borran de cada navegador la próxima vez que abra el Revisor' : 'no hay ninguna de este pedido')
+      + li('Carpeta de trabajo del motor', `en el servidor${eqs.length ? ' y en ' + eqs.map(e => `«${esc(e.nombre)}»${e.conectado ? '' : ' (cuando se conecte)'}`).join(', ') : ''}: copias de los brutos, transcripción y recortes`)
+      + li('Este navegador', 'subidas a medias y avisos de versiones vistas');
+    form.innerHTML = `
+      <h2>¿Eliminar «${esc(p.nombre)}» para siempre?</h2>
+      <p class="muted">Se borra todo lo que queda de este pedido${total ? ` (${nArch} archivo(s), ${gb(total)} en Drive)` : ''}. <b>No va a la papelera: no se puede recuperar.</b></p>
+      <h3 class="elim-tit">En Google Drive</h3><ul class="elim-lista">${enDrive || li('Nada', 'ya no queda nada de este pedido en Drive')}</ul>
+      <h3 class="elim-tit">Fuera de Drive</h3><ul class="elim-lista">${fuera}</ul>
+      ${srv.sinBase ? '<p class="pe-aviso">Ahora mismo no llego a la base de revisiones: las del Revisor no se pueden borrar. Mejor inténtalo en un rato.</p>' : ''}
+      <label class="elim-ok"><input type="checkbox" id="eSi"> Entiendo que se borra todo y no se puede deshacer</label>
+      <div class="dlg-pie"><button value="no" class="btn ghost">No, dejarlo</button><button type="button" class="btn peligro" id="eBorrar" disabled>Borrar todo para siempre</button></div>`;
+    $('#eSi', form).onchange = ev => { $('#eBorrar', form).disabled = !ev.target.checked; };
+    $('#eBorrar', form).onclick = async () => {
+      const bt = $('#eBorrar', form); bt.disabled = true; bt.textContent = 'Borrando…';
+      try { const fallos = await eliminar({ carpetas, avisos }); dlg.close(); quitarDelIndice(fallos); }
+      catch (er) { fallo(er); bt.textContent = 'Borrar todo para siempre'; bt.disabled = false; }
+    };
+    dlg.showModal();
+  }
+  async function eliminar({ carpetas, avisos }) {
+    // 1) Servidor: colas, destino, cancelado, revisiones del Revisor y aviso «eliminar» a cada motor
+    const r = await fetch('/editor/api/eliminar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pedido: p.id, carpetaSalida: p.salidaId }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'El servidor no ha podido borrar su parte. No he tocado Drive.');
+    // 2) Drive, para siempre: primero lo que ya estaba en la papelera dentro de cada carpeta, luego las carpetas y los avisos
+    const fallos = [];
+    for (const c of carpetas) {
+      for (const f of c.lista.filter(x => x.trashed)) await D.borrarParaSiempre(f.id).catch(() => {});
+      for (const f of await D.listarConPapelera(c.id).catch(() => [])) if (f.trashed) await D.borrarParaSiempre(f.id).catch(() => {});
+      await D.borrarParaSiempre(c.id).catch(() => fallos.push(c.que));
+    }
+    for (const f of avisos) await D.borrarParaSiempre(f.id).catch(() => {});
+    // 3) Este navegador
+    try {
+      const brutos = carpetas.find(c => c.que === 'Brutos subidos')?.id;
+      for (const k of Object.keys(localStorage)) if (brutos && k.startsWith(`editor-subida:${brutos}:`)) localStorage.removeItem(k);
+      const vistos = JSON.parse(localStorage.getItem('editor-celebrados') || '[]');
+      localStorage.setItem('editor-celebrados', JSON.stringify(vistos.filter(k => !k.startsWith(p.id + ':'))));
+      const ult = JSON.parse(localStorage.getItem('editor-ultimo-pedido') || 'null');
+      if (ult?.id === p.id) localStorage.removeItem('editor-ultimo-pedido');
+    } catch { }
+    delete S.estados[p.id];
+    return fallos;
+  }
+  async function quitarDelIndice(fallos) {
+    try { const l = (await leerIndice()).filter(x => x.id !== p.id); await D.guardarArchivo(S.raiz, INDICE, { version: 1, pedidos: l }); S.pedidos = l; }
+    catch { S.pedidos = S.pedidos.filter(x => x.id !== p.id); }
+    aviso(fallos.length ? `Pedido eliminado, pero Drive no me ha dejado borrar: ${fallos.join(', ')}. Bórralo a mano desde Drive.` : 'Pedido eliminado. No queda nada de él.', fallos.length ? 'error' : 'ok', 9000);
+    ir('pedidos');
+  }
   async function avisar(tipo) {
     await fetch('/editor/api/aviso', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo, pedido: p.id, carpetaSalida: p.salidaId }) });
     try { const av = await D.asegurarCarpeta(await (await import('./estado.js')).carpeta('pedidos'), 'avisos'); await D.guardarArchivo(av.id, `${p.id} ${tipo} ${Date.now()}.json`, { tipo, pedido: p.id, salidaId: p.salidaId, cuando: new Date().toISOString() }, 'application/json', null); } catch { }

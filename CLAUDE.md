@@ -71,6 +71,10 @@ vídeo y la web enseña la «sala de edición» (10 puestos; el 10, «Actualizar
 - Cancelar: `/editor/api/cancelar` → `cancelados.json` (el motor del servidor lo vigila con `fs.watch` y para a Claude
   matando su grupo de procesos; los Mac reciben el evento `cancelar`) + aviso `cancelar` a cada motor, que borra su carpeta
   de trabajo; las `intermedias/` de Drive van a la papelera. Brutos y finales no se tocan.
+- Eliminar (5-dic, solo cancelados): botón en la sala → inventario y confirmación → `POST /editor/api/eliminar` (colas,
+  destinos, cancelados, revisiones del Revisor vaciadas y marcadas como borradas, aviso `eliminar` a cada motor, que borra
+  su carpeta de trabajo) → la web borra **para siempre** en Drive salida, carpeta del pedido, brutos y avisos y lo quita de
+  `pedidos.json`. El Revisor borra sus copias locales de las revisiones borradas (`/revisiones?borradas=1`).
 
 - Mismo `motor/motor.mjs` en «modo equipo» (existe `~/AvaniaReels/.motor/equipo.json`): `avania-reels-motor escuchar`
   (launchd `com.avania.reels-motor`, KeepAlive) abre una conexión SSE a `/editor/equipo/escuchar` y recibe los avisos de
