@@ -5,6 +5,7 @@ import { analizar, tam, dur, esVideo } from './brutos.js';
 import { S, $, $$, esc, uid, slug, hoy, aviso, fallo, carpeta, guardarBorrador, nuevoBorrador, estilo, paleta, guardarClientes, equipos, equipo } from './estado.js';
 import { ir, elegirCarpeta, avisoSinDrive } from './main.js';
 import * as PL from './plantillas.js';
+import { seguimiento } from '/js/seguimiento.js';
 
 const RT = new Map();   // uid → { file, estado, cargado, total, vel, ctrl }   (brutos y recursos del tutorial)
 // ¿Es un tutorial? (estilo R11 como principal o complemento)
@@ -556,6 +557,7 @@ async function enviarYa() {
   const falta = queFalta();
   if (falta.length) return aviso('Antes de enviar falta: ' + falta.join(', ') + '.', 'error', 9000);
   const btn = $('#bEnviar'); btn.disabled = true; btn.textContent = 'Enviando…';
+  const sg = seguimiento({ titulo: `Enviar «${B().datos.nombre.trim()}»`, pasos: ['Crear las carpetas en Drive', 'Guardar el pedido (pedido.json, ficha y estado)'] });
   try {
     const b = B();
     if (!b.id) b.id = `${hoy()} ${slug(b.datos.nombre)}-${uid().slice(-4)}`;
@@ -585,13 +587,17 @@ async function enviarYa() {
     const carpetaPedido = await D.crearCarpeta(pendientes.id, b.id);
     const rutas = { salidaId: salida.id, salidaRuta, pedidoCarpetaId: carpetaPedido.id, brutosCarpetaId: b.carpetaBrutos || null };
     const p = pedidoJSON(b, rutas);
+    sg.paso(0, 'ok');
     await D.guardarArchivo(carpetaPedido.id, 'pedido.json', p, 'application/json', null);
     await D.guardarArchivo(carpetaPedido.id, 'pedido.md', pedidoMD(p), 'text/markdown', null);
     const est = { version: 1, pedido: b.id, cliente: p.cliente, nombre: p.nombre, estado: 'Pendiente', puestoActivo: 0, puestos: {}, esperaAprobacion: null, error: null, enviado: p.enviado, actualizado: p.enviado, versiones: [], respuestas: [], muestraAntes: p.opciones.muestraAntes, automatico: !!p.opciones.automatico, colorOriginal: /No tocar/.test(p.opciones.colorImagen), brutos: p.brutos.length };
     await D.guardarArchivo(salida.id, 'estado.json', est, 'application/json', null);
     await D.guardarArchivo(salida.id, 'pedido.json', p, 'application/json', null);
     await D.guardarArchivo(avisos.id, `${b.id}.json`, { tipo: 'pedido', pedido: b.id, salidaId: salida.id, cuando: p.enviado }, 'application/json', null);
-    await fetch('/editor/api/aviso', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo: 'pedido', pedido: b.id, carpetaSalida: salida.id, motor: p.motor }) });
+    sg.paso(1, 'ok');
+    const rAv = await fetch('/editor/api/aviso', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo: 'pedido', pedido: b.id, carpetaSalida: salida.id, motor: p.motor }) });
+    const dAv = await rAv.json().catch(() => ({}));
+    sg.seguirMotor({ pedido: b.id, salidaId: salida.id, aviso: dAv.aviso, tipo: 'pedido' });
     // Índice de pedidos (para el panel)
     const { anotarPedido } = await import('./pedidos.js');
     await anotarPedido({ id: b.id, cliente: p.cliente, nombre: p.nombre, enviado: p.enviado, salidaId: salida.id, pedidoCarpetaId: carpetaPedido.id, carpetaTutorial: p.tutorial?.carpetaId || null, motor: p.motor, brutosMac: p.brutos.find(x => x.mac)?.equipo || null, estilo: [p.estilo.principal, ...p.estilo.complementos].join(' + ') });
@@ -599,7 +605,7 @@ async function enviarYa() {
     nuevoBorrador(); RT.clear();
     { const e = equipo(p.motor); aviso(e && !e.conectado ? `Pedido enviado a «${e.nombre}». Empezará en cuanto se conecte.` : `Pedido enviado${e ? ` a «${e.nombre}»` : ''}. El motor empieza en cuanto recibe el aviso (normalmente en menos de un minuto).`, 'ok', 9000); }
     ir('pedido/' + encodeURIComponent(b.id));
-  } catch (e) { fallo(e); btn.disabled = false; btn.textContent = 'Enviar a edición'; }
+  } catch (e) { sg.terminar('mal', e.message); fallo(e); btn.disabled = false; btn.textContent = 'Enviar a edición'; }
 }
 
 export function duplicar(p) {

@@ -281,3 +281,26 @@
   dicen qué plantilla lleva y si va con cambios.
 - Probado en Chromium (1360 y 390), con el servidor de ajustes simulado y un segundo ordenador: 18 de 18; tutoriales
   29 de 29 y automático 18 de 18 siguen bien.
+
+## 6-dic · Seguimiento de cada acción (para no quedarse a ciegas)
+- Pascual: al devolver la revisión desde el Revisor al Editor no se sabía si había llegado, si se estaba cargando o si se
+  había quedado parada; lo mismo en muchas otras acciones. Ahora cada acción abre un **panel de seguimiento** abajo a la
+  derecha con sus pasos y el estado de cada uno (en espera, en marcha, hecho, aviso, fallo).
+- Acciones con seguimiento: «Enviar al pedido» del Revisor, responder en la sala (Generar, Pedir cambios, aprobar), enviar
+  un pedido nuevo, Reintentar, Cancelar; los botones de Ajustes y Duplicar se quedan «ocupados» mientras trabajan.
+- Pasos del motor: «Aviso al motor» (en la cola del servidor o del Mac, cuántos tiene delante, motor en pausa o Mac
+  desconectado), «El motor lo recoge» y «Trabajando» (puesto, línea y %). Termina en verde con «Versión N lista» o en la
+  siguiente parada, y en rojo si el motor falla o el pedido se cancela. Enlace «Ver el pedido».
+- El panel sigue al recargar y se ve tanto en el Revisor como en el Editor (`app/js/seguimiento.js`, guardado en el
+  navegador). Servidor: `GET /editor/api/seguimiento` junta la cola, el motor y el `estado.json` de Drive; el motor del
+  servidor apunta en `motor-trabajando.json` qué está haciendo.
+
+## 6-dic · Visor de la revisión actualizada
+- Pascual: en la parada «revisión actualizada» las correcciones se veían con un icono muy pequeño y no se podía saber si
+  estaban bien. Ahora: el vídeo de la revisión al lado de las correcciones, cada una en una tarjeta con «✓ Hecha» o
+  «! Sin hacer» en grande, la nota del motor y «▶ Ver en el vídeo», que salta a ese momento (1,5 s antes) y lo reproduce.
+  Mientras suena se marca la corrección que se está viendo. Resumen arriba: N hechas, N sin hacer.
+- Motor: el vídeo de la revisión (`intermedias/revision_v<n>.mp4`) pasa a ser obligatorio y cada punto lleva
+  `tiempoPrevia` (dónde se ve en ese vídeo, que con los cortes puede cambiar); sin él, el salto es aproximado.
+- Probado en Chromium (1360 y 390): 19 de 19 (visor, saltos, panel en cola → trabajando → versión lista, recarga, en el
+  Revisor, pausa, fallo, móvil).

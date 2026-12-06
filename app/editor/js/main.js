@@ -5,6 +5,7 @@ import { S, $, $$, esc, aviso, fallo, cargarAjustes, guardarAjustes, cargarLibs,
 import * as P from './pedido.js';
 import * as L from './librerias.js';
 import * as Pd from './pedidos.js';
+import { reanudar, ocupado } from '/js/seguimiento.js';
 import { vistaPlantillas } from './plantillas.js';
 
 const VISTAS = {
@@ -231,8 +232,8 @@ async function vistaAjustes(caja) {
     const r = await fetch('/editor/api/cuentas', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lista: $('#gCuentas').value.split(/[\s,;]+/) }) });
     const d = await r.json(); $('#gCuentas').value = d.cuentas.join('\n'); aviso('Cuentas guardadas.', 'ok');
   };
-  $('#cGuardar').onclick = async () => { const l = [...new Set($('#cLista').value.split('\n').map(s => s.trim()).filter(Boolean))]; await guardarClientes(l); aviso('Clientes guardados (también en el Revisor).', 'ok'); };
-  $('#mPausa').onclick = async () => { await fetch('/editor/api/motor', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pausado: !sv.motor?.pausado }) }); await refrescarConexion(); pintar(); };
+  $('#cGuardar').onclick = ev => ocupado(ev.currentTarget, 'Guardando…', async () => { const l = [...new Set($('#cLista').value.split('\n').map(s => s.trim()).filter(Boolean))]; await guardarClientes(l); aviso('Clientes guardados (también en el Revisor).', 'ok'); });
+  $('#mPausa').onclick = ev => ocupado(ev.currentTarget, sv.motor?.pausado ? 'Reanudando…' : 'Pausando…', async () => { await fetch('/editor/api/motor', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pausado: !sv.motor?.pausado }) }); await refrescarConexion(); aviso(sv.motor?.pausado ? 'Motor reanudado.' : 'Motor en pausa: los avisos esperan hasta que lo reanudes.', 'ok'); pintar(); });
   $('#aSencillo').onchange = async e => {
     aj.sencillo = e.target.checked; document.documentElement.classList.toggle('ed-sencillo', aj.sencillo);
     try { localStorage.setItem('editor-sencillo', aj.sencillo ? '1' : '0'); } catch { }
@@ -269,7 +270,7 @@ async function vistaAjustes(caja) {
     } catch (e) { fallo(e); } finally { b.disabled = false; b.textContent = 'Crear estructura en Drive'; }
   };
   $('#rComprobar').onclick = () => { leerTabla(); comprobar(); };
-  $('#rGuardar').onclick = async () => { leerTabla(); try { await guardarAjustes(); aviso('Ajustes guardados en Drive (ajustes.json).', 'ok'); } catch (e) { fallo(e); } };
+  $('#rGuardar').onclick = ev => ocupado(ev.currentTarget, 'Guardando en Drive…', async () => { leerTabla(); try { await guardarAjustes(); aviso('Ajustes guardados en Drive (ajustes.json).', 'ok'); } catch (e) { fallo(e); } });
 
   async function comprobar() {
     for (const tr of $$('.rutas .tr')) {
@@ -337,7 +338,7 @@ export function elegirCarpeta(titulo = 'Elegir carpeta', { archivos = null } = {
 // ───────── Arranque ─────────
 (async function inicio() {
   enlazarMenu();
-  cargarBorrador();
+  cargarBorrador(); reanudar();
   // Letras para las vistas previas (Google Fonts, como en Avania Setex)
   const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = K.URL_FUENTES; document.head.appendChild(l);
   try { await Promise.all([refrescarConexion(), cargarLibs()]); } catch (e) { fallo(e); }

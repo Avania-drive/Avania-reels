@@ -271,6 +271,7 @@ async function atender() {
       const t0 = Date.now();
       let bien = true, texto = '';
       if (EQUIPO) alServidor('/ultimo', { trabajando: av?.pedido || nombre }).catch(() => {});
+      else escribir(path.join(DATOS, 'motor-trabajando.json'), { pedido: av?.pedido || null, tipo: av?.tipo || null, aviso: nombre, desde: ahora() }, 0o644);   // para el seguimiento de la web
       try {
         if (!av) throw new Error('aviso ilegible');
         texto = await atenderAviso(av);
@@ -293,6 +294,7 @@ async function atender() {
       const linea = `${hora()} · ${av?.pedido || nombre} · ${({ pedido: 'pedido nuevo', aprobacion: 'aprobación', correcciones: 'correcciones', reintentar: 'reintento', revisar: 'revisión de pendientes', cancelar: 'cancelado: limpieza', eliminar: 'eliminado: rastros borrados' })[av?.tipo] || av?.tipo} · ${bien ? 'bien' : 'MAL'} (${min} min)${texto ? ' · ' + texto : ''}${resumen}`;
       await registrar(linea);
       escribir(F_ULTIMO, { cuando: ahora(), pedido: av?.pedido || null, tipo: av?.tipo || null, bien, texto });
+      if (!EQUIPO) fs.rmSync(path.join(DATOS, 'motor-trabajando.json'), { force: true });
       if (EQUIPO) await alServidor('/ultimo', { trabajando: null, ultimo: { pedido: av?.pedido, tipo: av?.tipo, bien, texto } }).catch(() => {});
     }
   } finally { fs.rmSync(F_CERROJO, { force: true }); }

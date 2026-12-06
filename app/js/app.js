@@ -3,6 +3,7 @@ import * as db from './db.js';
 import { TIPOS, tipo, PRIORIDADES, ACCIONES, accion, GENERALES, FORMATOS, CLIENTES_INICIO, etiquetaLib } from './catalogo.js';
 import { analizar, ondaMp4, ondaSimple } from './onda.js';
 import * as nube from './nube.js';
+import { seguimiento, reanudar } from './seguimiento.js';
 
 const app = $('#app');
 const v = $('#v');
@@ -22,7 +23,7 @@ window.__revisor = S; // para pruebas
 // ---------------------------------------------------------------- arranque
 init();
 async function init() {
-  db.persistir();
+  db.persistir(); reanudar();
   await Promise.race([db.sincronizarAjustes(), new Promise(r => setTimeout(r, 4000))]);   // ajustes del servidor (sin esperar más de 4 s)
   S.clientes = await db.ajuste('clientes', CLIENTES_INICIO);
   S.ultimo = await db.ajuste('ultimo', {});
@@ -1247,13 +1248,19 @@ function enlazar() {
   $('#expZip').onclick = descargarZip;
   $('#expPedido').onclick = async () => {
     const b = $('#expPedido'); b.disabled = true;
+    const ped = S.rec.pedido, n = (S.rec.anotaciones || []).length;
+    // Seguimiento a la vista (6-dic): guardar en Drive → aviso al motor → lo recoge → aplicando → listo para «Generar»
+    const sg = seguimiento({ titulo: `Revisión de «${S.rec.nombre}»`, pasos: [`Guardar ${n} corrección(es) en la carpeta del pedido`], enlace: null });
     try {
       const r = await fetch('/editor/api/correcciones', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ salidaId: S.rec.pedido.salidaId, pedido: S.rec.pedido.nombre, nombre: baseNombre(), md: $('#expTexto').value, json: datosJson() }) });
+        body: JSON.stringify({ salidaId: ped.salidaId, pedido: ped.nombre, nombre: baseNombre(), md: $('#expTexto').value, json: datosJson() }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || 'No se han podido guardar en Drive.');
-      aviso('Enviadas al pedido. Míralas en el Editor → Pedidos → este pedido → puesto 10 «Actualizar la revisión»; cuando estén aplicadas, pulsa «Generar».', 'ok', 12000);
-    } catch (e) { aviso(e.message, 'error'); } finally { b.disabled = false; }
+      sg.paso(0, 'ok', 'En «correcciones» de la carpeta de salida');
+      if (d.cancelado) { sg.terminar('mal', 'Guardadas, pero el pedido está cancelado: el motor no las aplicará. Para retomarlo, «Duplicar pedido» en el Editor.'); return; }
+      sg.seguirMotor({ pedido: ped.nombre, salidaId: ped.salidaId, aviso: d.aviso, tipo: 'correcciones' });
+      aviso('Revisión enviada. Abajo a la derecha ves cómo va.', 'ok', 5000);
+    } catch (e) { sg.paso(0, 'mal', e.message); sg.terminar('mal', 'No ha llegado. Vuelve a pulsar «Enviar al pedido».'); aviso(e.message, 'error'); } finally { b.disabled = false; }
   };
   $('#expJson').onclick = () => descargar(new Blob([JSON.stringify(datosJson(), null, 2)], { type: 'application/json' }), baseNombre() + '.json');
 

@@ -19,10 +19,11 @@ La web (sala de edición y panel de pedidos) lee este archivo cada 15–20 s. Es
   },                                                  // estado: hecho | activo | pendiente | error | saltado
   "esperaAprobacion": { "tipo": "corte", "archivo": "intermedias/corte_v1.mp4",
                         "nota": "He quitado 23 silencios y la toma repetida del principio." },   // o null
-  // con correcciones del Revisor (puesto 10): { "tipo": "revision", "version": 2, "nota": "…",
-  //   "puntos": [ { "tiempo": "0:12.4", "texto": "Subtítulo: «implante» bien escrito", "hecho": true },
-  //               { "tiempo": "0:31.0", "texto": "Quitar el icono", "hecho": false, "nota": "No hay icono en ese momento" } ] }
-  // La web enseña los puntos y el botón «Generar» (= decision "aprobado") → render (8) y control de calidad (9).
+  // con correcciones del Revisor (puesto 10): { "tipo": "revision", "version": 2, "archivo": "intermedias/revision_v2.mp4", "nota": "…",
+  //   "puntos": [ { "tiempo": "0:12.4", "tiempoPrevia": "0:10.9", "texto": "Subtítulo: «implante» bien escrito", "hecho": true },
+  //               { "tiempo": "0:31.0", "tiempoPrevia": "0:28.2", "texto": "Quitar el icono", "hecho": false, "nota": "No hay icono en ese momento" } ] }
+  // archivo (la previa con todo aplicado) es obligatorio; tiempoPrevia = dónde se ve cada arreglo en ella.
+  // La web enseña la previa al lado de cada punto con «▶ Ver» y el botón «Generar» (= decision "aprobado") → render (8) y control de calidad (9).
   "error": { "puesto": 3, "texto": "El bruto 2 no tiene audio.", "queHacer": "Súbelo otra vez con audio y pulsa Reintentar." },  // o null
   "inicio": "2026-12-04T10:02:00Z",                   // lo pone el motor
   "actualizado": "2026-12-04T10:14:31Z",

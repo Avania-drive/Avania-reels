@@ -94,9 +94,38 @@ function encolar(av, motor) {
   if (canceladoP(av.pedido, av.carpetaSalida)) return null;   // pedido cancelado: nada más para el motor
   motor = esMotor(motor) ? motor : destinoDe(av.pedido, av.carpetaSalida);
   fs.mkdirSync(colaDe(motor), { recursive: true });
-  escribir(path.join(colaDe(motor), nombreAviso()), av);
+  const nombre = nombreAviso();
+  escribir(path.join(colaDe(motor), nombre), av);
   if (motor !== 'servidor') mandarA(motor);
+  ultimoAviso = nombre;
   return motor;
+}
+let ultimoAviso = null;   // nombre del último aviso encolado (para el seguimiento en la web)
+// Seguimiento de un aviso (6-dic): dónde está (en cola, en espera por pausa, fallido o ya recogido), quién lo edita y,
+// leyendo estado.json de Drive, en qué va el pedido. Lo consultan el Revisor y el Editor cada pocos segundos.
+const GAPI = process.env.EDITOR_GAPI || 'https://www.googleapis.com';
+const cacheEstado = new Map();   // salidaId → { t, estado }
+async function estadoDeDrive(salidaId) {
+  const c = cacheEstado.get(salidaId); if (c && Date.now() - c.t < 2500) return c.estado;
+  const email = cuentaPara(), a = email && await accesoDe(email); if (!a) return null;
+  const H = { Authorization: 'Bearer ' + a.token };
+  const q = encodeURIComponent(`'${salidaId}' in parents and name='estado.json' and trashed=false`);
+  const l = await (await fetch(`${GAPI}/drive/v3/files?q=${q}&fields=files(id)&supportsAllDrives=true&includeItemsFromAllDrives=true`, { headers: H })).json().catch(() => ({}));
+  const id = l.files?.[0]?.id; if (!id) return null;
+  const r = await fetch(`${GAPI}/drive/v3/files/${id}?alt=media&supportsAllDrives=true`, { headers: H });
+  const e = r.ok ? await r.json().catch(() => null) : null;
+  const pa = e?.puestos?.[e.puestoActivo] || null;
+  const estado = e && { pedido: e.pedido || null, estado: e.estado || null, puestoActivo: e.puestoActivo ?? null, puesto: pa ? { estado: pa.estado, linea: pa.linea || null, porcentaje: pa.porcentaje ?? null } : null,
+    esperaAprobacion: e.esperaAprobacion ? { tipo: e.esperaAprobacion.tipo, archivo: e.esperaAprobacion.archivo || e.esperaAprobacion.fileId || null, version: e.esperaAprobacion.version ?? null } : null,
+    error: e.error ? { texto: e.error.texto || '', queHacer: e.error.queHacer || '' } : null, versiones: (e.versiones || []).length, restanteSeg: e.restanteSeg ?? null, actualizado: e.actualizado || null, automatico: !!e.automatico };
+  cacheEstado.set(salidaId, { t: Date.now(), estado }); return estado;
+}
+function dondeAviso(nombre) {
+  if (!/^[\w.-]{5,80}\.json$/.test(nombre || '')) return { donde: null };
+  for (const m of colas()) { const l = enCola(m), i = l.indexOf(nombre); if (i >= 0) return { donde: 'cola', motor: m, delante: i }; }
+  if (fs.existsSync(path.join(DIR, 'avisos-en-espera', nombre))) return { donde: 'espera' };
+  if (fs.existsSync(path.join(DIR, 'avisos-fallidos', nombre))) return { donde: 'fallido' };
+  return { donde: 'recogido' };
 }
 // Al cambiar de motor, lo que esperaba en otra cola pasa a la nueva
 function pasarCola(pedido, salidaId, motor) {
@@ -333,7 +362,7 @@ http.createServer(async (req, res) => {
       if (canceladoP(pedido, carpetaSalida)) return json(res, 409, { ok: false, error: 'Este pedido está cancelado. Para retomarlo, usa «Duplicar pedido».' });
       if (esMotor(a.motor)) fijarDestino(pedido, carpetaSalida, a.motor);   // el pedido nuevo dice dónde se edita
       const motor = encolar({ tipo, pedido, carpetaSalida, usuario, cuando: new Date().toISOString() });
-      return json(res, 200, { ok: true, motor });
+      return json(res, 200, { ok: true, motor, aviso: motor ? ultimoAviso : null });
     }
     // Cancelar un pedido: fuera de todas las colas, y el motor que lo esté editando para (vigila cancelados.json / aviso a los Mac)
     if (p === '/cancelar' && req.method === 'POST') {
@@ -396,6 +425,18 @@ http.createServer(async (req, res) => {
       }
       return json(res, 200, { ok: true, revisiones: revs.length, avisos: enColas.length, equipos: Object.values(eqs).map(e => e.nombre) });
     }
+    if (p === '/seguimiento' && req.method === 'GET') {
+      const salidaId = String(url.searchParams.get('salidaId') || ''), pedido = String(url.searchParams.get('pedido') || '');
+      if (!/^[\w-]{10,100}$/.test(salidaId)) return json(res, 400, { ok: false });
+      const av = dondeAviso(String(url.searchParams.get('aviso') || ''));
+      const m = av.motor || destinoDe(pedido, salidaId), eq = m !== 'servidor' ? listaEquipos()[m] : null, v = eq ? vivos.get(m) : null;
+      const trabS = leer(path.join(DIR, 'motor-trabajando.json'), null);   // lo escribe el motor del servidor mientras atiende un aviso
+      const trabajando = eq ? (v?.trabajando || null) : (trabS && Date.now() - Date.parse(trabS.desde || 0) < 6 * 3600e3 ? trabS.pedido : null);
+      let estado = null, sinDrive = false;
+      try { estado = await estadoDeDrive(salidaId); if (!estado) sinDrive = !cuentaPara(); } catch { }
+      return json(res, 200, { ok: true, ...av, motor: m, nombreMotor: eq ? eq.nombre : 'el servidor', conectado: eq ? !!v?.res : true,
+        pausado: !!leer(F_MOTOR, {}).pausado, trabajando, esEste: !!trabajando && trabajando === pedido, cancelado: canceladoP(pedido, salidaId), estado, sinDrive });
+    }
     // Brutos de la carpeta «Brutos» de un Mac. Con refrescar=1 se le pide que la vuelva a leer (espera hasta 4 s)
     if (p === '/equipo-brutos' && req.method === 'GET') {
       const id = String(url.searchParams.get('id') || '');
@@ -452,8 +493,8 @@ http.createServer(async (req, res) => {
       const sello = new Date().toISOString().slice(0, 16).replace('T', ' ').replace(':', 'h');
       await subir(`${base} (${sello}).md`, 'text/markdown; charset=UTF-8', d.md);
       if (d.json) await subir(`${base} (${sello}).json`, 'application/json; charset=UTF-8', JSON.stringify(d.json, null, 2));
-      encolar({ tipo: 'correcciones', pedido: String(d.pedido || '').slice(0, 140), carpetaSalida: salidaId, usuario, cuando: new Date().toISOString() });
-      return json(res, 200, { ok: true });
+      const motor = encolar({ tipo: 'correcciones', pedido: String(d.pedido || '').slice(0, 140), carpetaSalida: salidaId, usuario, cuando: new Date().toISOString() });
+      return json(res, 200, { ok: true, motor, aviso: motor ? ultimoAviso : null, cancelado: !motor });
     }
     if (p === '/revisiones' && req.method === 'GET' && url.searchParams.has('borradas')) {
       const sql = await base();

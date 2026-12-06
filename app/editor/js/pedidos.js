@@ -2,6 +2,7 @@
 import * as D from './drive.js';
 import * as K from './catalogo.js';
 import { pintarSala, confeti } from './sala.js';
+import { seguimiento, ocupado } from '/js/seguimiento.js';
 import { S, $, $$, esc, aviso, fallo, medio, carpeta, equipos, equipo, nombreMotor } from './estado.js';
 import { ir, avisoSinDrive } from './main.js';
 import { duplicar } from './pedido.js';
@@ -91,8 +92,12 @@ export async function vistaDetalle(caja, id) {
     <div id="tuTurno"></div>
     <div class="sala" id="sala"></div>
     <section class="col ed-card" id="versiones" hidden></section>`;
-  $('#bDup').onclick = async () => { try { const f = await D.hijo(p.salidaId, 'pedido.json'); duplicar(await D.leerJSON(f.id)); } catch (e) { fallo(e); } };
-  $('#bReint').onclick = () => avisar('reintentar').then(() => aviso('Aviso enviado: el motor lo intenta otra vez.', 'ok'));
+  $('#bDup').onclick = ev => ocupado(ev.currentTarget, 'Copiando el pedido…', async () => { try { const f = await D.hijo(p.salidaId, 'pedido.json'); duplicar(await D.leerJSON(f.id)); } catch (e) { fallo(e); } });
+  $('#bReint').onclick = ev => ocupado(ev.currentTarget, 'Avisando…', async () => {
+    const sg = seguimiento({ titulo: `Reintentar «${p.nombre}»`, pasos: [], enlace: enlaceSala() });
+    try { const d = await avisar('reintentar'); sg.seguirMotor({ pedido: p.id, salidaId: p.salidaId, aviso: d?.aviso, tipo: 'reintentar' }); }
+    catch (e) { sg.terminar('mal', e.message); fallo(e); }
+  });
   // Cambiar de equipo (servidor, Mac Mini, MacBook…). Solo en una parada: si está editando, que acabe su turno.
   $('#sMotor').onchange = async ev => {
     const e = S.estados[p.id] || {}, ahora = motorPedido(p), otro = ev.target.value;
@@ -131,22 +136,27 @@ export async function vistaDetalle(caja, id) {
   $('#bCancelar').onclick = async () => {
     if (!confirm('¿Cancelar este pedido?\n\nEl motor deja de trabajar en él (si estaba editando, se para) y borra los archivos temporales: su carpeta de trabajo y los vídeos intermedios (cortes y muestras, a la papelera de Drive).\n\nLos brutos y las versiones finales se quedan.\n\nNo se puede deshacer: para retomarlo, usa «Duplicar pedido».')) return;
     const b = $('#bCancelar'); b.disabled = true;
+    const sg = seguimiento({ titulo: `Cancelar «${p.nombre}»`, pasos: ['Parar el motor y sacarlo de la cola', 'Marcar el pedido como cancelado', 'Mover su carpeta a «cancelados»'] });
     try {
       const r = await fetch('/editor/api/cancelar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pedido: p.id, carpetaSalida: p.salidaId }) });
       if (!r.ok) throw new Error('No he podido cancelarlo. Vuelve a intentarlo.');
+      sg.paso(0, 'ok');
       // estado.json → Cancelado (lo que ve la sala y el panel)
       const ef = await D.hijo(p.salidaId, 'estado.json');
       const e = ef ? await D.leerJSON(ef.id).catch(() => ({})) : {};
       Object.assign(e, { estado: 'Cancelado', esperaAprobacion: null, error: null, restanteSeg: 0, cancelado: new Date().toISOString(), actualizado: new Date().toISOString() });
       for (const x of Object.values(e.puestos || {})) if (x?.estado === 'activo') { x.estado = 'pendiente'; x.linea = 'Cancelado'; }
       await D.guardarArchivo(p.salidaId, 'estado.json', e, 'application/json', ef?.id || null);
+      sg.paso(1, 'ok');
       // la carpeta del pedido, a «02 Pedidos/cancelados»
       try {
         const pid = p.pedidoCarpetaId, inf = pid && await D.info(pid), can = await D.asegurarCarpeta(await carpeta('pedidos'), 'cancelados');
         if (inf?.parents?.[0] && inf.parents[0] !== can.id) await D.mover(pid, inf.parents[0], can.id);
-      } catch { }
-      aviso('Pedido cancelado. El motor borra ahora sus archivos temporales.', 'ok', 7000); await cargar();
-    } catch (er) { fallo(er); b.disabled = false; }
+        sg.paso(2, 'ok');
+      } catch { sg.paso(2, 'aviso', 'No he podido moverla; no pasa nada'); }
+      sg.terminar('ok', 'Cancelado. El motor borra ahora sus archivos temporales.');
+      await cargar();
+    } catch (er) { sg.terminar('mal', er.message); fallo(er); b.disabled = false; }
   };
   // Pasar a automático en cualquier momento (Pascual, 6-dic). Si espera tu aprobación: se aprueba en automático. Si el motor
   // está parado (error, versión lista…): estado.json con automatico. Si está editando: se apunta en respuestas.json (el motor
@@ -165,7 +175,7 @@ export async function vistaDetalle(caja, id) {
       if (!enMarcha(e)) {   // motor parado: se puede escribir el estado sin que lo pise
         const ef = await D.hijo(p.salidaId, 'estado.json');
         if (ef) { const x = await D.leerJSON(ef.id); x.automatico = true; await D.guardarArchivo(p.salidaId, 'estado.json', x, 'application/json', ef.id); }
-        if (e.error) await avisar('reintentar');
+        if (e.error) { const d = await avisar('reintentar'); seguimiento({ titulo: `Automático: «${p.nombre}»`, pasos: [], enlace: enlaceSala() }).seguirMotor({ pedido: p.id, salidaId: p.salidaId, aviso: d?.aviso, tipo: 'reintentar' }); }
       }
       S.estados[p.id] = { ...e, automatico: true }; pintarMotor(S.estados[p.id]);
       aviso(enMarcha(e) ? 'En automático: en cuanto el motor llegue a la siguiente parada, sigue solo hasta el final.' : e.error ? 'En automático: el motor lo vuelve a intentar y sigue hasta el final.' : 'En automático: a partir de ahora no se para a preguntarte.', 'ok', 8000);
@@ -271,9 +281,13 @@ export async function vistaDetalle(caja, id) {
     aviso(fallos.length ? `Pedido eliminado, pero Drive no me ha dejado borrar: ${fallos.join(', ')}. Bórralo a mano desde Drive.` : 'Pedido eliminado. No queda nada de él.', fallos.length ? 'error' : 'ok', 9000);
     ir('pedidos');
   }
+  const enlaceSala = () => ({ url: `/editor/#pedido/${p.id}`, texto: 'Ver el pedido' });
   async function avisar(tipo) {
-    await fetch('/editor/api/aviso', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo, pedido: p.id, carpetaSalida: p.salidaId }) });
+    const r = await fetch('/editor/api/aviso', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo, pedido: p.id, carpetaSalida: p.salidaId }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'No he podido avisar al motor. Vuelve a intentarlo.');
     try { const av = await D.asegurarCarpeta(await (await import('./estado.js')).carpeta('pedidos'), 'avisos'); await D.guardarArchivo(av.id, `${p.id} ${tipo} ${Date.now()}.json`, { tipo, pedido: p.id, salidaId: p.salidaId, cuando: new Date().toISOString() }, 'application/json', null); } catch { }
+    return d;
   }
   // Miniaturas y vídeos: por id de Drive o por ruta dentro de la carpeta de salida
   const cacheRutas = new Map();
@@ -321,15 +335,42 @@ export async function vistaDetalle(caja, id) {
     const vid = esp.archivo || esp.fileId ? await idDe(esp) : null;
     if (esp.tipo === 'revision') {
       // Puesto 10 «Actualizar la revisión»: las correcciones del Revisor ya están aplicadas al montaje; «Generar» = render (8) + control de calidad (9)
+      // Visor (6-dic, Pascual: «con un icono muy pequeñito no podemos saber si está bien hecho»): el vídeo de la revisión al
+      // lado de cada corrección, con su estado en grande y «▶ Ver» que salta a ese momento.
       const puntos = Array.isArray(esp.puntos) ? esp.puntos : [];
-      caja.innerHTML = `<section class="col ed-card turno"><h2>Te toca: revisión actualizada</h2>
-        <p class="muted">Correcciones del Revisor aplicadas al montaje${esp.version ? ` para la versión ${esc(esp.version)}` : ''}. Al pulsar <b>Generar</b>, vuelve al render y al control de calidad.</p>
-        ${vid ? `<video src="${medio(vid)}" controls preload="metadata" playsinline></video>` : ''}
+      const seg = t => { if (t == null || t === '') return null; if (typeof t === 'number') return t; const p = String(t).trim().split(':').map(Number); return p.some(isNaN) ? null : p.reduce((a, x) => a * 60 + x, 0); };
+      const enVid = x => seg(x.tiempoPrevia) ?? seg(x.tiempo);
+      const hechas = puntos.filter(x => x.hecho !== false).length, sin = puntos.length - hechas;
+      caja.innerHTML = `<section class="col ed-card turno rev-turno"><h2>Te toca: revisión actualizada</h2>
+        <p class="muted">Correcciones del Revisor aplicadas al montaje${esp.version ? ` para la versión ${esc(esp.version)}` : ''}. Compruébalas aquí: pulsa <b>▶ Ver</b> en cada una. Si están bien, <b>Generar</b> hace el render y el control de calidad.</p>
+        ${puntos.length ? `<div class="rev-resumen"><span class="rev-chip si">✓ ${hechas} hecha${hechas === 1 ? '' : 's'}</span>${sin ? `<span class="rev-chip no">! ${sin} sin hacer</span>` : ''}<span class="muted peq">de ${puntos.length} correcciones</span></div>` : ''}
+        <div class="rev-visor ${vid ? '' : 'sin-video'}">
+          <div class="rev-video">${vid ? `<video id="revVid" src="${medio(vid)}" controls preload="metadata" playsinline></video><div class="rev-ahora" id="revAhora" hidden></div>`
+            : '<div class="rev-sin">El motor no ha dejado vídeo de esta revisión, así que no se puede comprobar aquí. Pide «Pedir cambios» → «Hazme el vídeo de la revisión», o pulsa Generar y revisa la versión nueva en el Revisor.</div>'}</div>
+          ${puntos.length ? `<ol class="rev-tarjetas" id="revTarjetas">${puntos.map((x, i) => { const t = enVid(x); return `<li class="rev-t ${x.hecho === false ? 'no' : 'si'}" data-i="${i}" ${t != null ? `data-t="${t}"` : ''}>
+            <div class="rev-t-cab"><span class="rev-num">${i + 1}</span>${x.tiempo ? `<span class="rev-tiempo" title="Momento en la versión que revisaste">${esc(x.tiempo)}</span>` : ''}<span class="rev-est">${x.hecho === false ? '! Sin hacer' : '✓ Hecha'}</span></div>
+            <p>${esc(x.texto || '')}</p>${x.nota ? `<small><b>Motor:</b> ${esc(x.nota)}</small>` : ''}
+            ${vid && t != null ? `<button type="button" class="btn ghost rev-ver" data-i="${i}">▶ Ver en el vídeo${x.tiempoPrevia == null ? ' <span class="muted peq">(aprox.)</span>' : ''}</button>` : ''}</li>`; }).join('')}</ol>` : (esp.nota ? '' : '<p class="muted">El motor no ha detallado las correcciones.</p>')}
+        </div>
         ${esp.nota ? `<p>${esc(esp.nota)}</p>` : ''}
-        ${puntos.length ? `<ul class="rev-puntos">${puntos.map(x => `<li class="${x.hecho === false ? 'no' : 'si'}"><span>${x.hecho === false ? '!' : '✓'}</span><div>${x.tiempo ? `<b>${esc(x.tiempo)}</b> ` : ''}${esc(x.texto || '')}${x.nota ? `<small>${esc(x.nota)}</small>` : ''}</div></li>`).join('')}</ul>` : ''}
         <div class="fila"><button type="button" class="btn" id="tAprobar">Generar</button><button type="button" class="btn ghost" id="tCambios">Pedir cambios</button></div>
-        <div id="tCambiosCaja" hidden><textarea id="tTexto" rows="3" placeholder="Qué más quieres cambiar antes de generar…"></textarea><button type="button" class="btn" id="tEnviarCambios">Enviar los cambios</button></div>
+        <div id="tCambiosCaja" hidden><textarea id="tTexto" rows="3" placeholder="Qué más quieres cambiar antes de generar (p. ej., la 3 sigue mal: el subtítulo tapa la cara)…"></textarea><button type="button" class="btn" id="tEnviarCambios">Enviar los cambios</button></div>
       </section>`;
+      const v = $('#revVid');
+      if (v) {
+        const tarjetas = $$('#revTarjetas .rev-t'), ahora = $('#revAhora');
+        const marcar = i => { tarjetas.forEach(t => t.classList.toggle('viendo', +t.dataset.i === i)); ahora.hidden = i < 0; if (i >= 0) ahora.textContent = `Corrección ${i + 1}: ${puntos[i].texto || ''}`; };
+        $$('.rev-ver', caja).forEach(b => b.onclick = () => {
+          const i = +b.dataset.i, t = enVid(puntos[i]);
+          v.currentTime = Math.max(0, t - 1.5); v.play().catch(() => {}); marcar(i);
+          if (matchMedia('(max-width: 900px)').matches) v.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
+        v.addEventListener('timeupdate', () => {
+          const c = v.currentTime; let mejor = -1;
+          puntos.forEach((x, i) => { const t = enVid(x); if (t != null && c >= t - 1.5 && c <= t + 4) mejor = i; });
+          marcar(mejor);
+        });
+      }
     } else {
     const que = esp.tipo === 'muestra' ? 'la muestra' : 'el corte';
     caja.innerHTML = `<section class="col ed-card turno"><h2>Te toca: aprueba ${que}</h2>
@@ -345,6 +386,8 @@ export async function vistaDetalle(caja, id) {
     $('#tEnviarCambios').onclick = () => { const t = $('#tTexto').value.trim(); if (!t) return aviso('Escribe qué quieres cambiar.', 'error'); responder(esp, 'cambios', t); };
   }
   async function responder(esp, decision, texto, automatico = false) {
+    const gen0 = esp.tipo === 'revision' && decision === 'aprobado', que = { corte: 'el corte', muestra: 'la muestra', revision: 'la revisión' }[esp.tipo] || esp.tipo;
+    const sg = seguimiento({ titulo: `${automatico ? 'Terminar en automático' : gen0 ? 'Generar la versión nueva' : decision === 'aprobado' ? 'Aprobar ' + que : 'Cambios en ' + que} · «${p.nombre}»`, pasos: ['Guardar tu respuesta en Drive'], enlace: enlaceSala() });
     try {
       $$('#tuTurno button').forEach(b => b.disabled = true);
       const r = { tipo: esp.tipo, archivo: esp.archivo || esp.fileId || null, decision, texto, cuando: new Date().toISOString(), quien: S.servidor?.usuario || '', ...(automatico ? { automatico: true } : {}) };
@@ -355,11 +398,13 @@ export async function vistaDetalle(caja, id) {
       await D.guardarArchivo(p.salidaId, 'respuestas.json', prev, 'application/json', f?.id || null);
       const ef = await D.hijo(p.salidaId, 'estado.json');
       if (ef) { const e = await D.leerJSON(ef.id); e.respuestas = [...(e.respuestas || []), r]; e.ultimaRespuesta = r; if (automatico) e.automatico = true; await D.guardarArchivo(p.salidaId, 'estado.json', e, 'application/json', ef.id); }
-      await avisar('aprobacion');
+      sg.paso(0, 'ok');
+      const dAv = await avisar('aprobacion');
+      sg.seguirMotor({ pedido: p.id, salidaId: p.salidaId, aviso: dAv?.aviso, parada: esp, tipo: 'aprobacion' });
       const gen = esp.tipo === 'revision' && decision === 'aprobado';
       aviso(automatico ? 'En automático: el motor termina el vídeo entero sin volver a parar.' : gen ? 'Generando: vuelve al render y al control de calidad.' : decision === 'aprobado' ? 'Aprobado. El motor sigue.' : 'Cambios enviados. El motor los aplica y te lo vuelve a enseñar.', 'ok');
       $('#tuTurno').innerHTML = `<section class="col ed-card turno hecho"><b>${gen ? '✓ Generando la versión nueva' : decision === 'aprobado' ? '✓ Aprobado' : '✓ Cambios enviados'}</b> <span class="muted">Esperando al motor…</span></section>`;
-    } catch (e) { fallo(e); $$('#tuTurno button').forEach(b => b.disabled = false); }
+    } catch (e) { sg.terminar('mal', e.message); fallo(e); $$('#tuTurno button').forEach(b => b.disabled = false); }
   }
   async function pintarVersiones(e) {
     const caja = $('#versiones'), vs = e.versiones || [];

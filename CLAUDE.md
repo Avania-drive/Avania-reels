@@ -57,6 +57,12 @@ vídeo y la web enseña la «sala de edición» (10 puestos; el 10, «Actualizar
   pone sola al elegir el cliente en un pedido nuevo. Guardan estilo, letras, colores, iconos, música, opciones, destino y
   formato (no brutos ni textos del vídeo). Ajuste `plantillas` en el servidor (`EN_SERVIDOR` de `app/js/db.js` y
   `CLAVES_AJUSTES` de `editor/server.mjs`). `pedido.json` → `plantilla: { id, nombre, conCambios }`.
+- **Seguimiento de acciones** (6-dic): `app/js/seguimiento.js` (común al Revisor y al Editor): `seguimiento({titulo,pasos})`
+  → `paso()`, `terminar()`, `seguirMotor({pedido,salidaId,aviso,parada,tipo})`, que consulta cada 3 s
+  `GET /editor/api/seguimiento` (cola, motor, `estado.json`). Se guarda en `localStorage` `avania-seguimientos` y
+  `reanudar()` lo recupera. `ocupado(btn,texto,fn)` para botones. Toda acción nueva que avise al motor debe usarlo.
+- **Visor de la revisión** (6-dic): parada `revision` en `pintarTurno()` de `pedidos.js`; vídeo + tarjetas por punto con
+  «▶ Ver» (usa `tiempoPrevia`, si no `tiempo`).
 - **Tutoriales** (5-dic, estilo R11): número por cliente y carpeta `11 Tutoriales/<cliente>/<NN> <nombre>/` con `brutos/`,
   `capturas/` (hasta 150 imágenes, grabaciones de pantalla o documentos, numerados al enviar) y `salida/`. En
   `pedido.json`: `tutorial` y `recursos`; el motor los baja a `recursos/`. Código: `esTutorial()` y `carpetaTutorial()` en
