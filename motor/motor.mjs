@@ -60,6 +60,11 @@ const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 // Por turno: bajada de brutos, biblioteca, Claude (y cada puesto mientras está activo), subidas a Drive. Se guarda en
 // tiempos.jsonl del equipo, en tiempos.json de la carpeta de salida (Drive) y en una línea del registro.
 const F_TIEMPOS = path.join(TRABAJO, 'tiempos.jsonl');
+// Mac: carpeta fija de brutos (6-dic). Pascual deja ahí los vídeos y los elige en la web; no se suben a Drive para editar.
+// Al terminar la versión 1 se copian a Drive en segundo plano (cola en copias-drive.json).
+const BRUTOS_MAC = path.join(TRABAJO, 'Brutos');
+const F_COPIAS = path.join(DATOS, 'copias-drive.json');
+const ES_VIDEO = /\.(mov|mp4|m4v|hevc|mxf|mts|mkv|avi|webm)$/i;
 const PUESTOS = ['', 'Recepción', 'Escucha', 'Corte', 'Subtítulos', 'Gráficos', 'Sonido', 'Color', 'Render', 'Control de calidad', 'Revisión'];
 const durac = ms => { const s = Math.round(ms / 1000); return s < 60 ? s + ' s' : s < 3600 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} min` : `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min`; };
 const tamano = b => b >= 1e9 ? (b / 1e9).toFixed(1).replace('.', ',') + ' GB' : Math.max(0, Math.round(b / 1e6)) + ' MB';
@@ -67,7 +72,7 @@ const velocidad = (b, ms) => ms > 0 && b > 0 ? ` (${(b / 1e6 / (ms / 1000)).toFi
 function nuevoCrono(av) {
   const cpus = os.cpus();
   return { pedido: av.pedido, tipo: av.tipo, equipo: EQUIPO ? NOMBRE_EQ : 'Servidor', cpu: `${cpus.length} × ${(cpus[0]?.model || '?').trim()}`, ram: Math.round(os.totalmem() / 1e9) + ' GB',
-    inicio: ahora(), t0: Date.now(), ms: 0, fases: {}, puestos: {}, bajada: { bytes: 0, ms: 0, archivos: 0, yaEstaban: 0 }, subida: { bytes: 0, ms: 0, archivos: 0, estados: 0, msEstados: 0 } };
+    inicio: ahora(), t0: Date.now(), ms: 0, fases: {}, puestos: {}, bajada: { bytes: 0, ms: 0, archivos: 0, yaEstaban: 0, delMac: 0 }, subida: { bytes: 0, ms: 0, archivos: 0, estados: 0, msEstados: 0 } };
 }
 // Mira estado.json: cuándo empieza y acaba cada puesto (activo → hecho/saltado/otro puesto)
 function marcarPuestos(c, e) {
@@ -89,6 +94,7 @@ function cerrarCrono(c) {
 function resumenCrono(c) {
   const f = c.fases, b = c.bajada, s = c.subida, partes = [];
   if (b.archivos) partes.push(`brutos ${tamano(b.bytes)} en ${durac(b.ms)}${velocidad(b.bytes, b.ms)}`);
+  else if (b.delMac) partes.push(`brutos de la carpeta del Mac (sin bajar)`);
   else if (b.yaEstaban) partes.push('brutos ya estaban');
   if (f.biblioteca > 1500) partes.push(`biblioteca ${durac(f.biblioteca)}`);
   if (f.claude) {
@@ -368,10 +374,57 @@ async function atenderAviso(av) {
   if (fin.error) throw new Error('el pedido terminó con error: ' + (fin.error.texto || ''));
   if (!fin.esperaAprobacion && !/lista/i.test(fin.estado || '')) throw new Fallo('El motor ha terminado el turno sin llegar a ninguna parada.', 'Pulsa «Reintentar». Si se repite, avisa a Claude para que mire registro-claude.txt del pedido.');
   if (/lista/i.test(fin.estado || '') && !fin.esperaAprobacion && dondeEsta === 'en curso') await mover(carpetaPedido.id, subc['en curso'].id, subc.terminados.id);
+  if (/lista/i.test(fin.estado || '') && EQUIPO) encolarCopia(W.pedido, carpetaPedido.id);
   // ¿Pidió Pascual «Pasar a automático» mientras editaba? (lo deja en respuestas.json de Drive). Entonces la parada se da por
   // aprobada y se sigue sin esperarle: aviso nuevo de aprobación a la cola de este mismo motor.
   if (fin.esperaAprobacion && await seguirEnAutomatico(W, fin)) return `parada «${fin.esperaAprobacion.tipo}» aprobada en automático: sigue sin parar`;
   return fin.esperaAprobacion ? `espera tu aprobación (${fin.esperaAprobacion.tipo})` : (fin.estado || '');
+}
+
+// ── Mac: copia a Drive, en segundo plano, de los brutos que se editaron desde la carpeta Brutos ──
+function encolarCopia(pedido, pedidoCarpetaId) {
+  const brutos = (pedido.brutos || []).filter(b => b.mac && !b.driveId).map(b => ({ orden: b.orden, mac: b.mac, nombre: b.nombre, tamano: b.tamano }));
+  if (!brutos.length) return;
+  const q = leer(F_COPIAS, {}); if (q[pedido.id]) return;
+  q[pedido.id] = { pedido: pedido.id, pedidoCarpetaId, brutosCarpetaId: pedido.rutas?.brutosCarpetaId || null, salidaId: pedido.rutas?.salidaId || null, brutos, desde: ahora() };
+  escribir(F_COPIAS, q); copiarADrive();
+}
+let copiando = null;
+function copiarADrive() {
+  if (copiando || !EQUIPO) return copiando;
+  copiando = (async () => {
+    for (;;) {
+      const q = leer(F_COPIAS, {}), c = Object.values(q)[0]; if (!c) break;
+      if (cancelado({ pedido: c.pedido, carpetaSalida: c.salidaId })) { delete q[c.pedido]; escribir(F_COPIAS, q); continue; }
+      try { await copiarUno(c); await registrar(`${hora()} · ${c.pedido} · brutos del Mac copiados a Drive (${c.brutos.length})`); }
+      catch (e) { log('✘ Copia a Drive de', c.pedido, ':', e.message, '· lo intento otra vez en 10 min'); await dormir(600e3); continue; }
+      const q2 = leer(F_COPIAS, {}); delete q2[c.pedido]; escribir(F_COPIAS, q2);
+    }
+  })().catch(e => log('✘ copias a Drive:', e.message)).finally(() => { copiando = null; });
+  return copiando;
+}
+async function copiarUno(c) {
+  const A = await ajustes();
+  const carpetaB = c.brutosCarpetaId || (await asegurarCarpeta(await A.carpeta('brutos'), c.pedido)).id;
+  const ids = {};
+  for (const b of c.brutos) {
+    const ya = await hijo(carpetaB, b.nombre).catch(() => null);
+    if (ya && (!b.tamano || +ya.size === +b.tamano)) { ids[b.orden] = ya.id; continue; }
+    const local = [path.join(BRUTOS_MAC, path.basename(b.mac)), path.join(PEDIDOS, seguro(c.pedido), 'brutos', `${String(b.orden).padStart(2, '0')} ${seguro(b.nombre)}`)].find(f => fs.existsSync(f));
+    if (!local) { log(`  «${b.mac}» ya no está en el Mac: no lo copio a Drive.`); continue; }
+    log(`  Copiando a Drive «${b.nombre}» (${tamano(fs.statSync(local).size)})…`);
+    const r = await subir(carpetaB, b.nombre, local, 'video/' + (/\.mov$/i.test(b.nombre) ? 'quicktime' : 'mp4'));
+    ids[b.orden] = r.id;
+  }
+  // pedido.json (carpeta del pedido y copia en la salida): dónde quedaron, para «Eliminar pedido» y para pasarlo a otro equipo
+  for (const padre of [c.pedidoCarpetaId, c.salidaId].filter(Boolean)) {
+    const f = await hijo(padre, 'pedido.json').catch(() => null); if (!f) continue;
+    const p = await leerJSON(f.id);
+    p.rutas = { ...(p.rutas || {}), brutosCarpetaId: carpetaB };
+    for (const b of p.brutos || []) if (ids[b.orden]) b.driveId = ids[b.orden];
+    const tmp = path.join(TRABAJO, `.pedido-${process.pid}.json`); fs.writeFileSync(tmp, JSON.stringify(p, null, 2));
+    await subir(padre, 'pedido.json', tmp, 'application/json', f.id); fs.rmSync(tmp, { force: true });
+  }
 }
 
 async function seguirEnAutomatico(W, fin) {
@@ -437,6 +490,7 @@ async function limpiarCancelado(av) {
 
 // Pedido eliminado desde la web (5-dic): solo queda borrar la carpeta de trabajo de este equipo. Drive lo borra la web.
 async function limpiarEliminado(av) {
+  const q = leer(F_COPIAS, {}); if (q[av.pedido]) { delete q[av.pedido]; escribir(F_COPIAS, q); }
   const W = path.join(PEDIDOS, seguro(av.pedido));
   if (W.startsWith(PEDIDOS + path.sep) && fs.existsSync(W)) { fs.rmSync(W, { recursive: true, force: true }); return 'carpeta de trabajo borrada'; }
   return 'nada que borrar en este equipo';
@@ -555,6 +609,7 @@ async function prepararCarpeta(A, av, carpetaPedido, crono = null) {
     for (const b of pedido.brutos) {
       const nombre = `${String(b.orden).padStart(2, '0')} ${seguro(b.nombre)}`, destino = path.join(dir, nombre);
       if (fs.existsSync(destino) && (!b.tamano || fs.statSync(destino).size === +b.tamano)) { hecho += +b.tamano || 0; if (crono) crono.bajada.yaEstaban++; continue; }
+      if (b.mac && !b.driveId) { traerDelMac(b, destino); hecho += +b.tamano || 0; if (crono) crono.bajada.delMac++; continue; }
       if (!b.driveId) throw new Fallo(`El bruto «${b.nombre}» no está en Drive.`, 'Vuelve a subirlo desde la web y envía otra vez el pedido.');
       const meta = await api(`/drive/v3/files/${b.driveId}?fields=${CAMPOS}&supportsAllDrives=true`).catch(() => null);
       if (!meta) throw new Fallo(`No encuentro el bruto «${b.nombre}» en Drive.`, 'Comprueba que no lo has movido o borrado en «01 Brutos» y pulsa Reintentar.');
@@ -583,8 +638,21 @@ async function prepararCarpeta(A, av, carpetaPedido, crono = null) {
     // Comprobar que se leen (ffprobe); un bruto roto se dice ya, no a mitad de edición
     for (const f of fs.readdirSync(dir).filter(f => !f.startsWith('.') && fs.statSync(path.join(dir, f)).isFile())) {   // en el Mac aparecen carpetas ocultas (.claude…): no son brutos
       try { execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path.join(dir, f)], { timeout: 60e3 }); }
-      catch { throw new Fallo(`El bruto «${f.slice(3)}» no se puede leer (¿está dañado o a medio subir?).`, 'Súbelo otra vez desde la web y envía el pedido de nuevo.'); }
+      catch { throw new Fallo(`El bruto «${f.slice(3)}» no se puede leer (¿está dañado o a medio ${EQUIPO ? 'copiar' : 'subir'}?).`, EQUIPO ? 'Compruébalo en la carpeta Brutos del Mac (o súbelo desde la web) y pulsa «Reintentar».' : 'Súbelo otra vez desde la web y envía el pedido de nuevo.'); }
     }
+  }
+  // Bruto de la carpeta «Brutos» del Mac: copia APFS (clon: instantánea y sin ocupar más disco). El original no se toca.
+  function traerDelMac(b, destino) {
+    const queHacer = 'Pasa el pedido al Mac donde está el vídeo («Dónde se edita» en la sala) o súbelo a Drive desde la web y envía el pedido de nuevo.';
+    if (!EQUIPO) throw new Fallo(`El bruto «${b.nombre}» está en la carpeta Brutos de un Mac, no en Drive.`, queHacer);
+    const origen = path.join(BRUTOS_MAC, path.basename(b.mac));
+    if (!fs.existsSync(origen)) throw new Fallo(`No encuentro «${b.mac}» en la carpeta Brutos de «${NOMBRE_EQ}» (${BRUTOS_MAC.replace(HOME, '~')}).`, 'Comprueba que no lo has movido ni le has cambiado el nombre y pulsa «Reintentar».');
+    const st = fs.statSync(origen);
+    if (Date.now() - st.mtimeMs < 15e3) throw new Fallo(`«${b.mac}» todavía se está copiando en la carpeta Brutos.`, 'Espera a que termine de copiarse y pulsa «Reintentar».');
+    if (b.tamano && st.size !== +b.tamano) log(`  Aviso: «${b.mac}» ha cambiado de tamaño desde que se eligió (${b.tamano} → ${st.size}); uso el de ahora.`);
+    fs.rmSync(destino, { force: true });
+    fs.copyFileSync(origen, destino, fs.constants.COPYFILE_FICLONE);   // en APFS es un clon; si no se puede, copia normal
+    fs.chmodSync(destino, 0o444);
   }
   const gbBrutos = () => { const t = fs.readdirSync(path.join(W, 'brutos')).filter(f => !f.startsWith('.')).reduce((s, f) => s + fs.statSync(path.join(W, 'brutos', f)).size, 0); return t > 1e9 ? (t / 1e9).toFixed(1).replace('.', ',') + ' GB' : Math.round(t / 1e6) + ' MB'; };
 
@@ -756,6 +824,24 @@ function instrucciones(W) {
 // Una conexión que se queda abierta (Server-Sent Events). Si se corta (wifi, reinicio del servidor), se vuelve a abrir.
 // No pregunta cada X minutos: los avisos llegan solos por la conexión.
 function versionLocal() { try { return execFileSync('git', ['-C', path.dirname(AQUI), 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(); } catch { return ''; } }
+// Lo que hay en la carpeta Brutos (solo vídeos, sin ocultos), con duración y medidas (ffprobe, guardado por archivo)
+const fichaBruto = new Map();
+function listarBrutosMac() {
+  let nombres = []; try { nombres = fs.readdirSync(BRUTOS_MAC); } catch { return []; }
+  return nombres.filter(n => !n.startsWith('.') && ES_VIDEO.test(n)).map(n => {
+    let st; try { st = fs.statSync(path.join(BRUTOS_MAC, n)); } catch { return null; }
+    if (!st.isFile()) return null;
+    const k = `${n}|${st.size}|${st.mtimeMs}`;
+    if (!fichaBruto.has(k) && Date.now() - st.mtimeMs > 15e3) {
+      try {
+        const o = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height:stream_side_data=rotation:format=duration', '-of', 'json', path.join(BRUTOS_MAC, n)], { timeout: 20e3, encoding: 'utf8' }));
+        const v = o.streams?.[0] || {}, rot = Math.abs(+(v.side_data_list || []).find(x => x.rotation != null)?.rotation || 0) === 90;
+        fichaBruto.set(k, { duracion: +o.format?.duration || null, ancho: rot ? v.height : v.width, alto: rot ? v.width : v.height });
+      } catch { fichaBruto.set(k, {}); }
+    }
+    return { nombre: n, tamano: st.size, modificado: new Date(st.mtimeMs).toISOString(), ...(fichaBruto.get(k) || {}) };
+  }).filter(Boolean).sort((a, b) => b.modificado.localeCompare(a.modificado));
+}
 async function escuchar() {
   if (!EQUIPO) { console.log('Este equipo no está emparejado (falta ' + F_EQUIPO + ').'); process.exitCode = 2; return; }
   let trabajando = null, otraVuelta = false, espera = 5e3;
@@ -773,6 +859,11 @@ async function escuchar() {
     if (trabajando) salirAlAcabar = true; else actualizarYSalir();
   };
   if (enCola(COLA).length) despertar();   // lo que quedó a medias antes de apagarse
+  copiarADrive();                         // copias a Drive que quedaron a medias
+  fs.mkdirSync(BRUTOS_MAC, { recursive: true });
+  let tLista = null;
+  const mandarLista = (ms = 0) => { clearTimeout(tLista); tLista = setTimeout(() => alServidor('/brutos', { carpeta: BRUTOS_MAC.replace(HOME, '~'), lista: listarBrutosMac() }).catch(e => log('No he podido mandar la lista de Brutos:', e.message)), ms); };
+  try { fs.watch(BRUTOS_MAC, () => mandarLista(3000)); } catch (e) { log('No puedo vigilar la carpeta Brutos:', e.message); }
   for (;;) {
     const ctl = new AbortController(); let vigia;
     const latir = () => { clearTimeout(vigia); vigia = setTimeout(() => ctl.abort(), 90e3); };   // sin latido en 90 s: conexión muerta
@@ -780,7 +871,7 @@ async function escuchar() {
       const r = await fetch(EQUIPO.servidor + '/editor/equipo/escuchar', { headers: { Authorization: 'Bearer ' + llave(), Accept: 'text/event-stream', 'X-Version': versionLocal() }, signal: ctl.signal });
       if (r.status === 401) { log('El servidor no reconoce este Mac: vuelve a emparejarlo en Ajustes del Editor. Espero 10 min.'); await dormir(600e3); continue; }
       if (!r.ok) throw new Error('servidor ' + r.status);
-      log('Conectado con ' + EQUIPO.servidor + '. Esperando avisos.'); espera = 5e3; latir();
+      log('Conectado con ' + EQUIPO.servidor + '. Esperando avisos.'); espera = 5e3; latir(); mandarLista(500);
       let buf = '';
       for await (const trozo of r.body) {
         latir(); buf += Buffer.from(trozo).toString('utf8');
@@ -801,7 +892,8 @@ async function escuchar() {
             for (const f of enCola(COLA)) { const x = leer(path.join(COLA, f), null); if (x?.tipo !== 'cancelar' && cancelado(x)) fs.rmSync(path.join(COLA, f), { force: true }); }
             if (ev === 'cancelar') log('Pedido cancelado desde la web:', d.pedido);
             if (ev === 'hola') nueva(d.version);
-          } else if (ev === 'hola' || ev === 'version') nueva(d.version);
+          } else if (ev === 'brutos') mandarLista();
+          else if (ev === 'hola' || ev === 'version') nueva(d.version);
         }
       }
       throw new Error('conexión cerrada');

@@ -99,6 +99,10 @@ export async function vistaDetalle(caja, id) {
     const volver = () => { ev.target.value = ahora; };
     if (otro === ahora) return;
     if (enMarcha(e)) { volver(); return aviso(`Ahora mismo lo está editando ${nombreMotor(ahora)}. Espera a la siguiente parada (cuando te toque aprobar o esté lista la versión).`, 'error', 8000); }
+    if (p.brutosMac && otro !== p.brutosMac) {   // brutos de la carpeta de un Mac: hasta que estén copiados en Drive, solo allí
+      const pj = await D.hijo(p.salidaId, 'pedido.json').then(f => f && D.leerJSON(f.id)).catch(() => null);
+      if (!pj || (pj.brutos || []).some(x => x.mac && !x.driveId)) { volver(); return aviso(`Los brutos de este pedido están en la carpeta Brutos de ${nombreMotor(p.brutosMac)} y todavía no se han copiado a Drive (se copian solos al terminar la versión 1). Hasta entonces solo se puede editar allí.`, 'error', 10000); }
+    }
     if (!confirm(`¿Pasar este pedido a ${nombreMotor(otro)}? Seguirá desde lo último que hay en Drive (puede repetir la transcripción).`)) return volver();
     try {
       const r = await fetch('/editor/api/destino', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pedido: p.id, carpetaSalida: p.salidaId, motor: otro }) });
@@ -212,12 +216,13 @@ export async function vistaDetalle(caja, id) {
       + li(srv.revisiones ? `${srv.revisiones} revisión(es) del Revisor` : 'Revisiones del Revisor', srv.revisiones ? 'marcas y textos; también se borran de cada navegador la próxima vez que abra el Revisor' : 'no hay ninguna de este pedido')
       + li('Carpeta de trabajo del motor', `en el servidor${eqs.length ? ' y en ' + eqs.map(e => `«${esc(e.nombre)}»${e.conectado ? '' : ' (cuando se conecte)'}`).join(', ') : ''}: copias de los brutos, transcripción y recortes`)
       + li('Este navegador', 'subidas a medias y avisos de versiones vistas');
+    const notaMac = p.brutosMac ? `<p class="muted peq">El vídeo original que está en la carpeta Brutos de ${esc(nombreMotor(p.brutosMac))} <b>no se borra</b>: es tuyo y lo quitas tú cuando quieras.</p>` : '';
     form.innerHTML = `
       <h2>¿Eliminar «${esc(p.nombre)}» para siempre?</h2>
       ${srv.cancelado ? '' : '<p class="pe-aviso">Este pedido no está cancelado: primero se cancela (si el motor está editando, se para) y después se borra todo.</p>'}
       <p class="muted">Se borra todo lo que queda de este pedido${total ? ` (${nArch} archivo(s), ${gb(total)} en Drive)` : ''}. <b>No va a la papelera: no se puede recuperar.</b></p>
       <h3 class="elim-tit">En Google Drive</h3><ul class="elim-lista">${enDrive || li('Nada', 'ya no queda nada de este pedido en Drive')}</ul>
-      <h3 class="elim-tit">Fuera de Drive</h3><ul class="elim-lista">${fuera}</ul>
+      <h3 class="elim-tit">Fuera de Drive</h3><ul class="elim-lista">${fuera}</ul>${notaMac}
       ${srv.sinBase ? '<p class="pe-aviso">Ahora mismo no llego a la base de revisiones: las del Revisor no se pueden borrar. Mejor inténtalo en un rato.</p>' : ''}
       <label class="elim-ok"><input type="checkbox" id="eSi"> Entiendo que se borra todo y no se puede deshacer</label>
       <div class="dlg-pie"><button value="no" class="btn ghost">No, dejarlo</button><button type="button" class="btn peligro" id="eBorrar" disabled>Borrar todo para siempre</button></div>`;

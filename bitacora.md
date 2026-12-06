@@ -246,3 +246,25 @@
     (si el motor está editando, se para) y después borra todo.
 - Probado: motor en automático (aprueba corte y muestra solo → «Versión 1 lista»), eliminar 42 de 42, automático 18 de 18;
   Chromium 1360 y 390.
+
+## 6-dic · Brutos desde la carpeta del Mac (sin subirlos a Drive)
+- Pascual: si el pedido se edita en el Mac, no tiene sentido subir el bruto a Drive y que el Mac lo vuelva a bajar.
+  Elegido: **una carpeta fija** en el Mac, `~/AvaniaReels/Brutos`.
+- El motor del Mac crea la carpeta y manda al servidor la lista de vídeos (sin ocultos ni archivos que no son vídeo, con
+  tamaño, duración y medidas por ffprobe) al conectarse, cuando cambia algo en la carpeta y cuando la web pulsa
+  «Actualizar lista» (`POST /editor/equipo/brutos`, `GET /editor/api/equipo-brutos`; solo en memoria).
+- En «Nuevo pedido», con un Mac elegido en «Dónde se edita», sale «Carpeta Brutos de «Mac…»» con casillas. Lo que aún
+  se está copiando (cambiado hace menos de 15 s) no se puede marcar. Subir a Drive sigue como alternativa.
+  En `pedido.json` el bruto va con `mac` (nombre en la carpeta) y `equipo`, sin `driveId`.
+- El motor del Mac copia el bruto a la carpeta del pedido con un clon APFS (instantáneo, sin ocupar más disco) en solo
+  lectura; el original no se toca. Al llegar a «Versión N lista» lo sube a Drive en segundo plano (`01 Brutos/<pedido>`,
+  cola `copias-drive.json`, sigue si se reinicia) y apunta `driveId` y `brutosCarpetaId` en los dos `pedido.json`.
+- No se puede enviar al servidor un pedido con brutos del Mac, ni pasarlo a otro equipo hasta que estén copiados en Drive.
+  «Eliminar pedido» avisa de que el vídeo original de la carpeta Brutos no se borra.
+
+## 6-dic · Inventario antes de enviar
+- Pascual: al pulsar «Enviar a edición» el pedido se activaba directamente. Ahora sale primero un resumen de todo lo pedido
+  (dónde se edita, con o sin paradas, vídeo, brutos y dónde están, estilo, tipografías, colores, iconos, música, opciones
+  y textos) con «Volver y cambiar» o «Sí, enviar a edición».
+- Probado en Chromium (1360 y 390): carpeta del Mac + inventario 32 de 33 (la que falla es de la prueba: el Claude de
+  mentira va como root y escribe 1 byte en la copia; el original queda intacto), tutoriales 29 de 29, automático 10 de 10.

@@ -27,8 +27,9 @@ export async function vistaNuevo(caja) {
   </section>` : ''}
   <section class="col ed-card">
     <h2>Brutos <span class="muted peq">(de 1 a ${K.MAX_BRUTOS})</span></h2>
+    <div id="macBrutos"></div>
     <div class="ed-soltar" id="zona" tabindex="0">
-      <b>Arrastra aquí los brutos</b><span class="muted">MP4, MOV, HEVC, ProRes… Se suben directamente a tu Google Drive (aguanta archivos de varios GB y sigue si se corta la conexión).</span>
+      <b id="zonaTit">Arrastra aquí los brutos</b><span class="muted">MP4, MOV, HEVC, ProRes… Se suben directamente a tu Google Drive (aguanta archivos de varios GB y sigue si se corta la conexión).</span>
       <div class="fila"><label class="btn">Elegir archivos<input type="file" id="fIn" accept="video/*,.mov,.mp4,.m4v,.hevc,.mxf,.mts" multiple hidden></label><button type="button" class="btn ghost" id="fDrive">Elegir uno que ya está en Drive</button></div>
     </div>
     <ol class="ed-brutos" id="lista"></ol>
@@ -78,12 +79,12 @@ export async function vistaNuevo(caja) {
         : e.conectado ? `«${e.nombre}» está conectado${e.trabajando ? ` (ahora edita «${e.trabajando}»; este pedido esperará su turno)` : ''}.`
         : `«${e.nombre}» no está conectado ahora. Si lo eliges, el pedido espera a que se encienda (o lo pasas a otro equipo desde la sala de edición).`;
     };
-    $$('#oMotor [data-m]').forEach(x => x.onclick = () => { b.motor = x.dataset.m; try { localStorage.setItem('editor-motor', b.motor); } catch { } guardarBorrador(); pintaMotor(); pintarSeleccion(); });
+    $$('#oMotor [data-m]').forEach(x => x.onclick = () => { b.motor = x.dataset.m; try { localStorage.setItem('editor-motor', b.motor); } catch { } guardarBorrador(); pintaMotor(); pintarMac(); pintarSeleccion(); });
     pintaMotor();
   }
   avisoSinDrive(caja, 'subir los brutos');
 
-  pintarBrutos();
+  pintarBrutos(); pintarMac();
   if (esTutorial(b)) prepararTutorial(caja);
   const zona = $('#zona');
   zona.ondragover = e => { e.preventDefault(); zona.classList.add('encima'); };
@@ -116,6 +117,48 @@ export async function vistaNuevo(caja) {
   };
   $('#dGuionF').onchange = async e => { const f = e.target.files[0]; if (!f) return; d.guion = await f.text(); d.guionArchivo = f.name; $('#dGuion').value = d.guion; $('#dGuionN').textContent = f.name; guardarBorrador(); };
   $$('[data-o]', caja).forEach(x => x.onclick = () => { b.opciones[x.dataset.o] = x.dataset.val; guardarBorrador(); $$(`[data-o="${x.dataset.o}"]`).forEach(y => y.classList.toggle('on', y === x)); });
+}
+
+// Mac elegido en «Dónde se edita»: lista de su carpeta Brutos (no se sube nada; el Mac los edita desde ahí)
+let listaMac = { id: null, datos: null };
+async function pintarMac(refrescar = false) {
+  const caja = $('#macBrutos'); if (!caja) return;
+  const b = B(), e = equipo(motorDe(b));
+  $('#zonaTit').textContent = e ? `¿No está en «${e.nombre}»? Arrástralo aquí y se sube a Drive` : 'Arrastra aquí los brutos';
+  if (!e) { caja.innerHTML = ''; return; }
+  if (listaMac.id !== e.id || refrescar || !listaMac.datos) {
+    if (listaMac.id !== e.id) listaMac = { id: e.id, datos: null };
+    caja.innerHTML = `<div class="mac-brutos"><p class="muted peq">${refrescar ? 'Leyendo' : 'Buscando'} la carpeta Brutos de «${esc(e.nombre)}»…</p></div>`;
+    try { const r = await fetch(`/editor/api/equipo-brutos?id=${encodeURIComponent(e.id)}${refrescar ? '&refrescar=1' : ''}`); listaMac = { id: e.id, datos: r.ok ? await r.json() : null }; }
+    catch { listaMac = { id: e.id, datos: null }; }
+    if (equipo(motorDe(B()))?.id !== e.id) return;   // ha cambiado de equipo mientras tanto
+  }
+  const d = listaMac.datos || {}, lista = d.lista || [], elegidos = new Set(b.brutos.filter(x => x.mac && x.equipo === e.id).map(x => x.mac));
+  const hace = t => { const m = Math.round((Date.now() - new Date(t)) / 60e3); return m < 1 ? 'ahora mismo' : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : new Date(t).toLocaleDateString('es-ES'); };
+  caja.innerHTML = `<div class="mac-brutos">
+    <div class="mb-cab"><div><b>Carpeta Brutos de «${esc(e.nombre)}»</b><code>${esc(d.carpeta || '~/AvaniaReels/Brutos')}</code></div>
+      <button type="button" class="btn ghost" id="mbAct">Actualizar lista</button></div>
+    <p class="muted peq">Deja los vídeos en esa carpeta del Mac y márcalos aquí. <b>No se suben</b>: el Mac los edita desde ahí y, cuando está la versión 1, los copia a Drive él solo.</p>
+    ${!d.conectado && !lista.length ? `<p class="mb-aviso peq">«${esc(e.nombre)}» no está conectado: enciéndelo para ver su carpeta.</p>`
+      : !d.lista ? '<p class="muted peq">El Mac todavía no ha mandado la lista. Pulsa «Actualizar lista».</p>'
+      : !lista.length ? '<p class="muted peq">La carpeta está vacía. Copia ahí los vídeos (desde la cámara, AirDrop, una tarjeta…) y pulsa «Actualizar lista».</p>'
+      : `<ul class="mb-lista">${lista.map(x => {
+          const copiando = Date.now() - new Date(x.modificado) < 15e3;
+          return `<li><label class="${elegidos.has(x.nombre) ? 'on' : ''}"><input type="checkbox" data-n="${esc(x.nombre)}" ${elegidos.has(x.nombre) ? 'checked' : ''} ${copiando ? 'disabled' : ''}>
+            <span class="mb-n" title="${esc(x.nombre)}">${esc(x.nombre)}</span>
+            <span class="muted peq">${[tam(x.tamano), x.duracion ? dur(x.duracion) : null, x.ancho ? `${x.ancho}×${x.alto}` : null, copiando ? 'copiándose…' : hace(x.modificado)].filter(Boolean).map(esc).join(' · ')}</span></label></li>`; }).join('')}</ul>`}
+  </div>`;
+  $('#mbAct').onclick = () => pintarMac(true);
+  $$('.mb-lista input', caja).forEach(c => c.onchange = () => {
+    const x = lista.find(y => y.nombre === c.dataset.n), bb = B(); if (!x) return;
+    if (c.checked) {
+      if (bb.brutos.length >= K.MAX_BRUTOS) { c.checked = false; return aviso(`Como mucho ${K.MAX_BRUTOS} brutos por pedido.`, 'error'); }
+      const or = x.ancho ? (x.ancho > x.alto ? 'Horizontal' : x.ancho < x.alto ? 'Vertical' : 'Cuadrado') : null;
+      bb.brutos.push({ uid: uid(), nombre: x.nombre, tamano: x.tamano, papel: papelPorDefecto(), nota: '', driveId: null, mac: x.nombre, equipo: e.id,
+        meta: { duracion: x.duracion, ancho: x.ancho, alto: x.alto, orientacion: or, miniatura: null, color: { texto: 'Se leerá en el motor' } } });
+    } else bb.brutos = bb.brutos.filter(y => !(y.mac === x.nombre && y.equipo === e.id));
+    guardarBorrador(); pintarBrutos(); pintarSeleccion(); pintarMac();
+  });
 }
 
 const papelPorDefecto = () => B().brutos.some(x => x.papel === 'Principal') ? 'Segunda cámara' : 'Principal';
@@ -169,6 +212,7 @@ async function subirUno(x) {
 function estadoDe(x) {
   const rt = RT.get(x.uid);
   if (x.driveId) return { cls: 'ok', txt: x.deDrive ? 'Ya estaba en Drive' : 'Subido a Drive ✓' };
+  if (x.mac) return { cls: 'ok', txt: `En la carpeta Brutos de «${equipo(x.equipo)?.nombre || 'el Mac'}» · no se sube` };
   if (!rt) return { cls: 'mal', txt: 'Subida interrumpida: vuelve a elegir este archivo y seguirá donde iba' };
   return { subiendo: { cls: 'va', txt: 'Subiendo…' }, leyendo: { cls: 'va', txt: 'Preparando…' }, pausado: { cls: 'mal', txt: 'En pausa' }, error: { cls: 'mal', txt: rt.error || 'Error' }, 'sin-drive': { cls: 'mal', txt: 'Conecta Google Drive para subirlo' } }[rt.estado] || { cls: '', txt: rt.estado };
 }
@@ -177,7 +221,7 @@ function pintarBrutos() {
   const b = B();
   ol.innerHTML = b.brutos.map((x, i) => {
     const m = x.meta || {}, e = estadoDe(x), rt = RT.get(x.uid);
-    const pct = x.driveId ? 100 : rt?.total ? Math.floor(rt.cargado / rt.total * 100) : 0;
+    const pct = x.driveId || x.mac ? 100 : rt?.total ? Math.floor(rt.cargado / rt.total * 100) : 0;
     return `<li class="bruto" draggable="true" data-uid="${x.uid}">
       <span class="asa" title="Arrastra para cambiar el orden">⋮⋮</span><span class="num">${i + 1}</span>
       <div class="mini">${m.miniatura ? `<img src="${esc(m.miniatura)}" alt="" referrerpolicy="no-referrer">` : '<span>sin vista previa</span>'}</div>
@@ -206,7 +250,7 @@ function pintarBrutos() {
       if (btn.dataset.a === 'seguir') subirUno(x);
       if (btn.dataset.a === 'quitar') {
         if (!confirm(`¿Quitar «${x.nombre}» del pedido?${x.driveId && !x.deDrive ? ' (El archivo se queda en Drive.)' : ''}`)) return;
-        rt?.ctrl?.abort(); RT.delete(x.uid); b.brutos = b.brutos.filter(y => y !== x); guardarBorrador(); pintarBrutos(); pintarSeleccion();
+        rt?.ctrl?.abort(); RT.delete(x.uid); b.brutos = b.brutos.filter(y => y !== x); guardarBorrador(); pintarBrutos(); pintarSeleccion(); if (x.mac) pintarMac();
       }
     });
     // Orden arrastrable
@@ -354,7 +398,7 @@ export function pintarSeleccion() {
 export function pintarBarra(ver) {
   const bar = $('#barraPedido'); bar.hidden = !ver; $('#main').classList.toggle('con-barra', ver); if (!ver) return;
   const b = B(), faltan = queFalta();
-  const subiendo = b.brutos.filter(x => !x.driveId).length;
+  const subiendo = b.brutos.filter(x => !x.driveId && !x.mac).length;
   bar.innerHTML = `<div class="resumen">
       <span><b>${esc(b.datos.nombre || 'Pedido sin nombre')}</b>${b.datos.cliente ? ' · ' + esc(b.datos.cliente) : ''}</span>
       <span class="muted">${b.brutos.length} bruto(s)${subiendo ? ` · ${subiendo} sin subir` : ''} · ${esc(b.estilo.principal || 'sin estilo')} · ${b.colores.paleta ? esc(paleta(b.colores.paleta)?.nombre || '') : 'sin paleta'}${equipo(motorDe(b)) ? ` · en «${esc(equipo(motorDe(b)).nombre)}»` : ''}</span>
@@ -369,7 +413,8 @@ export function queFalta() {
   const b = B(), d = b.datos, f = [];
   if (!S.drive) f.push('conectar Google Drive (Ajustes)');
   if (!b.brutos.length) f.push('al menos un bruto');
-  if (b.brutos.some(x => !x.driveId)) f.push('que terminen de subirse los brutos');
+  if (b.brutos.some(x => !x.driveId && !x.mac)) f.push('que terminen de subirse los brutos');
+  { const m = b.brutos.find(x => x.mac && x.equipo !== motorDe(b)); if (m) f.push(`editarlo en «${equipo(m.equipo)?.nombre || 'el Mac'}», que es donde está «${m.nombre}» («Dónde se edita»)`); }
   if (b.brutos.length && !b.brutos.some(x => x.papel === 'Principal')) f.push('marcar un bruto como «Principal»');
   if (!d.cliente) f.push('el cliente'); if (!d.nombre.trim()) f.push('el nombre del vídeo');
   if (!b.estilo.principal) f.push('el estilo principal (Estilos)');
@@ -397,7 +442,7 @@ export function pedidoJSON(b, rutas) {
     cliente: b.datos.cliente, nombre: b.datos.nombre.trim(), destino: b.datos.destino, formato: b.datos.formato,
     duracionObjetivo: b.datos.duracion, llamadaAccion: { tipo: b.datos.cta, texto: b.datos.ctaTexto },
     guion: b.datos.guion, guionArchivo: b.datos.guionArchivo, nombresDificiles: b.datos.nombresDificiles.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean), notas: b.datos.notas,
-    brutos: b.brutos.map((x, i) => ({ orden: i + 1, papel: x.papel, nota: x.nota, nombre: x.nombre, driveId: x.driveId, tamano: x.tamano,
+    brutos: b.brutos.map((x, i) => ({ orden: i + 1, papel: x.papel, nota: x.nota, nombre: x.nombre, driveId: x.driveId, tamano: x.tamano, ...(x.mac && !x.driveId ? { mac: x.mac, equipo: x.equipo } : {}),
       duracion: x.meta?.duracion ?? null, resolucion: x.meta?.ancho ? `${x.meta.ancho}x${x.meta.alto}` : null, orientacion: x.meta?.orientacion || null, color: x.meta?.color?.texto || null })),
     opciones: { densidadAnimaciones: b.opciones.densidad, colorImagen: b.opciones.color, subtitulos: b.opciones.subtitulos === 'Sí', muestraAntes: b.opciones.muestra === 'Sí', automatico: b.opciones.paradas === 'Automático' },
     estilo: { principal: b.estilo.principal, complementos: b.estilo.complementos, documentos: [b.estilo.principal, ...b.estilo.complementos].map(c => estilo(c)?.doc).filter(Boolean) },
@@ -420,7 +465,7 @@ export function pedidoMD(p) {
   l.push(`# Pedido de edición — ${p.nombre} (${p.cliente})`, '');
   l.push('**Instrucciones fijas:** Sigue CELULAR-CLAUDE.md y el documento del estilo elegido; aplica las tipografías, la paleta, los iconos y la música de este pedido por encima de lo que diga el estilo; manda el corte para aprobar; haz la muestra si está marcada; deja todo en la carpeta de salidas indicada.', '');
   l.push(`- **Pedido:** ${p.id}`, `- **Enviado:** ${new Date(p.enviado).toLocaleString('es-ES')}`, `- **Destino y formato:** ${p.destino} · ${p.formato}`, `- **Duración objetivo:** ${p.duracionObjetivo || '—'}`, `- **Llamada a la acción:** ${[p.llamadaAccion.tipo, p.llamadaAccion.texto].filter(Boolean).join(' — ') || '—'}`, '');
-  l.push('## Brutos', ...p.brutos.map(b => `${b.orden}. **${b.papel}** — ${b.nombre} (${[b.duracion != null ? Math.round(b.duracion) + ' s' : null, b.resolucion, b.orientacion, b.color].filter(Boolean).join(' · ')})${b.nota ? ` — Nota: ${b.nota}` : ''}`), '');
+  l.push('## Brutos', ...p.brutos.map(b => `${b.orden}. **${b.papel}** — ${b.nombre} (${[b.duracion != null ? Math.round(b.duracion) + ' s' : null, b.resolucion, b.orientacion, b.color].filter(Boolean).join(' · ')})${b.mac ? ' — en la carpeta Brutos del Mac' : ''}${b.nota ? ` — Nota: ${b.nota}` : ''}`), '');
   l.push('## Estilo', `- Principal: **${p.estilo.principal}**${p.estilo.complementos.length ? ` + complementos ${p.estilo.complementos.join(', ')}` : ''}`, `- Documentos: ${p.estilo.documentos.join(', ') || '—'}`, '');
   l.push('## Tipografías', ...p.tipografias.map(f => `- ${f.rol}: ${f.familia} ${f.peso}${f.cursiva ? ' cursiva' : ''}`), '');
   l.push('## Paleta', p.paleta ? `**${p.paleta.nombre}**` : '—', ...(p.paleta?.colores || []).map(c => `- ${c.nombre} (${K.ROLES_COLOR[c.rol] || c.rol}): ${c.hex}`), '', 'Los colores son de los gráficos, no de la imagen.', '');
@@ -436,7 +481,41 @@ export function pedidoMD(p) {
   return l.join('\n');
 }
 
+// Antes de enviar, el inventario de lo que se pide (6-dic, pedido de Pascual): al enviar, el motor empieza solo
 async function enviar() {
+  const falta = queFalta();
+  if (falta.length) return aviso('Antes de enviar falta: ' + falta.join(', ') + '.', 'error', 9000);
+  const b = B(), p = pedidoJSON(b, {}), e = equipo(p.motor), dlg = $('#dlg'), form = $('#dlgForm');
+  const fila = (t, d) => d === '' || d == null ? '' : `<div class="inv-f"><span>${t}</span><b>${d}</b></div>`;
+  const bloque = (t, html) => html ? `<section class="inv-b"><h3 class="elim-tit">${t}</h3>${html}</section>` : '';
+  const brutos = p.brutos.map(x => `<li><b>${esc(x.papel)}</b> · ${esc(x.nombre)}<span class="muted"> · ${[tam(x.tamano), x.duracion != null ? dur(x.duracion) : null, x.orientacion, x.mac ? `en la carpeta Brutos de «${esc(equipo(x.equipo)?.nombre || 'el Mac')}» (no se sube)` : 'en Drive'].filter(Boolean).join(' · ')}</span>${x.nota ? `<br><span class="muted">Nota: ${esc(x.nota)}</span>` : ''}</li>`).join('');
+  const sw = (p.paleta?.colores || []).map(c => `<i class="inv-sw" style="background:${esc(c.hex)}" title="${esc(c.nombre)} ${esc(c.hex)}"></i>`).join('');
+  const o = p.opciones, palabras = (p.guion || '').trim() ? p.guion.trim().split(/\s+/).length : 0;
+  form.innerHTML = `
+    <h2>¿Enviar «${esc(p.nombre)}» a edición?</h2>
+    <p class="muted">Revisa lo que vas a pedir. En cuanto lo envíes, ${e ? `«${esc(e.nombre)}»` : 'el servidor'} empieza a editar solo.</p>
+    <div class="inv-claves">
+      <div><span>Dónde se edita</span><b>${e ? `«${esc(e.nombre)}»${e.conectado ? '' : ' · no está conectado: empezará cuando se encienda'}` : 'Servidor'}</b></div>
+      <div class="${o.automatico ? 'auto' : ''}"><span>Paradas</span><b>${o.automatico ? 'Automático: hace el vídeo entero sin pararse' : `Con paradas: te pedirá aprobar el corte${o.muestraAntes ? ' y la muestra' : ''}`}</b></div>
+    </div>
+    ${bloque('Vídeo', fila('Cliente', esc(p.cliente)) + fila('Destino y formato', esc(`${p.destino} · ${p.formato}`)) + fila('Duración objetivo', esc(p.duracionObjetivo || '—')) + fila('Llamada a la acción', esc([p.llamadaAccion.tipo, p.llamadaAccion.texto].filter(Boolean).join(' — ') || '—')))}
+    ${bloque(`Brutos (${p.brutos.length})`, `<ol class="elim-lista">${brutos}</ol>`)}
+    ${p.tutorial ? bloque('Tutorial', fila('Número y carpeta', esc(`${p.tutorial.numero} · ${nombreCarpetaTutorial(b)}`)) + fila('Capturas y recursos', `${p.recursos.length}`)) : ''}
+    ${bloque('Estilo y aspecto',
+      fila('Estilo', esc(p.estilo.principal + (p.estilo.complementos.length ? ' + ' + p.estilo.complementos.join(', ') : '')))
+      + fila('Tipografías', esc(p.tipografias.map(f => `${f.familia} ${f.peso}${f.cursiva ? ' cursiva' : ''} (${f.rol})`).join(' · ') || '—'))
+      + fila('Colores', p.paleta ? `<span class="inv-pal">${sw}</span> ${esc(p.paleta.nombre)}` : 'los del estilo')
+      + fila('Iconos', esc([p.iconos.modelo || 'los del estilo', p.iconos.obligatorios.length ? `obligatorios: ${p.iconos.obligatorios.join(', ')}` : '', p.iconos.pedirNuevos ? `nuevos: ${p.iconos.pedirNuevos}` : ''].filter(Boolean).join(' · '))))}
+    ${bloque('Música y sonido', fila('Música', esc(p.musica.sinMusica ? 'Sin música' : `${p.musica.pista} · desde el segundo ${p.musica.empiezaEnSegundo} · nivel ${p.musica.nivel}`)) + fila('Efectos de sonido', esc(`${p.efectosSonido.cantidad}${p.efectosSonido.tipos.length ? ' (' + p.efectosSonido.tipos.join(', ') + ')' : ''}`)))}
+    ${bloque('Opciones', fila('Animaciones', esc(o.densidadAnimaciones)) + fila('Color de la imagen', esc(o.colorImagen)) + fila('Subtítulos', o.subtitulos ? 'Sí' : 'No') + fila('Muestra antes del vídeo completo', o.automatico ? 'No (automático)' : o.muestraAntes ? 'Sí' : 'No'))}
+    ${bloque('Textos', fila('Guion o pauta', palabras ? `${palabras} palabras${p.guionArchivo ? ` (${esc(p.guionArchivo)})` : ''}` : 'sin guion') + fila('Nombres difíciles', esc(p.nombresDificiles.join(', '))) + fila('Notas', esc(p.notas || '')) + fila('Analizar y crear recurso', esc((p.analizarYCrearRecurso || []).join(', '))))}
+    <div class="dlg-pie"><button value="no" class="btn ghost">Volver y cambiar</button><button type="button" class="btn" id="invEnviar">Sí, enviar a edición</button></div>`;
+  $('#invEnviar', form).onclick = () => { dlg.close(); enviarYa(); };
+  dlg.showModal();
+  dlg.scrollTop = 0;
+}
+
+async function enviarYa() {
   const falta = queFalta();
   if (falta.length) return aviso('Antes de enviar falta: ' + falta.join(', ') + '.', 'error', 9000);
   const btn = $('#bEnviar'); btn.disabled = true; btn.textContent = 'Enviando…';
@@ -478,7 +557,7 @@ async function enviar() {
     await fetch('/editor/api/aviso', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo: 'pedido', pedido: b.id, carpetaSalida: salida.id, motor: p.motor }) });
     // Índice de pedidos (para el panel)
     const { anotarPedido } = await import('./pedidos.js');
-    await anotarPedido({ id: b.id, cliente: p.cliente, nombre: p.nombre, enviado: p.enviado, salidaId: salida.id, pedidoCarpetaId: carpetaPedido.id, carpetaTutorial: p.tutorial?.carpetaId || null, motor: p.motor, estilo: [p.estilo.principal, ...p.estilo.complementos].join(' + ') });
+    await anotarPedido({ id: b.id, cliente: p.cliente, nombre: p.nombre, enviado: p.enviado, salidaId: salida.id, pedidoCarpetaId: carpetaPedido.id, carpetaTutorial: p.tutorial?.carpetaId || null, motor: p.motor, brutosMac: p.brutos.find(x => x.mac)?.equipo || null, estilo: [p.estilo.principal, ...p.estilo.complementos].join(' + ') });
     localStorage.setItem('editor-ultimo-pedido', JSON.stringify(p));
     nuevoBorrador(); RT.clear();
     { const e = equipo(p.motor); aviso(e && !e.conectado ? `Pedido enviado a «${e.nombre}». Empezará en cuanto se conecte.` : `Pedido enviado${e ? ` a «${e.nombre}»` : ''}. El motor empieza en cuanto recibe el aviso (normalmente en menos de un minuto).`, 'ok', 9000); }

@@ -48,6 +48,11 @@ vídeo y la web enseña la «sala de edición» (10 puestos; el 10, «Actualizar
   Desde el 6-dic, «Pasar a automático» y «Eliminar pedido» están siempre en la cabecera de cada pedido; con el motor
   trabajando, el automático se apunta en `respuestas.json` y el motor aprueba solo la siguiente parada
   (`seguirEnAutomatico`). Eliminar un pedido sin cancelar lo cancela primero.
+- **Brutos del Mac** (6-dic): si se edita en un Mac, los brutos se eligen de su carpeta `~/AvaniaReels/Brutos` (no se
+  suben; `mac` + `equipo` en `pedido.json`); el motor los clona a la carpeta del pedido y, con la versión lista, los copia a
+  Drive en segundo plano (`copias-drive.json`). Código: `pintarMac()` en `pedido.js`, `traerDelMac`/`copiarADrive` en `motor.mjs`.
+- **Inventario antes de enviar** (6-dic): «Enviar a edición» abre un resumen de todo el pedido; solo «Sí, enviar a edición»
+  (`enviarYa()`) lo manda.
 - **Tutoriales** (5-dic, estilo R11): número por cliente y carpeta `11 Tutoriales/<cliente>/<NN> <nombre>/` con `brutos/`,
   `capturas/` (hasta 150 imágenes, grabaciones de pantalla o documentos, numerados al enviar) y `salida/`. En
   `pedido.json`: `tutorial` y `recursos`; el motor los baja a `recursos/`. Código: `esTutorial()` y `carpetaTutorial()` en

@@ -224,6 +224,16 @@ async function rutaEquipo(req, res, p) {
     }
     return json(res, 200, { ok: true });
   }
+  // Lista de la carpeta «Brutos» del Mac (los brutos que se editan allí no se suben a Drive). Solo en memoria: el Mac la
+  // manda al conectarse, cuando cambia algo en la carpeta y cuando la web pide «Actualizar lista».
+  if (p === '/brutos' && req.method === 'POST') {
+    const d = await cuerpo(req, 262144);
+    const lista = (Array.isArray(d.lista) ? d.lista : []).slice(0, 500).map(x => ({
+      nombre: String(x?.nombre || '').replace(/[\x00-\x1f/\\]/g, '').slice(0, 200), tamano: Math.max(0, +x?.tamano || 0), modificado: String(x?.modificado || '').slice(0, 40),
+      duracion: +x?.duracion || null, ancho: +x?.ancho || null, alto: +x?.alto || null })).filter(x => x.nombre);
+    v.brutos = { carpeta: String(d.carpeta || '').slice(0, 300), lista, t: Date.now() };
+    return json(res, 200, { ok: true });
+  }
   if (p === '/token' && req.method === 'POST') {
     const email = cuentaPara(); const a = email && await accesoDe(email);
     if (!a) return json(res, 401, { ok: false, error: 'Google Drive no está conectado (Ajustes del Editor).' });
@@ -385,6 +395,17 @@ http.createServer(async (req, res) => {
         if (m !== 'servidor') mandarA(m);
       }
       return json(res, 200, { ok: true, revisiones: revs.length, avisos: enColas.length, equipos: Object.values(eqs).map(e => e.nombre) });
+    }
+    // Brutos de la carpeta «Brutos» de un Mac. Con refrescar=1 se le pide que la vuelva a leer (espera hasta 4 s)
+    if (p === '/equipo-brutos' && req.method === 'GET') {
+      const id = String(url.searchParams.get('id') || '');
+      if (!listaEquipos()[id]) return json(res, 404, { ok: false, error: 'Ese equipo no existe.' });
+      const v = vivo(id);
+      if (url.searchParams.get('refrescar') && v.res) {
+        const antes = v.brutos?.t || 0; sse(v.res, 'brutos', {});
+        for (let i = 0; i < 20 && (v.brutos?.t || 0) === antes; i++) await new Promise(r => setTimeout(r, 200));
+      }
+      return json(res, 200, { ok: true, conectado: !!v.res, carpeta: v.brutos?.carpeta || null, lista: v.brutos?.lista || null, t: v.brutos?.t || null });
     }
     // Cambiar de motor un pedido (servidor ↔ un Mac): lo que esperaba en la otra cola pasa a esta
     if (p === '/destino' && req.method === 'POST') {
