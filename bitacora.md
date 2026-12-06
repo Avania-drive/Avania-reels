@@ -234,3 +234,15 @@
 - En la comparación, el pedido del Mac Mini se paró tras el corte (34 tramos · 2:16 → 1:17) con ese error. «aude» era
   `.claude` (una carpeta oculta que aparece dentro de `brutos/` en el Mac) sin sus tres primeros caracteres: la
   comprobación de brutos con ffprobe la trataba como un vídeo. Ahora solo comprueba archivos normales, no ocultos.
+
+## 6-dic · Botones «Pasar a automático» y «Eliminar pedido» siempre a la vista
+- Pascual no encontraba ninguno de los dos (ya estaban publicados): «Eliminar» solo salía en pedidos cancelados y el
+  automático solo al crear el pedido o en una parada de aprobación.
+- Ahora los dos están siempre en la cabecera de cada pedido (Pedidos → abrir el pedido):
+  - «Pasar a automático»: vale en cualquier momento. Si el motor está trabajando, lo deja apuntado en `respuestas.json`
+    y el motor aprueba solo la siguiente parada y sigue (`seguirEnAutomatico` en `motor/motor.mjs`). Después muestra
+    «En automático ✓». No sale en pedidos cancelados.
+  - «Eliminar pedido»: vale en cualquier pedido. Si no está cancelado, la confirmación lo avisa y primero lo cancela
+    (si el motor está editando, se para) y después borra todo.
+- Probado: motor en automático (aprueba corte y muestra solo → «Versión 1 lista»), eliminar 42 de 42, automático 18 de 18;
+  Chromium 1360 y 390.

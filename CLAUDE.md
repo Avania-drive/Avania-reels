@@ -45,6 +45,9 @@ vídeo y la web enseña la «sala de edición» (10 puestos; el 10, «Actualizar
 - Todo en Drive bajo «Avania Reels» (rutas en `ajustes.json` de la raíz). Contrato del estado: `motor/estado-json.md`.
 - **Modo automático** (5-dic): opción «Paradas para aprobar» del pedido y botón «Aprobar y terminar en automático» en la
   sala → `automatico: true`; el motor no para en corte, muestra ni revisión (reglas en `motor/CLAUDE.md`).
+  Desde el 6-dic, «Pasar a automático» y «Eliminar pedido» están siempre en la cabecera de cada pedido; con el motor
+  trabajando, el automático se apunta en `respuestas.json` y el motor aprueba solo la siguiente parada
+  (`seguirEnAutomatico`). Eliminar un pedido sin cancelar lo cancela primero.
 - **Tutoriales** (5-dic, estilo R11): número por cliente y carpeta `11 Tutoriales/<cliente>/<NN> <nombre>/` con `brutos/`,
   `capturas/` (hasta 150 imágenes, grabaciones de pantalla o documentos, numerados al enviar) y `salida/`. En
   `pedido.json`: `tutorial` y `recursos`; el motor los baja a `recursos/`. Código: `esTutorial()` y `carpetaTutorial()` en

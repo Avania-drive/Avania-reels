@@ -368,7 +368,25 @@ async function atenderAviso(av) {
   if (fin.error) throw new Error('el pedido terminó con error: ' + (fin.error.texto || ''));
   if (!fin.esperaAprobacion && !/lista/i.test(fin.estado || '')) throw new Fallo('El motor ha terminado el turno sin llegar a ninguna parada.', 'Pulsa «Reintentar». Si se repite, avisa a Claude para que mire registro-claude.txt del pedido.');
   if (/lista/i.test(fin.estado || '') && !fin.esperaAprobacion && dondeEsta === 'en curso') await mover(carpetaPedido.id, subc['en curso'].id, subc.terminados.id);
+  // ¿Pidió Pascual «Pasar a automático» mientras editaba? (lo deja en respuestas.json de Drive). Entonces la parada se da por
+  // aprobada y se sigue sin esperarle: aviso nuevo de aprobación a la cola de este mismo motor.
+  if (fin.esperaAprobacion && await seguirEnAutomatico(W, fin)) return `parada «${fin.esperaAprobacion.tipo}» aprobada en automático: sigue sin parar`;
   return fin.esperaAprobacion ? `espera tu aprobación (${fin.esperaAprobacion.tipo})` : (fin.estado || '');
+}
+
+async function seguirEnAutomatico(W, fin) {
+  const f = await hijo(W.salidaId, 'respuestas.json').catch(() => null);
+  const resp = f ? await leerJSON(f.id).catch(() => ({ respuestas: [] })) : { respuestas: [] };
+  if (!fin.automatico && !(resp.respuestas || []).some(r => r.automatico)) return false;
+  const esp = fin.esperaAprobacion;
+  const r = { tipo: esp.tipo, archivo: esp.archivo || esp.fileId || null, decision: 'aprobado', texto: 'Aprobado en automático por el motor (Pascual pidió «Pasar a automático»).', cuando: ahora(), quien: 'motor', automatico: true };
+  resp.respuestas = [...(resp.respuestas || []), r];
+  const tmp = path.join(TRABAJO, `.respuestas-${process.pid}.json`); fs.mkdirSync(TRABAJO, { recursive: true }); fs.writeFileSync(tmp, JSON.stringify(resp, null, 2));
+  await subir(W.salidaId, 'respuestas.json', tmp, 'application/json', f?.id || null); fs.rmSync(tmp, { force: true });
+  Object.assign(fin, { automatico: true, ultimaRespuesta: r, respuestas: [...(fin.respuestas || []), r] });
+  W.guardarEstado(fin); await W.sincronizar(true);
+  escribir(path.join(COLA, `${Date.now()}-auto-${crypto.randomBytes(3).toString('hex')}.json`), { tipo: 'aprobacion', pedido: fin.pedido || W.pedido.id, carpetaSalida: W.salidaId, usuario: 'motor (automático)', cuando: ahora() });
+  return true;
 }
 
 async function limpiarAvisosDrive(avisosId, pedido) {

@@ -86,7 +86,7 @@ export async function vistaDetalle(caja, id) {
       <h1>${esc(p.nombre)}</h1><p class="muted">${esc(p.cliente)} · ${esc(p.estilo || '')} · enviado ${new Date(p.enviado).toLocaleString('es-ES')}</p>
       <p class="sala-motor" id="tMotor"></p>
       <div class="sala-tiempos"><span>Tiempo: <b id="tTrans">—</b></span><span>Falta (estimado): <b id="tFalta">—</b></span><span class="pe-est" id="tEstado">—</span><span class="muted peq" id="tRetraso"></span></div>
-      <div class="fila"><button type="button" class="btn ghost" id="bDup">Duplicar pedido</button><button type="button" class="btn ghost" id="bReint" hidden>Reintentar</button><label class="sel-motor" id="lMotor" hidden>Editar en <select id="sMotor"></select></label><button type="button" class="btn ghost peligro" id="bCancelar" hidden>Cancelar pedido</button><button type="button" class="btn peligro" id="bEliminar" hidden>Eliminar pedido</button><a class="btn ghost" id="bCarpeta" target="_blank" rel="noopener" href="https://drive.google.com/drive/folders/${esc(p.carpetaTutorial || p.salidaId)}">Abrir la carpeta en Drive</a></div>
+      <div class="fila"><button type="button" class="btn ghost" id="bDup">Duplicar pedido</button><button type="button" class="btn ghost" id="bReint" hidden>Reintentar</button><label class="sel-motor" id="lMotor" hidden>Editar en <select id="sMotor"></select></label><button type="button" class="btn ghost peligro" id="bCancelar" hidden>Cancelar pedido</button><button type="button" class="btn ghost" id="bAuto" hidden title="El motor sigue hasta el vídeo terminado sin pararse a preguntarte">Pasar a automático</button><button type="button" class="btn ghost peligro" id="bEliminar">Eliminar pedido</button><a class="btn ghost" id="bCarpeta" target="_blank" rel="noopener" href="https://drive.google.com/drive/folders/${esc(p.carpetaTutorial || p.salidaId)}">Abrir la carpeta en Drive</a></div>
     </div>
     <div id="tuTurno"></div>
     <div class="sala" id="sala"></div>
@@ -120,7 +120,8 @@ export async function vistaDetalle(caja, id) {
     $('#tMotor').innerHTML = cancel ? '<span class="muted">Pedido cancelado. Para retomarlo, «Duplicar pedido».</span>' : !hay && !eq ? '' : !eq ? 'Se edita en el <b>servidor</b>.'
       : `Se edita en <b>${esc(eq.nombre)}</b> <span class="punto ${eq.conectado ? 'on' : ''}"></span> ${eq.conectado ? (eq.trabajando === p.id ? 'trabajando en este pedido' : 'conectado') : '<span class="pe-aviso">no está conectado: el pedido espera a que se encienda (o pásalo a otro equipo)</span>'}`;
     $('#bCancelar').hidden = cancel;
-    $('#bEliminar').hidden = !cancel;
+    const ba = $('#bAuto'); ba.hidden = cancel;
+    ba.disabled = !!e?.automatico; ba.textContent = e?.automatico ? 'En automático ✓' : 'Pasar a automático';
   }
   // Cancelar: el motor deja el pedido (si estaba editando, se para); los brutos y lo hecho se quedan en Drive
   $('#bCancelar').onclick = async () => {
@@ -143,7 +144,30 @@ export async function vistaDetalle(caja, id) {
       aviso('Pedido cancelado. El motor borra ahora sus archivos temporales.', 'ok', 7000); await cargar();
     } catch (er) { fallo(er); b.disabled = false; }
   };
-  // Eliminar (solo cancelados, Pascual 5-dic): primero se hace inventario y se enseña; nada se borra sin confirmar.
+  // Pasar a automático en cualquier momento (Pascual, 6-dic). Si espera tu aprobación: se aprueba en automático. Si el motor
+  // está parado (error, versión lista…): estado.json con automatico. Si está editando: se apunta en respuestas.json (el motor
+  // no lo pisa) y, al llegar a la siguiente parada, el motor sigue solo.
+  $('#bAuto').onclick = async () => {
+    const e = S.estados[p.id] || {}, esp = e.esperaAprobacion;
+    if (!confirm('¿Pasar este pedido a automático?\n\nEl motor sigue hasta el vídeo terminado sin pararse a preguntarte (ni corte, ni muestra, ni «Generar» en las revisiones). Luego lo revisas completo en el Revisor.' + (esp ? '\n\nLo que espera ahora tu aprobación se da por aprobado.' : ''))) return;
+    if (esp) return responder(esp, 'aprobado', 'Pasar a automático: sin más paradas.', true);
+    const b = $('#bAuto'); b.disabled = true;
+    try {
+      const r = { tipo: 'modo', decision: 'automatico', automatico: true, texto: 'Pasar a automático', cuando: new Date().toISOString(), quien: S.servidor?.usuario || '' };
+      const f = await D.hijo(p.salidaId, 'respuestas.json');
+      const prev = f ? await D.leerJSON(f.id).catch(() => ({ respuestas: [] })) : { respuestas: [] };
+      prev.respuestas = [...(prev.respuestas || []), r];
+      await D.guardarArchivo(p.salidaId, 'respuestas.json', prev, 'application/json', f?.id || null);
+      if (!enMarcha(e)) {   // motor parado: se puede escribir el estado sin que lo pise
+        const ef = await D.hijo(p.salidaId, 'estado.json');
+        if (ef) { const x = await D.leerJSON(ef.id); x.automatico = true; await D.guardarArchivo(p.salidaId, 'estado.json', x, 'application/json', ef.id); }
+        if (e.error) await avisar('reintentar');
+      }
+      S.estados[p.id] = { ...e, automatico: true }; pintarMotor(S.estados[p.id]);
+      aviso(enMarcha(e) ? 'En automático: en cuanto el motor llegue a la siguiente parada, sigue solo hasta el final.' : e.error ? 'En automático: el motor lo vuelve a intentar y sigue hasta el final.' : 'En automático: a partir de ahora no se para a preguntarte.', 'ok', 8000);
+    } catch (er) { fallo(er); b.disabled = false; }
+  };
+  // Eliminar (Pascual 5-dic; desde el 6-dic en cualquier pedido: si no está cancelado, se cancela primero): primero se hace inventario y se enseña; nada se borra sin confirmar.
   $('#bEliminar').onclick = async () => {
     const b = $('#bEliminar'); b.disabled = true; const txt = b.textContent; b.textContent = 'Mirando qué hay…';
     try { const inv = await inventario(); b.textContent = txt; b.disabled = false; confirmarEliminar(inv); }
@@ -174,7 +198,6 @@ export async function vistaDetalle(caja, id) {
     const r = await fetch(`/editor/api/eliminar?pedido=${encodeURIComponent(p.id)}&carpetaSalida=${encodeURIComponent(p.salidaId)}`, { cache: 'no-store' });
     const srv = r.ok ? await r.json() : null;
     if (!srv) throw new Error('No he podido preguntar al servidor qué guarda de este pedido. Vuelve a intentarlo.');
-    if (!srv.cancelado) throw new Error('El servidor no tiene este pedido como cancelado. Cancélalo primero.');
     return { carpetas, avisos, srv, vacio };
   }
   const gb = n => n >= 1e9 ? (n / 1e9).toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' GB' : (n < 1e6 ? 'menos de 1 MB' : Math.round(n / 1e6).toLocaleString('es-ES') + ' MB');
@@ -191,6 +214,7 @@ export async function vistaDetalle(caja, id) {
       + li('Este navegador', 'subidas a medias y avisos de versiones vistas');
     form.innerHTML = `
       <h2>¿Eliminar «${esc(p.nombre)}» para siempre?</h2>
+      ${srv.cancelado ? '' : '<p class="pe-aviso">Este pedido no está cancelado: primero se cancela (si el motor está editando, se para) y después se borra todo.</p>'}
       <p class="muted">Se borra todo lo que queda de este pedido${total ? ` (${nArch} archivo(s), ${gb(total)} en Drive)` : ''}. <b>No va a la papelera: no se puede recuperar.</b></p>
       <h3 class="elim-tit">En Google Drive</h3><ul class="elim-lista">${enDrive || li('Nada', 'ya no queda nada de este pedido en Drive')}</ul>
       <h3 class="elim-tit">Fuera de Drive</h3><ul class="elim-lista">${fuera}</ul>
@@ -200,12 +224,18 @@ export async function vistaDetalle(caja, id) {
     $('#eSi', form).onchange = ev => { $('#eBorrar', form).disabled = !ev.target.checked; };
     $('#eBorrar', form).onclick = async () => {
       const bt = $('#eBorrar', form); bt.disabled = true; bt.textContent = 'Borrando…';
-      try { const fallos = await eliminar({ carpetas, avisos }); dlg.close(); quitarDelIndice(fallos); }
+      try { const fallos = await eliminar({ carpetas, avisos, srv }); dlg.close(); quitarDelIndice(fallos); }
       catch (er) { fallo(er); bt.textContent = 'Borrar todo para siempre'; bt.disabled = false; }
     };
     dlg.showModal();
   }
-  async function eliminar({ carpetas, avisos }) {
+  async function eliminar({ carpetas, avisos, srv }) {
+    // 0) Si no estaba cancelado: se cancela (el motor deja de trabajar en él)
+    if (!srv.cancelado) {
+      const rc = await fetch('/editor/api/cancelar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pedido: p.id, carpetaSalida: p.salidaId }) });
+      if (!rc.ok) throw new Error('No he podido cancelarlo antes de borrar. No he tocado nada; vuelve a intentarlo.');
+      await new Promise(r => setTimeout(r, 1500));   // que el motor suelte el pedido
+    }
     // 1) Servidor: colas, destino, cancelado, revisiones del Revisor y aviso «eliminar» a cada motor
     const r = await fetch('/editor/api/eliminar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pedido: p.id, carpetaSalida: p.salidaId }) });
     const d = await r.json().catch(() => ({}));
