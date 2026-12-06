@@ -5,10 +5,11 @@ import { S, $, $$, esc, aviso, fallo, cargarAjustes, guardarAjustes, cargarLibs,
 import * as P from './pedido.js';
 import * as L from './librerias.js';
 import * as Pd from './pedidos.js';
+import { vistaPlantillas } from './plantillas.js';
 
 const VISTAS = {
   pedidos: Pd.vistaPedidos, pedido: Pd.vistaDetalle, nuevo: P.vistaNuevo,
-  estilos: L.vistaEstilos, letras: L.vistaLetras, colores: L.vistaColores, iconos: L.vistaIconos, musica: L.vistaMusica,
+  plantillas: vistaPlantillas, estilos: L.vistaEstilos, letras: L.vistaLetras, colores: L.vistaColores, iconos: L.vistaIconos, musica: L.vistaMusica,
   ajustes: vistaAjustes,
 };
 let vistaActual = null;
@@ -24,7 +25,7 @@ async function pintar() {
   document.body.classList.remove('sideopen');
   try { vistaActual = (await VISTAS[nombre](caja, decodeURIComponent(arg || ''))) || null; }
   catch (e) { fallo(e); }
-  P.pintarBarra(['nuevo', 'estilos', 'letras', 'colores', 'iconos', 'musica'].includes(nombre));
+  P.pintarBarra(['nuevo', 'plantillas', 'estilos', 'letras', 'colores', 'iconos', 'musica'].includes(nombre));
   P.pintarSeleccion();
 }
 export { pintar };

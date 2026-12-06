@@ -38,7 +38,7 @@ export async function ajuste(k, def) { const r = await get('ajustes', k); return
 
 // Ajustes que también se guardan en el servidor (Postgres avania_reels, Pascual 4-dic-2026): los mismos en el Mac Mini
 // y en cualquier ordenador. Manda el cambio más reciente (t, ms). Sin conexión se guardan aquí y se suben al volver.
-const EN_SERVIDOR = new Set(['clientes', 'librerias', 'ultimo']);
+const EN_SERVIDOR = new Set(['clientes', 'librerias', 'ultimo', 'plantillas']);   // plantillas: las del Editor (6-dic)
 const API_AJUSTES = '/editor/api/ajustes';
 async function subirAjuste(k, v, t) {
   try {

@@ -403,3 +403,23 @@ html.ed-sencillo .icono3d *, html.ed-sencillo .mIC2 > span { animation: none !im
   .inv-f { grid-template-columns: 1fr; gap: 0; }
   .ed-dlg .dlg-pie .btn { flex: 1 1 100%; }
 }
+
+/* Plantillas (6-dic) */
+.pl-fila { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pl-fila select { flex: 1 1 280px; min-width: 0; }
+.pl-sec p { margin: 0; }
+.ed-card.pl-actual { display: flex; flex-direction: row; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+.pl-actual > div:first-child { display: grid; gap: 4px; min-width: 0; flex: 1 1 320px; }
+.pl-actual > .fila { flex: 0 1 auto; }
+.pl-cab .chip { white-space: nowrap; flex: none; }
+.pl-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
+.pl-item { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: grid; gap: 8px; background: var(--bg); }
+.pl-item.def { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.pl-item.uso { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.pl-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pl-estrella { color: #d4a017; }
+.pl-res { display: flex; gap: 6px; align-items: flex-start; }
+.pl-acc { display: flex; flex-wrap: wrap; gap: 6px; }
+.pl-acc .btn { padding: 6px 10px; font-size: 13px; }
+.inv-claves .inv-ancho { grid-column: 1 / -1; }
+@media (max-width: 640px) { .pl-lista { grid-template-columns: 1fr; } .pl-fila .btn, .pl-actual .fila .btn { flex: 1 1 100%; } .pl-actual > div:first-child { flex-basis: 100%; } }

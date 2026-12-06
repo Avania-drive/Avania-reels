@@ -268,3 +268,16 @@
   y textos) con «Volver y cambiar» o «Sí, enviar a edición».
 - Probado en Chromium (1360 y 390): carpeta del Mac + inventario 32 de 33 (la que falla es de la prueba: el Claude de
   mentira va como root y escribe 1 byte en la copia; el original queda intacto), tutoriales 29 de 29, automático 10 de 10.
+
+## 6-dic · Plantillas (para que todos los vídeos salgan iguales)
+- Pascual: una «foto» de todo lo de las librerías junto. Elegido: **varias por cliente, una predeterminada (★)**.
+- Librerías › **Plantillas** (`app/editor/js/plantillas.js`): estilo y complementos, tipografías, colores, iconos, música
+  (pista, nivel, efectos), opciones (animaciones, color, subtítulos, muestra, paradas), destino y formato. No guarda
+  brutos, nombre, guion, notas ni llamada a la acción. Se guardan en el servidor (ajuste `plantillas` en Postgres):
+  iguales en todos los ordenadores.
+- Nuevo pedido: sección «Plantilla» arriba (elegir, «igual que la plantilla» / «has cambiado algo», guardar cambios o
+  guardar como plantilla nueva). Al elegir un cliente con plantilla ★, se pone sola (si el pedido no tenía plantilla o
+  tenía otra sin tocar). En el menú, ★ junto a «Plantillas» (★* si hay cambios). El inventario y `pedido.json`/`pedido.md`
+  dicen qué plantilla lleva y si va con cambios.
+- Probado en Chromium (1360 y 390), con el servidor de ajustes simulado y un segundo ordenador: 18 de 18; tutoriales
+  29 de 29 y automático 18 de 18 siguen bien.

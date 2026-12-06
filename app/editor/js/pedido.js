@@ -4,6 +4,7 @@ import * as K from './catalogo.js';
 import { analizar, tam, dur, esVideo } from './brutos.js';
 import { S, $, $$, esc, uid, slug, hoy, aviso, fallo, carpeta, guardarBorrador, nuevoBorrador, estilo, paleta, guardarClientes, equipos, equipo } from './estado.js';
 import { ir, elegirCarpeta, avisoSinDrive } from './main.js';
+import * as PL from './plantillas.js';
 
 const RT = new Map();   // uid → { file, estado, cargado, total, vel, ctrl }   (brutos y recursos del tutorial)
 // ¿Es un tutorial? (estilo R11 como principal o complemento)
@@ -18,6 +19,7 @@ export async function vistaNuevo(caja) {
   const clientes = [...S.clientes]; if (d.cliente && !clientes.includes(d.cliente)) clientes.push(d.cliente);
   caja.innerHTML = `
   <div class="ed-cab"><h1>Nuevo pedido</h1><p class="muted">Sube de 1 a 5 brutos, rellena los datos y elige estilo, letras, colores, iconos y música en el menú. Todo se guarda solo mientras lo preparas.</p></div>
+  <section class="col ed-card pl-sec" id="plSec"></section>
   ${esTutorial(b) ? `<section class="col ed-card tut">
     <h2>Tutorial <span class="muted peq">(estilo ${K.ESTILO_TUTORIAL})</span></h2>
     <div class="ed-grid2">
@@ -84,7 +86,7 @@ export async function vistaNuevo(caja) {
   }
   avisoSinDrive(caja, 'subir los brutos');
 
-  pintarBrutos(); pintarMac();
+  pintarBrutos(); pintarMac(); pintarPlantilla(caja);
   if (esTutorial(b)) prepararTutorial(caja);
   const zona = $('#zona');
   zona.ondragover = e => { e.preventDefault(); zona.classList.add('encima'); };
@@ -113,6 +115,13 @@ export async function vistaNuevo(caja) {
       if (n) { await guardarClientes([...S.clientes.filter(c => c !== n), n]); d.cliente = n; } guardarBorrador(); return vistaNuevo(caja);
     }
     d.cliente = e.target.value; guardarBorrador(); pintarSeleccion();
+    // Plantilla predeterminada del cliente: se pone sola si el pedido no tiene plantilla o tiene otra sin tocar
+    const def = PL.porDefecto(d.cliente), act = PL.plantilla(b.plantilla);
+    if (def && def.id !== b.plantilla && (!act || !PL.conCambios(b, act))) {
+      PL.aplicar(b, def); aviso(`Puesta la plantilla «${def.nombre}» (predeterminada de ${d.cliente}).`, 'ok', 7000);
+      if (esTutorial(b) && !b.tutorial.carpeta) b.tutorial.numero = '';
+      return vistaNuevo(caja);
+    }
     if (esTutorial(b) && !b.tutorial.carpeta) { b.tutorial.numero = ''; sugerirNumero(); }
   };
   $('#dGuionF').onchange = async e => { const f = e.target.files[0]; if (!f) return; d.guion = await f.text(); d.guionArchivo = f.name; $('#dGuion').value = d.guion; $('#dGuionN').textContent = f.name; guardarBorrador(); };
@@ -159,6 +168,30 @@ async function pintarMac(refrescar = false) {
     } else bb.brutos = bb.brutos.filter(y => !(y.mac === x.nombre && y.equipo === e.id));
     guardarBorrador(); pintarBrutos(); pintarSeleccion(); pintarMac();
   });
+}
+
+// Plantilla del pedido (arriba del todo): elegir, ver si se ha cambiado algo y guardarlo
+function pintarPlantilla(caja) {
+  const sec = $('#plSec'); if (!sec) return;
+  const b = B(), l = PL.lista(), pl = PL.plantilla(b.plantilla), cambios = PL.conCambios(b, pl), r = PL.resumen(PL.foto(b));
+  const grupos = [...new Set(l.map(p => p.cliente || ''))].sort((a, z) => (a === b.datos.cliente ? -1 : z === b.datos.cliente ? 1 : 0) || (a || '~').localeCompare(z || '~'));
+  sec.innerHTML = `<h2>Plantilla</h2>
+    <div class="pl-fila">
+      <select id="plSel"><option value="">${l.length ? 'Sin plantilla (lo eliges todo a mano)' : 'Todavía no hay plantillas'}</option>${grupos.map(g => `<optgroup label="${esc(g || 'Para cualquier cliente')}">${l.filter(p => (p.cliente || '') === g).map(p => `<option value="${esc(p.id)}" ${p.id === b.plantilla ? 'selected' : ''}>${p.predeterminada ? '★ ' : ''}${esc(p.nombre)}</option>`).join('')}</optgroup>`).join('')}</select>
+      ${pl && cambios ? `<button type="button" class="btn ghost" id="plGuardarCambios">Guardar los cambios en la plantilla</button>` : ''}
+      <button type="button" class="btn ghost" id="plGuardarNueva">Guardar como plantilla</button>
+    </div>
+    <p class="muted peq"><span class="inv-pal">${r.colores}</span>${esc(r.texto)}${pl ? (cambios ? ' · <span class="pe-aviso">has cambiado algo respecto a la plantilla</span>' : ' · <b>igual que la plantilla</b>') : ''}</p>`;
+  $('#plSel').onchange = e => {
+    const n = PL.plantilla(e.target.value);
+    if (!n) { b.plantilla = null; guardarBorrador(); pintarSeleccion(); return pintarPlantilla(caja); }
+    PL.aplicar(b, n); aviso(`Puesta la plantilla «${n.nombre}».`, 'ok'); pintarSeleccion(); vistaNuevo(caja);
+  };
+  $('#plGuardarNueva').onclick = () => PL.dialogoGuardar(b, () => { pintarSeleccion(); pintarPlantilla(caja); });
+  if ($('#plGuardarCambios')) $('#plGuardarCambios').onclick = async () => {
+    if (!confirm(`¿Guardar en «${pl.nombre}» el estilo, las letras, los colores, los iconos, la música y las opciones de este pedido? Los pedidos ya enviados no cambian.`)) return;
+    try { await PL.actualizarCon(b, pl.id); pintarSeleccion(); pintarPlantilla(caja); } catch (e) { fallo(e); }
+  };
 }
 
 const papelPorDefecto = () => B().brutos.some(x => x.papel === 'Principal') ? 'Segunda cámara' : 'Principal';
@@ -393,6 +426,7 @@ export function pintarSeleccion() {
   $('#selColores').innerHTML = b.colores.paleta ? (paleta(b.colores.paleta)?.colores || []).slice(0, 3).map(c => `<i style="background:${c.hex}"></i>`).join('') : '';
   $('#selIconos').textContent = b.iconos.modelo || '';
   $('#selMusica').textContent = b.musica.sin ? 'sin' : b.musica.pista ? '♪' : '';
+  { const pl = PL.plantilla(b.plantilla), s = $('#selPlantilla'); if (s) { s.textContent = pl ? (PL.conCambios(b, pl) ? '★*' : '★') : ''; s.title = pl ? pl.nombre + (PL.conCambios(b, pl) ? ' (con cambios)' : '') : ''; } }
   pintarBarra(!$('#barraPedido').hidden);
 }
 export function pintarBarra(ver) {
@@ -457,6 +491,7 @@ export function pedidoJSON(b, rutas) {
       recursos: b.recursos.filter(x => x.driveId).map((x, i) => ({ orden: i + 1, nombre: x.nombreDrive || `${dos(i + 1)} ${x.nombre}`, original: x.nombre, tipo: x.tipo, nota: x.nota, driveId: x.driveId, tamano: x.tamano })),
     } : {}),
     motor: motorDe(b),
+    plantilla: PL.plantilla(b.plantilla) ? { id: b.plantilla, nombre: PL.plantilla(b.plantilla).nombre, conCambios: PL.conCambios(b, PL.plantilla(b.plantilla)) } : null,
     rutas,
   };
 }
@@ -466,6 +501,7 @@ export function pedidoMD(p) {
   l.push('**Instrucciones fijas:** Sigue CELULAR-CLAUDE.md y el documento del estilo elegido; aplica las tipografías, la paleta, los iconos y la música de este pedido por encima de lo que diga el estilo; manda el corte para aprobar; haz la muestra si está marcada; deja todo en la carpeta de salidas indicada.', '');
   l.push(`- **Pedido:** ${p.id}`, `- **Enviado:** ${new Date(p.enviado).toLocaleString('es-ES')}`, `- **Destino y formato:** ${p.destino} · ${p.formato}`, `- **Duración objetivo:** ${p.duracionObjetivo || '—'}`, `- **Llamada a la acción:** ${[p.llamadaAccion.tipo, p.llamadaAccion.texto].filter(Boolean).join(' — ') || '—'}`, '');
   l.push('## Brutos', ...p.brutos.map(b => `${b.orden}. **${b.papel}** — ${b.nombre} (${[b.duracion != null ? Math.round(b.duracion) + ' s' : null, b.resolucion, b.orientacion, b.color].filter(Boolean).join(' · ')})${b.mac ? ' — en la carpeta Brutos del Mac' : ''}${b.nota ? ` — Nota: ${b.nota}` : ''}`), '');
+  if (p.plantilla) l.push(`- **Plantilla:** ${p.plantilla.nombre}${p.plantilla.conCambios ? ' (con cambios en este pedido)' : ''}`, '');
   l.push('## Estilo', `- Principal: **${p.estilo.principal}**${p.estilo.complementos.length ? ` + complementos ${p.estilo.complementos.join(', ')}` : ''}`, `- Documentos: ${p.estilo.documentos.join(', ') || '—'}`, '');
   l.push('## Tipografías', ...p.tipografias.map(f => `- ${f.rol}: ${f.familia} ${f.peso}${f.cursiva ? ' cursiva' : ''}`), '');
   l.push('## Paleta', p.paleta ? `**${p.paleta.nombre}**` : '—', ...(p.paleta?.colores || []).map(c => `- ${c.nombre} (${K.ROLES_COLOR[c.rol] || c.rol}): ${c.hex}`), '', 'Los colores son de los gráficos, no de la imagen.', '');
@@ -496,6 +532,7 @@ async function enviar() {
     <p class="muted">Revisa lo que vas a pedir. En cuanto lo envíes, ${e ? `«${esc(e.nombre)}»` : 'el servidor'} empieza a editar solo.</p>
     <div class="inv-claves">
       <div><span>Dónde se edita</span><b>${e ? `«${esc(e.nombre)}»${e.conectado ? '' : ' · no está conectado: empezará cuando se encienda'}` : 'Servidor'}</b></div>
+      ${p.plantilla ? `<div class="inv-ancho"><span>Plantilla</span><b>«${esc(p.plantilla.nombre)}»${p.plantilla.conCambios ? ' · con cambios en este pedido' : ' · tal cual'}</b></div>` : ''}
       <div class="${o.automatico ? 'auto' : ''}"><span>Paradas</span><b>${o.automatico ? 'Automático: hace el vídeo entero sin pararse' : `Con paradas: te pedirá aprobar el corte${o.muestraAntes ? ' y la muestra' : ''}`}</b></div>
     </div>
     ${bloque('Vídeo', fila('Cliente', esc(p.cliente)) + fila('Destino y formato', esc(`${p.destino} · ${p.formato}`)) + fila('Duración objetivo', esc(p.duracionObjetivo || '—')) + fila('Llamada a la acción', esc([p.llamadaAccion.tipo, p.llamadaAccion.texto].filter(Boolean).join(' — ') || '—')))}

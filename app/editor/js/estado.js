@@ -80,6 +80,7 @@ export async function cargarLibs() {
     if (p) for (const k of ['resumen', 'etiquetas', 'documento', 'paraQue']) if (e[k] == null && p[k] != null) e[k] = p[k];
   }
   S.clientes = await db.ajuste('clientes', ['AVANIA Clinical', 'Duesthetic', 'Instituto Dental Parque', 'Otro']);
+  S.plantillas = await db.ajuste('plantillas', []);
 }
 export async function guardarLibs() {
   S.libs.editadoLocal = true;
@@ -108,6 +109,7 @@ export const BORRADOR_BASE = () => ({
   recursos: [],   // capturas, grabaciones de pantalla y documentos del tutorial: { uid, nombre, tamano, tipo, nota, driveId }
   musica: { pista: null, pistaNombre: '', sin: false, inicio: 0, nivel: 'baja', sonidos: 'Pocos', tiposSonido: [] },
   analizarNuevo: [],
+  plantilla: null,   // id de la plantilla puesta (Librerías › Plantillas)
 });
 export function cargarBorrador() {
   try { const b = JSON.parse(localStorage.getItem('editor-borrador')); if (b) { const base = BORRADOR_BASE(); S.borrador = { ...base, ...b, opciones: { ...base.opciones, ...(b.opciones || {}) } }; return; } } catch { }

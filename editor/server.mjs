@@ -125,7 +125,7 @@ async function base() {
   return pg;
 }
 const ID_REV = /^[\w-]{4,128}$/;
-const CLAVES_AJUSTES = new Set(['clientes', 'librerias', 'ultimo']);
+const CLAVES_AJUSTES = new Set(['clientes', 'librerias', 'ultimo', 'plantillas']);
 const resumenRev = r => ({ id: r.id, actualizado: Number(r.actualizado), borrado: r.borrado, nombre: r.datos?.nombre || '', cliente: r.datos?.cliente || '',
   version: r.datos?.version || '', archivo: r.datos?.archivo?.nombre || '', correcciones: (r.datos?.anotaciones || []).length });
 

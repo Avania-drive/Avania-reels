@@ -53,6 +53,10 @@ vídeo y la web enseña la «sala de edición» (10 puestos; el 10, «Actualizar
   Drive en segundo plano (`copias-drive.json`). Código: `pintarMac()` en `pedido.js`, `traerDelMac`/`copiarADrive` en `motor.mjs`.
 - **Inventario antes de enviar** (6-dic): «Enviar a edición» abre un resumen de todo el pedido; solo «Sí, enviar a edición»
   (`enviarYa()`) lo manda.
+- **Plantillas** (6-dic): Librerías › Plantillas (`plantillas.js`), varias por cliente y una predeterminada (★) que se
+  pone sola al elegir el cliente en un pedido nuevo. Guardan estilo, letras, colores, iconos, música, opciones, destino y
+  formato (no brutos ni textos del vídeo). Ajuste `plantillas` en el servidor (`EN_SERVIDOR` de `app/js/db.js` y
+  `CLAVES_AJUSTES` de `editor/server.mjs`). `pedido.json` → `plantilla: { id, nombre, conCambios }`.
 - **Tutoriales** (5-dic, estilo R11): número por cliente y carpeta `11 Tutoriales/<cliente>/<NN> <nombre>/` con `brutos/`,
   `capturas/` (hasta 150 imágenes, grabaciones de pantalla o documentos, numerados al enviar) y `salida/`. En
   `pedido.json`: `tutorial` y `recursos`; el motor los baja a `recursos/`. Código: `esTutorial()` y `carpetaTutorial()` en
