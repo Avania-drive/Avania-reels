@@ -760,14 +760,14 @@ async function marcar(tipoId) {
   await esperarBusqueda();
   const t = v.currentTime;
   const shot = await capturarDe(v);
-  S.draft = { id: uid(), start: t, end: null, tipo: tipoId || null, accion: null, campos: {}, texto: '', prioridad: 'imprescindible', nuevo: true, _t: t, _shot: shot, _frase: '' };
+  S.draft = { id: uid(), start: t, end: null, tipo: tipoId || null, accion: null, campos: {}, texto: '', prioridad: 'imprescindible', archivos: [], nuevo: true, _t: t, _shot: shot, _frase: '', _blobs: new Map() };
   abrirForm();
 }
 
 function editar(a) {
   if (S.draft) cerrarForm();
   const ac = accion(a.tipo, a.accion);
-  S.draft = { ...structuredClone(a), nuevo: false, _t: a.start, _shot: null, _frase: ac ? ac.frase(a.campos || {}, a) : '' };
+  S.draft = { ...structuredClone(a), archivos: structuredClone(a.archivos || []), nuevo: false, _t: a.start, _shot: null, _frase: ac ? ac.frase(a.campos || {}, a) : '', _blobs: new Map() };
   irA(a.start);
   abrirForm();
 }
@@ -802,6 +802,7 @@ function pintarForm() {
       ${acciones.length ? `<div><div class="etq">Acciones rápidas</div>
         <div class="rapidas">${acciones.map(a => `<button type="button" data-acc="${a.id}" class="${d.accion === a.id ? 'on' : ''}">${esc(a.nombre)}</button>`).join('')}</div>
         ${ac?.campos ? pintarCampos(ac, d) : ''}</div>` : ''}
+      ${d.tipo === 'insertar' ? pintarAdjuntos(d) : ''}
       <div><div class="etq">Qué hay que cambiar</div>
         <div class="texto-wrap"><textarea id="fTexto" placeholder="Escribe${SR ? ' o dicta' : ''} la corrección…">${esc(d.texto)}</textarea>
         ${SR ? `<button type="button" class="mic${S.dict ? ' on' : ''}" id="fMic" title="Dictar por voz">🎤</button>` : ''}</div>
@@ -813,6 +814,35 @@ function pintarForm() {
   const img = $('#fShot');
   if (d._shot) img.src = URL.createObjectURL(d._shot);
   else urlCaptura(d.id).then(u => { if (u) img.src = u; });
+}
+
+// ── Archivos para insertar (7-dic): se guardan en este navegador (almacén «adjuntos») y, al «Enviar al pedido», se suben
+// a la carpeta correcciones del pedido en Drive (los lee el motor). Sin pedido, van en el ZIP.
+const ACEPTA_ADJ = 'image/*,video/*,.pdf,.ppt,.pptx,.key,.pages,.doc,.docx,.png,.jpg,.jpeg,.heic,.mov,.mp4';
+const MAX_ADJ = 20, MAX_ADJ_BYTES = 2e9;
+const iconoAdj = t => /^image\//.test(t) ? '🖼' : /^video\//.test(t) ? '🎞' : /pdf/.test(t) ? '📄' : '📎';
+function pintarAdjuntos(d) {
+  const l = d.archivos || [];
+  return `<div class="adj"><div class="etq">Archivos para insertar <span class="peq">(diapositivas, capturas, vídeos, PDF…; en el orden en que van)</span></div>
+    <div class="adj-zona" id="fAdjZona" tabindex="0"><span>Arrastra aquí los archivos o</span> <label class="btn">Elegir archivos<input type="file" id="fAdj" accept="${ACEPTA_ADJ}" multiple hidden></label></div>
+    ${l.length ? `<ol class="adj-lista">${l.map((x, i) => `<li data-adj="${x.id}"><span class="adj-ic" aria-hidden="true">${iconoAdj(x.tipo)}</span><span class="adj-n" title="${esc(x.nombre)}">${esc(x.nombre)}</span>
+      <span class="peq adj-t">${fmtBytes(x.tamano || 0)}${x.drive ? ' · en el pedido ✓' : ''}</span>
+      <span class="adj-ops"><button type="button" data-adj-sube="${i}" title="Subir en el orden" ${i ? '' : 'disabled'}>↑</button><button type="button" data-adj-quita="${i}" title="Quitar" class="borrar">✕</button></span></li>`).join('')}</ol>` : ''}
+  </div>`;
+}
+function anadirAdjuntos(files) {
+  const d = S.draft; if (!d) return;
+  d.archivos = d.archivos || [];
+  for (const f of files) {
+    if (d.archivos.length >= MAX_ADJ) { aviso(`Como mucho ${MAX_ADJ} archivos por corrección.`, 'error'); break; }
+    if (f.size > MAX_ADJ_BYTES) { aviso(`«${f.name}» pasa de 2 GB.`, 'error'); continue; }
+    const id = 'adj-' + uid();
+    d._blobs.set(id, f);
+    d.archivos.push({ id, nombre: f.name, tipo: f.type || '', tamano: f.size });
+  }
+  if (d.tipo !== 'insertar') d.tipo = 'insertar';
+  d.texto = $('#fTexto')?.value ?? d.texto;
+  aplicarFrase(); pintarForm();
 }
 
 function pintarCampos(ac, d) {
@@ -848,6 +878,13 @@ function enlazarForm() {
   f.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b || !S.draft) return;
     const d = S.draft;
+    if (b.dataset.adjQuita != null || b.dataset.adjSube != null) {
+      d.texto = $('#fTexto').value;
+      const i = +(b.dataset.adjQuita ?? b.dataset.adjSube);
+      if (b.dataset.adjQuita != null) { const [x] = d.archivos.splice(i, 1); d._blobs.delete(x.id); }
+      else if (i > 0) [d.archivos[i - 1], d.archivos[i]] = [d.archivos[i], d.archivos[i - 1]];
+      aplicarFrase(); pintarForm(); return;
+    }
     if (b.dataset.tipo) {
       if (d.tipo === b.dataset.tipo) return;
       d.texto = $('#fTexto').value;
@@ -885,7 +922,12 @@ function enlazarForm() {
     else if (e.target.id === 'fTexto') S.draft.texto = e.target.value;
     else if (e.target.id === 'fFin') { const t = parseT(e.target.value); S.draft.end = t != null && !isNaN(t) ? t : null; }
   });
-  f.addEventListener('change', e => { const k = e.target.dataset.campo; if (k && S.draft) { S.draft.campos[k] = e.target.value; aplicarFrase(); } });
+  f.addEventListener('change', e => {
+    if (e.target.id === 'fAdj') { const l = [...e.target.files]; e.target.value = ''; anadirAdjuntos(l); return; }
+    const k = e.target.dataset.campo; if (k && S.draft) { S.draft.campos[k] = e.target.value; aplicarFrase(); }
+  });
+  f.addEventListener('dragover', e => { if (e.target.closest('#fAdjZona')) { e.preventDefault(); $('#fAdjZona').classList.add('encima'); } });
+  f.addEventListener('dragleave', e => { if (e.target.closest('#fAdjZona')) $('#fAdjZona').classList.remove('encima'); });
   f.addEventListener('submit', e => { e.preventDefault(); guardarDraft(); });
   f.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.tagName !== 'BUTTON') { e.preventDefault(); guardarDraft(); }
@@ -905,7 +947,8 @@ async function guardarDraft() {
   d.start = ini; d.end = fin != null ? Math.min(fin, dur) : null;
   if (!d.tipo) d.tipo = 'otro';
   let texto = $('#fTexto').value.trim();
-  if (!texto) { const ac = accion(d.tipo, d.accion); texto = ac ? ac.frase(d.campos || {}, d) : ''; }
+  if (d.tipo === 'insertar' && !(d.archivos || []).length) { aviso('Añade los archivos que hay que insertar (o elige otro tipo de cambio).', 'error'); return; }
+  if (!texto) { const ac = accion(d.tipo, d.accion); texto = ac ? ac.frase(d.campos || {}, d) : (d.tipo === 'insertar' ? `Insertar ${d.archivos.length > 1 ? `los ${d.archivos.length} archivos adjuntos` : 'el archivo adjunto'} en este momento.` : ''); }
   if (!texto) { aviso('Escribe qué hay que cambiar', 'error'); $('#fTexto').focus(); return; }
   guardando = true;
   try {
@@ -915,7 +958,11 @@ async function guardarDraft() {
       id: d.id, start: Math.round(ini * 1000) / 1000, end: d.end != null ? Math.round(d.end * 1000) / 1000 : null,
       tipo: d.tipo, accion: d.accion || null, campos: d.accion ? (d.campos || {}) : {}, texto, prioridad: d.prioridad,
       creado: d.creado || Date.now(), editado: Date.now(),
+      ...(d.tipo === 'insertar' ? { archivos: (d.archivos || []).map(x => ({ id: x.id, nombre: x.nombre, tipo: x.tipo, tamano: x.tamano, ...(x.drive ? { drive: x.drive } : {}) })) } : {}),
     };
+    for (const [id, blob] of d._blobs || []) if (ann.archivos?.some(x => x.id === id)) await db.put('adjuntos', { id, blob, nombre: blob.name, tipo: blob.type });
+    { const antes = S.rec.anotaciones.find(x => x.id === ann.id)?.archivos || [];   // los quitados, fuera del navegador (si nadie más los usa)
+      for (const x of antes) if (!ann.archivos?.some(y => y.id === x.id) && !S.rec.anotaciones.some(o => o.id !== ann.id && o.archivos?.some(y => y.id === x.id))) db.del('adjuntos', x.id); }
     const arr = S.rec.anotaciones, i = arr.findIndex(a => a.id === ann.id);
     if (i >= 0) arr[i] = ann; else arr.push(ann);
     arr.sort((a, b) => a.start - b.start);
@@ -953,6 +1000,7 @@ function itemHtml(a, n, pend) {
       <div class="l1"><span class="t">${tiempoTxt(a)}</span><span class="tag" style="--c:${t.color}">${esc(t.nombre)}</span><span class="prio ${a.prioridad}">${PRIORIDADES[a.prioridad] || ''}</span></div>
       ${ac ? `<div class="acc">${esc(ac.nombre)}</div>` : ''}
       <div class="tx">${esc(a.texto)}</div>
+      ${a.archivos?.length ? `<div class="adj-res">📎 ${a.archivos.map(x => esc(x.nombre)).join(' · ')}</div>` : ''}
     </div>
     ${pend ? '' : '<div class="ops"><button data-op="editar">Editar</button><button data-op="duplicar">Duplicar</button><button data-op="borrar" class="borrar">Borrar</button></div>'}
   </div>`;
@@ -993,6 +1041,7 @@ async function borrar(a) {
   S.rec.anotaciones = S.rec.anotaciones.filter(x => x.id !== a.id);
   const usadaEnRevision = (await db.all('videos')).some(r => r.revision?.items?.some(i => i.id === a.id));
   if (!usadaEnRevision) { db.del('capturas', a.id); olvidarUrl(a.id); }
+  for (const x of a.archivos || []) if (!S.rec.anotaciones.some(o => o.archivos?.some(y => y.id === x.id))) db.del('adjuntos', x.id);
   guardar(); pintarLista(); pintarMarcas();
 }
 
@@ -1035,6 +1084,9 @@ function guardarLibs() { S.libs.editadoLocal = true; clearTimeout(tLib); tLib = 
 
 // ---------------------------------------------------------------- exportar
 const PRIO = p => PRIORIDADES[p] || '';
+// Nombre del archivo para insertar en Drive o en el ZIP: «Insertar 03-1 diapositiva.png» (corrección 3, primer archivo).
+// Si ya se subió al pedido, el de Drive (no cambia aunque cambie la numeración).
+const nombreAdjunto = (a, i, k, x) => x.drive?.nombre || `Insertar ${String(i + 1).padStart(2, '0')}-${k + 1} ${String(x.nombre).replace(/[\\/:*?"<>|]/g, '-')}`;
 const nombreCaptura = (a, i) => `${String(i + 1).padStart(2, '0')}_${fmt(a.start).replace(/[:.]/g, '-')}.jpg`;
 
 function lineasGenerales(r) {
@@ -1070,6 +1122,10 @@ export function generarMd() {
     const sang = ' '.repeat(String(i + 1).length + 2);
     a.texto.split('\n').filter(l => l.trim()).forEach(l => L.push(sang + l.trim()));
     if (S.conCaptura?.has(a.id) ?? true) L.push(`${sang}(captura: ${nombreCaptura(a, i)})`);
+    if (a.archivos?.length) {
+      L.push(`${sang}Archivos para insertar, en este orden (${S.rec.pedido ? 'en la carpeta «correcciones» del pedido' : 'en la carpeta «archivos» del ZIP'}):`);
+      a.archivos.forEach((x, k) => L.push(`${sang}- ${nombreAdjunto(a, i, k, x)}`));
+    }
   });
   L.push('', '## Cambios generales');
   const g = lineasGenerales(r);
@@ -1098,6 +1154,7 @@ function datosJson() {
       n: i + 1, inicio: a.start, fin: a.end, inicio_texto: fmt(a.start), fin_texto: a.end != null ? fmt(a.end) : null,
       tipo: tipo(a.tipo).nombre, tipo_id: a.tipo, accion: accion(a.tipo, a.accion)?.nombre || null, accion_id: a.accion || null,
       campos: a.campos || {}, texto: a.texto, prioridad: PRIO(a.prioridad), captura: S.conCaptura?.has(a.id) ? nombreCaptura(a, i) : null,
+      archivos: (a.archivos || []).map((x, k) => ({ archivo: nombreAdjunto(a, i, k, x), original: x.nombre, tipo: x.tipo || null, tamano: x.tamano || null, drive_id: x.drive?.id || null })),
     })),
     cambios_generales: GENERALES.map(ap => ({ apartado: ap.nombre, seleccion: r.generales?.[ap.id]?.sel || [], texto: (r.generales?.[ap.id]?.texto || '').trim() }))
       .filter(x => x.seleccion.length || x.texto),
@@ -1129,8 +1186,10 @@ async function descargarZip() {
   for (let i = 0; i < anns.length; i++) {
     const c = await db.get('capturas', anns[i].id);
     if (c?.blob) files.push({ name: nombreCaptura(anns[i], i), blob: c.blob });
+    for (const [k, x] of (anns[i].archivos || []).entries()) { const b = await db.get('adjuntos', x.id); if (b?.blob) files.push({ name: 'archivos/' + nombreAdjunto(anns[i], i, k, x), blob: b.blob }); }
   }
-  if (!files.length) return aviso('No hay capturas que descargar', 'error');
+  if (!files.length) return aviso('No hay capturas ni archivos que descargar', 'error');
+  if (files.some(f => f.name.startsWith('archivos/')) && files.reduce((n, f) => n + (f.blob.size || 0), 0) > 1.5e9) return aviso('Los archivos para insertar pesan demasiado para un ZIP. Envíalos al pedido.', 'error');
   descargar(await zip(files), `Capturas - ${baseNombre().replace(/^Correcciones - /, '')}.zip`);
 }
 
@@ -1149,6 +1208,7 @@ function enlazar() {
   window.addEventListener('dragover', e => e.preventDefault());
   window.addEventListener('drop', async e => {
     e.preventDefault(); cont = 0; document.body.classList.remove('arrastrando');
+    if (S.draft) { const l = [...(e.dataTransfer?.files || [])]; if (l.length) anadirAdjuntos(l); return; }   // formulario abierto: archivos para insertar
     const it = [...(e.dataTransfer?.items || [])].find(i => i.kind === 'file');
     if (!it) return;
     const f = it.getAsFile();
@@ -1282,17 +1342,34 @@ function enlazar() {
     const b = $('#expPedido'); b.disabled = true;
     const ped = S.rec.pedido, n = (S.rec.anotaciones || []).length;
     // Seguimiento a la vista (6-dic): guardar en Drive → aviso al motor → lo recoge → aplicando → listo para «Generar»
-    const sg = seguimiento({ titulo: `Revisión de «${S.rec.nombre}»`, pasos: [`Guardar ${n} corrección(es) en la carpeta del pedido`], enlace: null });
+    const adjs = (S.rec.anotaciones || []).flatMap(a => (a.archivos || []).filter(x => !x.drive).map(x => ({ a, x })));
+    const sg = seguimiento({ titulo: `Revisión de «${S.rec.nombre}»`, pasos: [...(adjs.length ? [`Subir ${adjs.length} archivo(s) para insertar`] : []), `Guardar ${n} corrección(es) en la carpeta del pedido`], enlace: null });
+    const pc = adjs.length ? 1 : 0;
     try {
+      if (adjs.length) {
+        const orden = [...S.rec.anotaciones].sort((p, q) => p.start - q.start);
+        for (const [j, { a, x }] of adjs.entries()) {
+          const b = await db.get('adjuntos', x.id);
+          if (!b?.blob) throw new Error(`«${x.nombre}» no está en este ordenador (se añadió en otro). Ábrelo allí para enviarlo, o quítalo y vuelve a añadirlo.`);
+          const i = orden.indexOf(a), k = a.archivos.indexOf(x), nombre = nombreAdjunto(a, i, k, x);
+          sg.paso(0, 'va', `${j + 1} de ${adjs.length}: ${x.nombre}`);
+          const ra = await fetch(`/editor/api/correcciones/archivo?salidaId=${encodeURIComponent(ped.salidaId)}&nombre=${encodeURIComponent(nombre)}`, { method: 'POST', headers: { 'Content-Type': b.blob.type || 'application/octet-stream' }, body: b.blob });
+          const da = await ra.json().catch(() => ({}));
+          if (!ra.ok) throw new Error(da.error || `No he podido subir «${x.nombre}».`);
+          x.drive = { id: da.id, nombre: da.nombre || nombre };
+        }
+        guardar(); sg.paso(0, 'ok', 'En «correcciones» de la carpeta de salida');
+        $('#expTexto').value = generarMd();
+      }
       const r = await fetch('/editor/api/correcciones', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ salidaId: ped.salidaId, pedido: ped.nombre, nombre: baseNombre(), md: $('#expTexto').value, json: datosJson() }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || 'No se han podido guardar en Drive.');
-      sg.paso(0, 'ok', 'En «correcciones» de la carpeta de salida');
+      sg.paso(pc, 'ok', 'En «correcciones» de la carpeta de salida');
       if (d.cancelado) { sg.terminar('mal', 'Guardadas, pero el pedido está cancelado: el motor no las aplicará. Para retomarlo, «Duplicar pedido» en el Editor.'); return; }
       sg.seguirMotor({ pedido: ped.nombre, salidaId: ped.salidaId, aviso: d.aviso, tipo: 'correcciones' });
       aviso('Revisión enviada. Abajo a la derecha ves cómo va.', 'ok', 5000);
-    } catch (e) { sg.paso(0, 'mal', e.message); sg.terminar('mal', 'No ha llegado. Vuelve a pulsar «Enviar al pedido».'); aviso(e.message, 'error'); } finally { b.disabled = false; }
+    } catch (e) { sg.terminar('mal', e.message + ' · No ha llegado: vuelve a pulsar «Enviar al pedido» (lo ya subido no se repite).'); aviso(e.message, 'error'); } finally { b.disabled = false; }
   };
   $('#expJson').onclick = () => descargar(new Blob([JSON.stringify(datosJson(), null, 2)], { type: 'application/json' }), baseNombre() + '.json');
 

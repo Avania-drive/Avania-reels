@@ -111,6 +111,12 @@ al terminar («23 silencios quitados · 1:12 → 0:48») y, si puedes, una `mini
 10. **Actualizar la revisión (La Correctora)**: solo cuando llegan correcciones del Revisor (ver la tabla de arriba).
    `linea` mientras trabaja («Aplicando correcciones: 3 de 8»). No renderiza el final: espera a que Pascual pulse Generar.
    Si un pedido no tiene correcciones, no lo toques (la web lo enseña «Espera tus correcciones del Revisor»).
+   **Insertar archivos** (tipo «Insertar archivos»): la corrección trae diapositivas, capturas, PDF o vídeos en
+   `salida/correcciones/` con el nombre que dice la lista («Insertar 03-1 …»; también en el `.json`, `archivos`). Úsalos
+   en ese orden y como diga la acción (pantalla completa, encima del vídeo sin tapar la cara, sustituir el tramo
+   manteniendo el audio o meter entre medias). Imágenes: escálalas al formato sin deformar (fondo de la paleta si sobra
+   sitio) y con un movimiento suave; PDF/presentación: una página por diapositiva; vídeos: sin su audio salvo que se pida.
+   Si falta un archivo citado o no se puede abrir, no te lo inventes: dilo en `error` con qué falta.
 
 ## Tutoriales (estilo R11)
 

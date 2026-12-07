@@ -7,7 +7,14 @@ el editor (motor de Avania Reels), marque errores por tiempo y exporte las corre
   `fetch` a terceros ni CDN. La CSP de nginx (`deploy/nginx.conf`) solo permite `'self'` y `blob:`; única excepción,
   la letra Inter de Google Fonts (la carga el estilo maestro, como en Avania Setex).
 - Datos en el navegador (IndexedDB `revisor-edit-ai`): `videos` (revisión por huella del archivo), `capturas` (JPG),
-  `ondas`, `accesos` (FileSystemHandle para reabrir), `ajustes` (clientes, librerías, últimos valores).
+  `ondas`, `accesos` (FileSystemHandle para reabrir), `ajustes` (clientes, librerías, últimos valores) y, desde el 7-dic
+  (versión 2 de la base), `adjuntos` (archivos del tipo de cambio «Insertar archivos»).
+- **Insertar archivos** (7-dic, pedido de Pascual): tipo de cambio con acciones A pantalla completa / Encima del vídeo /
+  Sustituir este tramo / Meter entre medias y una lista ordenada de archivos (diapositivas, capturas, vídeos, PDF; hasta 20,
+  2 GB cada uno). Única excepción a la regla de oro: **estos archivos sí se suben** (el vídeo revisado no) al enviar las
+  correcciones al pedido, por `POST /editor/api/correcciones/archivo` (subida en flujo a `correcciones/` de la salida en
+  Drive, con el nombre «Insertar NN-k …»; nginx sin búfer, 2 GB). Lo ya subido no se repite (`x.drive`). En el ZIP van en
+  `archivos/`. Código: `pintarAdjuntos`/`anadirAdjuntos`/`nombreAdjunto` en `app/js/app.js`; reglas del motor en `motor/CLAUDE.md` (puesto 10).
 - **Revisiones también en el servidor** (4-dic, pedido de Pascual: verlas en el Mac Mini y en cualquier ordenador):
   `app/js/nube.js` sube cada revisión (solo marcas y textos; **ni vídeo ni capturas**) a `/editor/api/revisiones/<huella>`
   → `editor/server.mjs` → Postgres local `avania-postgres`, base `avania_reels` (usuario `reels_app`, tabla `revisiones`,

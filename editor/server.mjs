@@ -10,6 +10,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 
 const PUERTO = 3001;
 const DIR = '/datos';
@@ -141,6 +142,14 @@ async function videoDeVersion(salidaId, version) {
   for (const d of partes) { const f = await hijo(padre, d); if (!f) return { error: 'sin-archivo', archivo: ver.archivo }; padre = f.id; }
   const f = nombre && await hijo(padre, nombre);
   return f ? { id: f.id, archivo: ver.archivo, tamano: +f.size || null } : { error: 'sin-archivo', archivo: ver.archivo };
+}
+// Carpeta correcciones/ de la salida de un pedido (la crea si no está)
+async function carpetaCorrecciones(salidaId, H) {
+  const q = encodeURIComponent(`'${salidaId}' in parents and name='correcciones' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+  const l = await (await fetch(`${GAPI}/drive/v3/files?q=${q}&fields=files(id)&supportsAllDrives=true&includeItemsFromAllDrives=true`, { headers: H })).json().catch(() => ({}));
+  if (l.files?.[0]?.id) return l.files[0].id;
+  const r = await fetch(`${GAPI}/drive/v3/files?supportsAllDrives=true&fields=id`, { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'correcciones', mimeType: 'application/vnd.google-apps.folder', parents: [salidaId] }) });
+  return r.ok ? (await r.json()).id : null;
 }
 function dondeAviso(nombre) {
   if (!/^[\w.-]{5,80}\.json$/.test(nombre || '')) return { donde: null };
@@ -515,6 +524,31 @@ http.createServer(async (req, res) => {
       quitarEquipo(String(id || ''));
       return json(res, 200, { ok: true });
     }
+    // Archivo para insertar de una corrección del Revisor (7-dic: diapositivas, capturas, vídeos…) → correcciones/ del pedido.
+    // El cuerpo es el archivo tal cual; se pasa a Drive por trozos (subida reanudable), sin guardarlo aquí.
+    if (p === '/correcciones/archivo' && req.method === 'POST') {
+      const salidaId = String(url.searchParams.get('salidaId') || ''), nombre = String(url.searchParams.get('nombre') || '').replace(/[\\/:*?"<>|]/g, '-').trim().slice(0, 180);
+      const tam = +req.headers['content-length'] || 0, tipo = String(req.headers['content-type'] || 'application/octet-stream').slice(0, 120);
+      if (!/^[\w-]{10,100}$/.test(salidaId) || !nombre || !tam) return json(res, 400, { ok: false, error: 'Faltan datos.' });
+      if (tam > 2e9) return json(res, 413, { ok: false, error: 'El archivo pasa de 2 GB.' });
+      const email = cuentaPara(), a = email && await accesoDe(email);
+      if (!a) return json(res, 401, { ok: false, error: 'Google Drive no está conectado (Ajustes del Editor).' });
+      const H = { Authorization: 'Bearer ' + a.token };
+      const carpeta = await carpetaCorrecciones(salidaId, H);
+      if (!carpeta) return json(res, 502, { ok: false, error: 'No he podido crear la carpeta en Drive.' });
+      // ¿Ya está (reenvío)? Se sustituye su contenido en vez de duplicarlo
+      const q = encodeURIComponent(`'${carpeta}' in parents and name='${nombre.replace(/['\\]/g, '\\$&')}' and trashed=false`);
+      const ya = (await (await fetch(`${GAPI}/drive/v3/files?q=${q}&fields=files(id)&supportsAllDrives=true&includeItemsFromAllDrives=true`, { headers: H })).json().catch(() => ({}))).files?.[0]?.id;
+      const ini = await fetch(ya ? `${GAPI}/upload/drive/v3/files/${ya}?uploadType=resumable&supportsAllDrives=true` : `${GAPI}/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true`, {
+        method: ya ? 'PATCH' : 'POST', headers: { ...H, 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': tipo, 'X-Upload-Content-Length': String(tam) },
+        body: JSON.stringify(ya ? {} : { name: nombre, parents: [carpeta] }) });
+      const destino = ini.headers.get('location');
+      if (!ini.ok || !destino) return json(res, 502, { ok: false, error: 'Drive no ha aceptado la subida.' });
+      const r = await fetch(destino, { method: 'PUT', headers: { 'Content-Type': tipo, 'Content-Length': String(tam) }, body: Readable.toWeb(req), duplex: 'half' }).catch(e => ({ ok: false, status: 0, e }));
+      if (!r.ok) return json(res, 502, { ok: false, error: 'No se ha podido subir a Drive' + (r.status ? ` (${r.status})` : '') + '. Vuelve a intentarlo.' });
+      const f = await r.json().catch(() => ({}));
+      return json(res, 200, { ok: true, id: f.id || ya, nombre });
+    }
     // Correcciones del Revisor → carpeta correcciones/ del pedido en Drive, y aviso al motor
     if (p === '/correcciones' && req.method === 'POST') {
       const d = await cuerpo(req, 3 * 1024 * 1024);
@@ -523,18 +557,12 @@ http.createServer(async (req, res) => {
       const email = cuentaPara(), a = email && await accesoDe(email);
       if (!a) return json(res, 401, { ok: false, error: 'Google Drive no está conectado (Ajustes del Editor).' });
       const H = { Authorization: 'Bearer ' + a.token };
-      const q = encodeURIComponent(`'${salidaId}' in parents and name='correcciones' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
-      let r = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)&supportsAllDrives=true&includeItemsFromAllDrives=true`, { headers: H });
-      let carpeta = (await r.json()).files?.[0]?.id;
-      if (!carpeta) {
-        r = await fetch('https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id', { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'correcciones', mimeType: 'application/vnd.google-apps.folder', parents: [salidaId] }) });
-        if (!r.ok) return json(res, 502, { ok: false, error: 'No he podido crear la carpeta en Drive.' });
-        carpeta = (await r.json()).id;
-      }
+      const carpeta = await carpetaCorrecciones(salidaId, H);
+      if (!carpeta) return json(res, 502, { ok: false, error: 'No he podido crear la carpeta en Drive.' });
       const subir = async (nombre, tipo, contenido) => {
         const b = 'frontera' + crypto.randomBytes(8).toString('hex');
         const cuerpoM = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name: nombre, parents: [carpeta] })}\r\n--${b}\r\nContent-Type: ${tipo}\r\n\r\n${contenido}\r\n--${b}--`;
-        const x = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,name', { method: 'POST', headers: { ...H, 'Content-Type': 'multipart/related; boundary=' + b }, body: Buffer.from(cuerpoM, 'utf8') });
+        const x = await fetch(GAPI + '/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,name', { method: 'POST', headers: { ...H, 'Content-Type': 'multipart/related; boundary=' + b }, body: Buffer.from(cuerpoM, 'utf8') });
         if (!x.ok) throw new Error('drive ' + x.status);
       };
       const sello = new Date().toISOString().slice(0, 16).replace('T', ' ').replace(':', 'h');

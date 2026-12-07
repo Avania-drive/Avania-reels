@@ -405,3 +405,18 @@ body:has(#barraPedido:not([hidden])) #seguimientos { bottom: 84px; }
 /* Revisiones guardadas: dónde está el vídeo (6-dic) */
 .reciente .r-donde { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .reciente .r-donde a { color: var(--accent); }
+
+/* Archivos para insertar en una corrección (7-dic) */
+.adj { display: grid; gap: 6px; }
+.adj-zona { border: 1.5px dashed var(--line); border-radius: 10px; padding: 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; background: var(--bg); }
+.adj-zona.encima { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--bg)); }
+.adj-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.adj-lista li { display: grid; grid-template-columns: auto 1fr auto auto; gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 13px; }
+.adj-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.adj-t { color: var(--muted); white-space: nowrap; }
+.adj-ops { display: inline-flex; gap: 4px; }
+.adj-ops button { min-width: 32px; min-height: 32px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; }
+.adj-ops button:disabled { opacity: .35; cursor: default; }
+.adj-ops .borrar { color: #d50037; }
+.item .adj-res { font-size: 12px; color: var(--muted); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) { .adj-lista li { grid-template-columns: auto 1fr auto; } .adj-t { display: none; } }

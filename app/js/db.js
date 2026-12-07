@@ -4,16 +4,18 @@ let dbp;
 
 function abrir() {
   if (!dbp) dbp = new Promise((res, rej) => {
-    const r = indexedDB.open(NOMBRE, 1);
+    const r = indexedDB.open(NOMBRE, 2);
     r.onupgradeneeded = () => {
-      const d = r.result;
-      d.createObjectStore('videos', { keyPath: 'id' });   // revisión de cada vídeo
-      d.createObjectStore('capturas', { keyPath: 'id' }); // fotogramas (Blob) por anotación
-      d.createObjectStore('ondas', { keyPath: 'id' });    // forma de onda calculada
-      d.createObjectStore('accesos', { keyPath: 'id' });  // acceso al archivo para reabrirlo
-      d.createObjectStore('ajustes', { keyPath: 'k' });   // clientes, librerías, últimos valores
+      const d = r.result, hay = n => d.objectStoreNames.contains(n);
+      if (!hay('videos')) d.createObjectStore('videos', { keyPath: 'id' });     // revisión de cada vídeo
+      if (!hay('capturas')) d.createObjectStore('capturas', { keyPath: 'id' }); // fotogramas (Blob) por anotación
+      if (!hay('ondas')) d.createObjectStore('ondas', { keyPath: 'id' });       // forma de onda calculada
+      if (!hay('accesos')) d.createObjectStore('accesos', { keyPath: 'id' });   // acceso al archivo para reabrirlo
+      if (!hay('ajustes')) d.createObjectStore('ajustes', { keyPath: 'k' });    // clientes, librerías, últimos valores
+      if (!hay('adjuntos')) d.createObjectStore('adjuntos', { keyPath: 'id' }); // 7-dic: archivos para insertar (Blob) por id
     };
-    r.onsuccess = () => res(r.result);
+    r.onblocked = () => { try { alert('Cierra las otras pestañas del Revisor o del Editor y recarga esta: hay que actualizar la base de datos del navegador.'); } catch { } };
+    r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); res(r.result); };   // otra pestaña con versión nueva: no bloquearla
     r.onerror = () => rej(r.error);
   });
   return dbp;

@@ -374,3 +374,14 @@
   con su número de pedidos y cuándo se archivó el último. Cerrados de entrada; se abren solos al buscar, al elegir un
   cliente o si solo hay uno. Los que se abren a mano se recuerdan en el navegador (`editor-archivo-abiertos`).
   «Abrir todos» / «Cerrar todos». Probado en Chromium (1360 y 390): tablero 28 de 28.
+
+## 7-dic-2026 · Revisor: tipo de cambio «Insertar archivos»
+- Pedido de Pascual: poder meter diapositivas, capturas o vídeos que faltan al marcar un error. Nuevo tipo «Insertar archivos»
+  con cuatro acciones (pantalla completa, encima del vídeo con posición, sustituir el tramo, meter entre medias) y una zona
+  para soltar o elegir archivos, que se pueden reordenar y quitar. Sin archivos no deja guardar.
+- Los archivos se guardan en el navegador (almacén nuevo `adjuntos`, base v2). Al enviar las correcciones al pedido se suben
+  primero a `correcciones/` del pedido en Drive (ruta nueva `/editor/api/correcciones/archivo`, en flujo, hasta 2 GB) y el
+  texto los nombra en orden («Insertar 03-1 …»); no se vuelven a subir al reenviar. También van en el ZIP (`archivos/`).
+- Motor: instrucciones para usarlos en el puesto 10 (sin deformar, PDF por páginas, vídeos sin su audio, avisar si falta uno).
+- Pruebas en Chromium 1360 y 390 (36/36) y de la ruta del servidor contra Drive simulado (8/8). Falta probar la subida
+  contra Google Drive real.

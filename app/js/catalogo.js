@@ -12,6 +12,7 @@ export const TIPOS = [
   { id: 'color', nombre: 'Color / filtro', color: '#e879f9' },
   { id: 'animacion', nombre: 'Animación / gráfico', color: '#38bdf8' },
   { id: 'orden', nombre: 'Orden de escenas', color: '#c4b5fd' },
+  { id: 'insertar', nombre: 'Insertar archivos', color: '#14b8a6' },   // 7-dic: diapositivas, capturas, vídeos que faltan
   { id: 'otro', nombre: 'Otro', color: '#9ca3af' },
 ];
 export const tipo = id => TIPOS.find(t => t.id === id) || TIPOS[TIPOS.length - 1];
@@ -20,6 +21,7 @@ export const PRIORIDADES = { imprescindible: 'Imprescindible', mejor: 'Mejor si 
 
 const q = s => `«${String(s).trim()}»`;
 const tramo = a => (a.end != null ? ' (todo el tramo marcado)' : '');
+const cuantos = a => { const n = (a?.archivos || []).length; return n > 1 ? `los ${n} archivos adjuntos` : 'el archivo adjunto'; };
 
 // Campos: text · elige (botones) · lib-efecto · lib-estilo
 export const ACCIONES = {
@@ -114,6 +116,15 @@ export const ACCIONES = {
     { id: 'mas-fuerte', nombre: 'Más fuerte', frase: () => 'Hacer este zoom o movimiento de cámara más fuerte.' },
   ],
   volumen: volumen(),
+  // Insertar archivos (7-dic, Pascual: «a veces hay que meter nuevos archivos de vídeo… diapositivas o capturas»).
+  // a = la corrección (o el borrador): a.archivos son los archivos adjuntos
+  insertar: [
+    { id: 'completa', nombre: 'A pantalla completa', frase: (c, a) => `Insertar ${cuantos(a)} a pantalla completa en este momento${tramo(a)}, en el orden en que están.` },
+    { id: 'encima', nombre: 'Encima del vídeo', campos: [{ k: 'donde', label: 'Dónde', tipo: 'elige', opciones: ['Arriba', 'Abajo', 'En una esquina', 'Medio y medio'] }],
+      frase: (c, a) => `Poner ${cuantos(a)} encima del vídeo${c.donde ? ` (${c.donde.toLowerCase()})` : ''}, sin tapar la cara, en este momento${tramo(a)}; la persona sigue hablando.` },
+    { id: 'sustituir', nombre: 'Sustituir este tramo', frase: (c, a) => `Sustituir este tramo${tramo(a)} por ${cuantos(a)}, manteniendo el audio.` },
+    { id: 'entre', nombre: 'Meter entre medias', frase: (c, a) => `Meter ${cuantos(a)} en este punto, entre medias (el vídeo se alarga), con una transición suave.` },
+  ],
   sfx: [
     { id: 'anadir-sfx', nombre: 'Añadir sonido', campos: [{ k: 'cual', label: 'Qué sonido (opcional)' }], frase: c => c.cual ? `Añadir el efecto de sonido ${q(c.cual)} en este momento.` : 'Añadir un efecto de sonido en este momento.' },
     { id: 'quitar-sfx', nombre: 'Quitar sonido', frase: () => 'Quitar el efecto de sonido de este momento.' },
