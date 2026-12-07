@@ -106,6 +106,23 @@ export async function zip(files) {
   return new Blob([...parts, ...central, end.buffer], { type: 'application/zip' });
 }
 
+// Aviso en el centro de la pantalla mientras se guarda algo (7-dic, Pascual: «Guardando en la carpeta»).
+// cartel(titulo, detalle) → { detalle(txt), listo(txt), cerrar() }. No bloquea la página.
+export function cartel(titulo, detalle = '') {
+  const el = document.createElement('div');
+  el.className = 'cartel'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
+  el.innerHTML = '<div class="cartel-caja"><i class="sg-i va"></i><b></b><small></small></div>';
+  const [, b, s] = el.firstChild.children;
+  b.textContent = titulo; s.textContent = detalle;
+  document.body.append(el); requestAnimationFrame(() => el.classList.add('show'));
+  const cerrar = () => { el.classList.remove('show'); setTimeout(() => el.remove(), 250); };
+  return {
+    detalle: t => { s.textContent = t; },
+    listo: (t, ms = 1400) => { el.firstChild.firstChild.className = 'sg-i ok'; el.firstChild.firstChild.textContent = '✓'; b.textContent = t; s.textContent = ''; setTimeout(cerrar, ms); },
+    cerrar,
+  };
+}
+
 let toastT;
 export function aviso(msg, tipo = '', ms = 3200) {
   const el = $('#toast');

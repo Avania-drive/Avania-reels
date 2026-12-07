@@ -87,7 +87,8 @@ vídeo y la web enseña la «sala de edición» (10 puestos; el 10, «Actualizar
   `pedido.json`: `tutorial` y `recursos`; el motor los baja a `recursos/`. Código: `esTutorial()` y `carpetaTutorial()` en
   `pedido.js`.
 - Revisor ↔ Editor: «Abrir en el Revisor» = `/?drive=<id>&pedido=<salidaId>&cliente&nombre&version&estilo`
-  (`abrirDesdeEditor()` en `app/js/app.js`); botón «Guardar en la carpeta del pedido» solo si viene de un pedido.
+  (`abrirDesdeEditor()` en `app/js/app.js`); botón «Guardar en la carpeta del pedido» solo si viene de un pedido. Al pulsarlo se cierra el modal y sale en el centro
+  «Guardando en la carpeta…» (`cartel()` de `app/js/util.js`, 7-dic). En Ajustes, «2 · Carpetas» es plegable (`#ajCarpetas`).
 
 ## Motor de Avania Reels (servidor; y desde el 4-dic también, si se elige, en el Mac Mini)
 

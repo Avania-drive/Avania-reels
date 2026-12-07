@@ -306,6 +306,16 @@ body.arrastrando #app.vacio #main::after { content: "Suelta el vídeo aquí"; po
 #toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); background: var(--ink); color: var(--panel); padding: 10px 16px; border-radius: 10px; font-size: 13px; font-weight: 500; opacity: 0; pointer-events: none; transition: all .2s; z-index: 1000; box-shadow: 0 12px 32px rgba(16, 24, 40, .2); }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 #toast.error { background: var(--danger); color: #fff; }
+/* Aviso centrado mientras se guarda (7-dic): cartel() de util.js */
+.cartel { position: fixed; inset: 0; display: grid; place-items: center; z-index: 1001; pointer-events: none; opacity: 0; transition: opacity .2s; }
+.cartel.show { opacity: 1; }
+.cartel-caja { display: grid; justify-items: center; gap: 10px; min-width: 260px; max-width: min(420px, calc(100vw - 40px)); padding: 24px 28px; border-radius: 14px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 20px 48px rgba(16, 24, 40, .25); text-align: center; transform: scale(.96); transition: transform .2s; }
+.cartel.show .cartel-caja { transform: none; }
+.cartel-caja .sg-i { width: 28px; height: 28px; font-size: 15px; border-width: 3px; }
+.cartel-caja b { font-size: 16px; }
+.cartel-caja small { color: var(--muted); font-size: 13px; }
+.cartel-caja small:empty { display: none; }
+@media (prefers-reduced-motion: reduce) { .cartel, .cartel-caja { transition: none; } }
 
 /* Pantalla completa: solo vídeo, controles y el panel de marcar */
 body.fs #sidebar, body.fs .top { display: none !important; }

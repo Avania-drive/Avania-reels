@@ -1,4 +1,4 @@
-import { $, $$, esc, uid, fmt, fmtDur, parseT, fechaLarga, fmtBytes, huella, descargar, nombreArchivo, zip, aviso } from './util.js';
+import { $, $$, esc, uid, fmt, fmtDur, parseT, fechaLarga, fmtBytes, huella, descargar, nombreArchivo, zip, aviso, cartel } from './util.js';
 import * as db from './db.js';
 import { TIPOS, tipo, PRIORIDADES, ACCIONES, accion, GENERALES, FORMATOS, CLIENTES_INICIO, etiquetaLib } from './catalogo.js';
 import { analizar, ondaMp4, ondaSimple } from './onda.js';
@@ -1345,6 +1345,9 @@ function enlazar() {
     const adjs = (S.rec.anotaciones || []).flatMap(a => (a.archivos || []).filter(x => !x.drive).map(x => ({ a, x })));
     const sg = seguimiento({ titulo: `Revisión de «${S.rec.nombre}»`, pasos: [...(adjs.length ? [`Subir ${adjs.length} archivo(s) para insertar`] : []), `Guardar ${n} corrección(es) en la carpeta del pedido`], enlace: null });
     const pc = adjs.length ? 1 : 0;
+    // 7-dic (Pascual): al pulsar, se cierra el modal y sale en el centro «Guardando en la carpeta»
+    $('#dlgExport').close();
+    const ct = cartel('Guardando en la carpeta…', adjs.length ? `Subiendo ${adjs.length} archivo(s) para insertar` : `${n} corrección(es) de «${S.rec.nombre}»`);
     try {
       if (adjs.length) {
         const orden = [...S.rec.anotaciones].sort((p, q) => p.start - q.start);
@@ -1353,6 +1356,7 @@ function enlazar() {
           if (!b?.blob) throw new Error(`«${x.nombre}» no está en este ordenador (se añadió en otro). Ábrelo allí para enviarlo, o quítalo y vuelve a añadirlo.`);
           const i = orden.indexOf(a), k = a.archivos.indexOf(x), nombre = nombreAdjunto(a, i, k, x);
           sg.paso(0, 'va', `${j + 1} de ${adjs.length}: ${x.nombre}`);
+          ct.detalle(`Subiendo archivo ${j + 1} de ${adjs.length}: ${x.nombre}`);
           const ra = await fetch(`/editor/api/correcciones/archivo?salidaId=${encodeURIComponent(ped.salidaId)}&nombre=${encodeURIComponent(nombre)}`, { method: 'POST', headers: { 'Content-Type': b.blob.type || 'application/octet-stream' }, body: b.blob });
           const da = await ra.json().catch(() => ({}));
           if (!ra.ok) throw new Error(da.error || `No he podido subir «${x.nombre}».`);
@@ -1360,16 +1364,18 @@ function enlazar() {
         }
         guardar(); sg.paso(0, 'ok', 'En «correcciones» de la carpeta de salida');
         $('#expTexto').value = generarMd();
+        ct.detalle(`${n} corrección(es) de «${S.rec.nombre}»`);
       }
       const r = await fetch('/editor/api/correcciones', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ salidaId: ped.salidaId, pedido: ped.nombre, nombre: baseNombre(), md: $('#expTexto').value, json: datosJson() }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || 'No se han podido guardar en Drive.');
       sg.paso(pc, 'ok', 'En «correcciones» de la carpeta de salida');
+      if (d.cancelado) ct.cerrar(); else ct.listo('Guardado en la carpeta del pedido');
       if (d.cancelado) { sg.terminar('mal', 'Guardadas, pero el pedido está cancelado: el motor no las aplicará. Para retomarlo, «Duplicar pedido» en el Editor.'); return; }
       sg.seguirMotor({ pedido: ped.nombre, salidaId: ped.salidaId, aviso: d.aviso, tipo: 'correcciones' });
-      aviso('Revisión enviada. Abajo a la derecha ves cómo va.', 'ok', 5000);
-    } catch (e) { sg.terminar('mal', e.message + ' · No ha llegado: vuelve a pulsar «Enviar al pedido» (lo ya subido no se repite).'); aviso(e.message, 'error'); } finally { b.disabled = false; }
+      aviso('Revisión enviada. Arriba a la derecha ves cómo va.', 'ok', 5000);
+    } catch (e) { ct.cerrar(); sg.terminar('mal', e.message + ' · No ha llegado: vuelve a pulsar «Guardar en la carpeta del pedido» (lo ya subido no se repite).'); aviso(e.message, 'error', 8000); } finally { b.disabled = false; }
   };
   $('#expJson').onclick = () => descargar(new Blob([JSON.stringify(datosJson(), null, 2)], { type: 'application/json' }), baseNombre() + '.json');
 

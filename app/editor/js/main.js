@@ -151,6 +151,11 @@ function pintarMac() {
 }
 
 // ───────── Ajustes ─────────
+// «2 · Carpetas» plegable (7-dic, Pascual). Se recuerda en este navegador; sin elección: abierto solo si falta Drive o la raíz
+function carpetasAbiertas() {
+  let v = null; try { v = localStorage.getItem('editor-ajustes-carpetas'); } catch { }
+  return v === null ? !(S.drive && S.raiz) : v === '1';
+}
 async function vistaAjustes(caja) {
   const sv = S.servidor || {};
   const q = new URLSearchParams(location.hash.split('?')[1] || '');
@@ -187,8 +192,8 @@ async function vistaAjustes(caja) {
     </details>
   </section>
 
-  <section class="col ed-card">
-    <h2>2 · Carpetas</h2>
+  <details class="col ed-card aj-plegable" id="ajCarpetas" ${carpetasAbiertas() ? 'open' : ''}>
+    <summary><span class="ar-flecha" aria-hidden="true"></span><h2>2 · Carpetas</h2><span class="muted peq aj-resumen">${K.RUTAS.length} rutas${S.raiz ? ' · raíz elegida' : ''}</span></summary>
     ${!S.drive ? '<p class="muted">Conecta Google Drive para elegir y comprobar las carpetas.</p>' : ''}
     <div class="ed-tabla rutas">
       <div class="th"><span>Ruta</span><span>Para qué</span><span>Dónde</span><span>Carpeta</span><span>Estado</span></div>
@@ -202,7 +207,7 @@ async function vistaAjustes(caja) {
       <button type="button" class="btn ghost" id="rComprobar" ${S.drive ? '' : 'disabled'}>Comprobar</button>
       <button type="button" class="btn ghost" id="rGuardar" ${S.drive && S.raiz ? '' : 'disabled'}>Guardar ajustes</button></div>
     <p class="muted peq">«Carpeta del servidor» solo la usa el motor (está en el servidor de AVANIA); la web la enseña como texto.</p>
-  </section>
+  </details>
 
   <section class="col ed-card">
     <h2>3 · Clientes</h2>
@@ -224,6 +229,7 @@ async function vistaAjustes(caja) {
     <div id="macPasos" hidden></div>
   </section>`;
   pintarMac();
+  $('#ajCarpetas').ontoggle = e => { try { localStorage.setItem('editor-ajustes-carpetas', e.target.open ? '1' : '0'); } catch { } };
 
   $('#gCambiarCliente')?.addEventListener('click', () => { $('#gCliente').hidden = false; });
   $('#gGuardar').onclick = async () => {

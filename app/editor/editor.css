@@ -512,3 +512,12 @@ html.ed-sencillo .icono3d *, html.ed-sencillo .mIC2 > span { animation: none !im
 /* Título de la sala con «Cambiar nombre» (7-dic) */
 .sala-tit { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .sala-tit h1 { margin: 0; overflow-wrap: anywhere; }
+
+/* Ajustes: «2 · Carpetas» plegable (7-dic) */
+.aj-plegable > summary { list-style: none; display: flex; gap: 8px; align-items: center; cursor: pointer; min-height: 32px; margin: -4px -6px; padding: 4px 6px; border-radius: 8px; }
+.aj-plegable > summary::-webkit-details-marker { display: none; }
+.aj-plegable > summary:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.aj-plegable > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.aj-plegable > summary .aj-resumen { margin-left: auto; }
+.aj-plegable[open] > summary .ar-flecha { transform: rotate(45deg); }
+.aj-plegable:not([open]) { gap: 0; }

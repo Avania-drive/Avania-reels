@@ -390,3 +390,12 @@
 - Pascual: el panel de seguimiento tapaba el botón de abajo a la derecha. Ahora va arriba a la derecha (en móvil, bajo la barra
   de arriba) y tiene un botón «–» que lo encoge a una pastilla («1 en marcha», «Hecho», «Con error»); se queda así al recargar
   y se abre solo cuando empieza algo nuevo. Probado en Chromium 1360 y 390, Revisor y Editor (20/20).
+
+## 7-dic-2026 · «Guardando en la carpeta» y Ajustes › Carpetas plegable
+- Revisor (Pascual): al pulsar «Guardar en la carpeta del pedido» se cierra el modal «Correcciones para el editor» y sale un
+  aviso en el centro «Guardando en la carpeta…» (con «Subiendo archivo k de n» si hay archivos para insertar). Al terminar
+  pasa a «✓ Guardado en la carpeta del pedido» y se va solo; si falla, se quita y sale el error. Función común `cartel()` en
+  `app/js/util.js`. El aviso de «Revisión enviada» ya dice «arriba a la derecha».
+- Editor › Ajustes: «2 · Carpetas» se pliega y despliega pulsando el título. Se recuerda en el navegador; sin elección, abierto
+  solo si falta conectar Drive o la raíz.
+- Probado en Chromium 1360 y 390 (13/13 en cada ancho). Sin publicar.
