@@ -315,3 +315,27 @@
 - Cada fila dice dónde está el vídeo («Vídeo en Google Drive…» con enlace «Abrir la carpeta en Drive», o «Vídeo en el
   ordenador: «nombre»»).
 - Probado en Chromium (1360 y 390): 22 de 22; búsqueda en Drive del servidor probada con un Drive simulado.
+
+## 7-dic · Editor más rápido
+- Pascual: «la carga de las ventanas es muy lenta». Causa: al entrar se hacían unas 13 consultas a Google Drive, muchas una
+  detrás de otra, antes de pintar nada; y cada cambio de pantalla volvía a leerlo todo desde cero.
+- Arreglos: el Editor guarda en el navegador lo último que leyó de Drive (raíz, ajustes, lista y estado de los pedidos,
+  ids de vídeos y miniaturas, las 8 últimas salas; `cache` en `estado.js`, clave `editor-cache-v1`; nada secreto) y pinta
+  al momento; luego lo refresca por detrás. El acceso a Drive de 1 h se guarda en la pestaña. Estado del servidor y
+  acceso a Drive se piden a la vez; los ajustes y el índice se leen directamente por su id. Las librerías ya no frenan la
+  lista ni la sala. Mientras la sala enseña lo guardado, lo de «Te toca» no se puede pulsar (por si estuviera viejo).
+  Precarga de todos los módulos (`modulepreload`) y CSS/JS comprimidos con gzip en nginx (reinicia el contenedor web).
+- Medido con un Drive simulado que tarda 300 ms por consulta: recargar Pedidos 3,1 s → 0,2-0,4 s; volver a Pedidos desde
+  la sala 1,3 s → 0,1-0,3 s; volver a abrir una sala 0,8 s → 0,1-0,3 s. La primera vez en un ordenador sigue en ~2,5 s.
+
+## 7-dic · Tablero de pedidos y archivo por cliente
+- Pascual: los pedidos se van a acumular; tablero por estado y archivar los terminados por cliente para buscarlos luego.
+- Pedidos › **Tablero** con cuatro columnas: Enviados (esperando al motor), En edición (trabajando; los fallos, en naranja
+  con su motivo), Te toca (paradas para aprobar) y Terminados (versión lista o cancelados). En el móvil, una debajo de otra
+  con «Te toca» arriba.
+- En Terminados: casillas, «Todos» y «Archivar (n)». Se apunta en `pedidos.json` (`archivado` + `final` con estado y
+  versiones); los archivados ya no se leen de Drive cada 20 s (la lista no se vuelve más lenta al crecer).
+- Pedidos › **Archivo (n)**: agrupado por cliente, filtro por cliente, búsqueda por nombre, cliente o estilo y «Sacar del
+  archivo». Pulsar una tarjeta abre su sala como siempre.
+- Probado en Chromium (1360 y 390): tablero 22 de 22; seguimiento 19, automático 18, plantillas 18, tutoriales 29 y motor
+  de verdad 10, sin fallos.

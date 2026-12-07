@@ -18,6 +18,25 @@ export const S = {
   borrador: null, pedidos: [], estados: {},
 };
 
+// ───────── Caché en el navegador (7-dic, Pascual: «la carga de las ventanas es muy lenta») ─────────
+// Lo último que se leyó de Drive (raíz, ajustes, índice y estado de los pedidos, ids de archivos) para pintar al momento;
+// cada vista lo refresca por detrás. Nada secreto: no guarda permisos ni vídeos.
+const CK = 'editor-cache-v1';
+let cacheMem = null;
+export const cache = {
+  leer() { if (!cacheMem) { try { cacheMem = JSON.parse(localStorage.getItem(CK)) || {}; } catch { cacheMem = {}; } } return cacheMem; },
+  poner(datos) {
+    Object.assign(cache.leer(), datos);
+    clearTimeout(cache._t); cache._t = setTimeout(() => {
+      try { localStorage.setItem(CK, JSON.stringify(cacheMem)); }
+      catch { try { delete cacheMem.salas; localStorage.setItem(CK, JSON.stringify(cacheMem)); } catch { } }   // lleno: fuera lo menos útil
+    }, 300);
+  },
+  // ids de Drive por ruta dentro de una carpeta de salida (finales/x.mp4, intermedias/…): no cambian
+  id(clave) { return cache.leer().rutas?.[clave] || null; },
+  ponerId(clave, id) { const r = cache.leer().rutas || {}; r[clave] = id; const k = Object.keys(r); if (k.length > 600) for (const x of k.slice(0, k.length - 500)) delete r[x]; cache.poner({ rutas: r }); },
+};
+
 // ───────── Avisos en pantalla ─────────
 export function aviso(msg, tipo = '', ms = 4500) {
   const d = document.createElement('div'); d.className = 'ed-aviso ' + tipo; d.textContent = msg;
@@ -31,21 +50,29 @@ export const AJUSTES_BASE = () => ({
   rutas: Object.fromEntries(K.RUTAS.map(r => [r.k, { tipo: 'drive', ruta: r.def, id: null }])),
   paletasPropias: [], fuentesImportadas: [], sencillo: false, cuentas: [],
 });
-export async function cargarAjustes() {
+export async function cargarAjustes(idConocido = null) {
   S.ajustes = AJUSTES_BASE(); S.ajustesId = null;
   if (!S.raiz) return S.ajustes;
-  const f = await D.hijo(S.raiz, 'ajustes.json');
+  // Con el id de la última vez se lee directamente (una consulta a Drive en vez de dos)
+  let a = null, f = null;
+  if (idConocido) { try { a = await D.leerJSON(idConocido); f = { id: idConocido }; } catch { a = null; } }
+  if (!f) f = await D.hijo(S.raiz, 'ajustes.json');
   if (f) {
     S.ajustesId = f.id;
-    try { const a = await D.leerJSON(f.id); S.ajustes = { ...AJUSTES_BASE(), ...a, rutas: { ...AJUSTES_BASE().rutas, ...(a.rutas || {}) } };
+    try { if (!a) a = await D.leerJSON(f.id); S.ajustes = { ...AJUSTES_BASE(), ...a, rutas: { ...AJUSTES_BASE().rutas, ...(a.rutas || {}) } };
       // Rutas nuevas (p. ej. Tutoriales) que aún no estaban guardadas: dentro de la raíz de verdad, no en «Avania Reels» desde Mi unidad
       for (const r of K.RUTAS) { const x = S.ajustes.rutas[r.k]; if (r.k !== 'raiz' && !a.rutas?.[r.k] && x && S.ajustes.rutas.raiz?.ruta) x.ruta = r.def.replace(/^Avania Reels/, S.ajustes.rutas.raiz.ruta); } } catch { }
   }
   S.ajustes.rutas.raiz = { tipo: 'drive', ruta: S.ajustes.rutas.raiz?.ruta || 'Avania Reels', id: S.raiz };
+  aplicarAjustes();
+  cache.poner({ raiz: S.raiz, ajustes: S.ajustes, ajustesId: S.ajustesId });
+  return S.ajustes;
+}
+// Ids de carpetas y modo sencillo a partir de S.ajustes (también con los de la caché)
+export function aplicarAjustes() {
   for (const [k, r] of Object.entries(S.ajustes.rutas)) if (r.tipo === 'drive' && r.id) S.ids[k] = r.id;
   try { localStorage.setItem('editor-sencillo', S.ajustes.sencillo ? '1' : '0'); } catch { }
   document.documentElement.classList.toggle('ed-sencillo', !!S.ajustes.sencillo);
-  return S.ajustes;
 }
 export async function guardarAjustes() {
   if (!S.raiz) throw new Error('Primero elige o crea la carpeta raíz.');
@@ -53,6 +80,7 @@ export async function guardarAjustes() {
   S.ajustes.nota = 'Rutas del Avania Reels · Editor. Las lee el motor: no cambiar a mano salvo que sepas lo que haces.';
   const f = await D.guardarArchivo(S.raiz, 'ajustes.json', S.ajustes, 'application/json', S.ajustesId || undefined);
   S.ajustesId = f.id;
+  cache.poner({ ajustes: S.ajustes, ajustesId: S.ajustesId });
 }
 // Id de la carpeta de una ruta (la busca por su ruta si aún no se conoce)
 export async function carpeta(k, { crear = false } = {}) {

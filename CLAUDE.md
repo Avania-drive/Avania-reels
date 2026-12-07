@@ -63,6 +63,11 @@ vídeo y la web enseña la «sala de edición» (10 puestos; el 10, «Actualizar
   `reanudar()` lo recupera. `ocupado(btn,texto,fn)` para botones. Toda acción nueva que avise al motor debe usarlo.
 - **Visor de la revisión** (6-dic): parada `revision` en `pintarTurno()` de `pedidos.js`; vídeo + tarjetas por punto con
   «▶ Ver» (usa `tiempoPrevia`, si no `tiempo`).
+- **Tablero y archivo** (7-dic): `vistaPedidos()` en `pedidos.js`: columnas por `columnaDe(estado)` (Enviados, En edición,
+  Te toca, Terminados); archivar = `archivado` + `final` en `pedidos.json` (solo lo escribe la web); los archivados no se leen.
+- **Velocidad** (7-dic): caché del navegador `cache` (`estado.js`, `editor-cache-v1`): raíz, ajustes, índice, estados
+  resumidos (`_resumen`), ids por ruta de salida y últimas salas. Pintar primero con la caché y refrescar por detrás; toda
+  vista nueva que lea Drive debería hacer lo mismo. El estado se considera igual si no cambia `modifiedTime` de Drive.
 - **Tutoriales** (5-dic, estilo R11): número por cliente y carpeta `11 Tutoriales/<cliente>/<NN> <nombre>/` con `brutos/`,
   `capturas/` (hasta 150 imágenes, grabaciones de pantalla o documentos, numerados al enviar) y `salida/`. En
   `pedido.json`: `tutorial` y `recursos`; el motor los baja a `recursos/`. Código: `esTutorial()` y `carpetaTutorial()` en

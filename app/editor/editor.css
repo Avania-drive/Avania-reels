@@ -448,3 +448,34 @@ html.ed-sencillo .icono3d *, html.ed-sencillo .mIC2 > span { animation: none !im
 .rev-t.no .rev-est { color: #b45309; }
 .rev-ver { justify-self: start; padding: 6px 12px; }
 @media (max-width: 900px) { .rev-visor { grid-template-columns: 1fr; } .rev-video { position: static; } .rev-tarjetas { max-height: none; } }
+
+/* ═══════════ Tablero de pedidos y archivo (7-dic) ═══════════ */
+#tuTurno[data-provisional] { pointer-events: none; opacity: .6; }
+.seg-modo { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.seg-modo button { border: 0; background: none; padding: 6px 12px; border-radius: 7px; font: inherit; font-size: 13px; color: var(--muted); cursor: pointer; }
+.seg-modo button.on { background: var(--panel); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+.tablero { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.tb-col { background: color-mix(in srgb, var(--ink) 3%, var(--bg)); border: 1px solid var(--line); border-radius: 14px; padding: 10px; display: grid; gap: 10px; min-width: 0; }
+.tb-cab h2 { margin: 0; font-size: 14px; display: flex; align-items: center; gap: 6px; }
+.tb-cab p { margin: 2px 0 0; }
+.tb-n { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 99px; background: var(--panel); border: 1px solid var(--line); font-size: 11px; font-weight: 700; text-align: center; color: var(--muted); }
+.tb-tutoca .tb-cab h2 { color: #d50037; } .tb-terminado .tb-cab h2 { color: #15803d; } .tb-edicion .tb-cab h2 { color: var(--accent); }
+.tb-acc { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.tb-acc label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.tb-lista { display: grid; gap: 8px; }
+.tb-vacio { margin: 4px 2px; }
+.ped-w { position: relative; display: grid; gap: 4px; }
+.ped-w .ped { width: 100%; }
+.ped-w.con-sel .ped { padding-left: 38px; }
+.ped-sel { position: absolute; left: 6px; top: 8px; z-index: 1; display: grid; place-items: center; width: 28px; height: 28px; cursor: pointer; }
+.ped-sel input { width: 17px; height: 17px; cursor: pointer; }
+.ped-desarch { justify-self: start; }
+.archivo { display: grid; gap: 14px; }
+.ar-filtros { display: grid; gap: 8px; }
+.ar-filtros input[type=search] { max-width: 420px; }
+.ar-filtros .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ar-filtros .chips button { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 99px; padding: 5px 10px; font: inherit; font-size: 12.5px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+.ar-filtros .chips button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); font-weight: 600; }
+.ar-grupo h2 { font-size: 15px; margin: 0 0 8px; display: flex; gap: 6px; align-items: center; }
+@media (max-width: 1100px) { .tablero { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .tablero { grid-template-columns: 1fr; } .tb-tutoca { order: -1; } }   /* en el móvil, lo que te toca, arriba */

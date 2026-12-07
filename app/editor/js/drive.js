@@ -9,12 +9,16 @@ export async function estadoServidor() {
   if (r.status === 401) { location.href = '/entrar'; throw new Error('sin sesión'); }
   return r.json();
 }
+// El acceso de 1 hora se guarda en la pestaña (sessionStorage) para no pedirlo otra vez al recargar o cambiar de ventana
+try { const g = JSON.parse(sessionStorage.getItem('editor-acceso')); if (g && g.hasta > Date.now() + 120e3) acc = g; } catch { }
+export const tokenGuardado = () => !!acc;
 export async function token(forzar = false) {
   if (!forzar && acc && acc.hasta > Date.now() + 60e3) return acc.token;
   const r = await fetch('/editor/api/google/token', { cache: 'no-store' });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) { acc = null; const e = new Error(d.error || 'Conecta Google Drive en Ajustes.'); e.sinDrive = true; throw e; }
-  acc = d; return d.token;
+  if (!r.ok) { acc = null; try { sessionStorage.removeItem('editor-acceso'); } catch { } const e = new Error(d.error || 'Conecta Google Drive en Ajustes.'); e.sinDrive = true; throw e; }
+  acc = d; try { sessionStorage.setItem('editor-acceso', JSON.stringify(d)); } catch { }
+  return d.token;
 }
 export const conectado = () => !!acc;
 export const cuenta = () => acc?.email || null;

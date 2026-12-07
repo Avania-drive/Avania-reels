@@ -67,6 +67,20 @@
 
 <div id="avisos" class="ed-avisos" aria-live="polite"></div>
 <dialog id="dlg" class="ed-dlg"><form method="dialog" id="dlgForm"></form></dialog>
+<!-- Todos los módulos a la vez (7-dic): sin esto el navegador los descubre por niveles, uno detrás de otro -->
+<link rel="modulepreload" href="/editor/js/main.js">
+<link rel="modulepreload" href="/editor/js/estado.js">
+<link rel="modulepreload" href="/editor/js/drive.js">
+<link rel="modulepreload" href="/editor/js/catalogo.js">
+<link rel="modulepreload" href="/editor/js/pedido.js">
+<link rel="modulepreload" href="/editor/js/pedidos.js">
+<link rel="modulepreload" href="/editor/js/librerias.js">
+<link rel="modulepreload" href="/editor/js/plantillas.js">
+<link rel="modulepreload" href="/editor/js/sala.js">
+<link rel="modulepreload" href="/editor/js/robots.js">
+<link rel="modulepreload" href="/editor/js/brutos.js">
+<link rel="modulepreload" href="/js/db.js">
+<link rel="modulepreload" href="/js/seguimiento.js">
 <script type="module" src="/editor/js/main.js"></script>
 </body>
 </html>

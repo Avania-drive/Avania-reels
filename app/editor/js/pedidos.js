@@ -3,7 +3,7 @@ import * as D from './drive.js';
 import * as K from './catalogo.js';
 import { pintarSala, confeti } from './sala.js';
 import { seguimiento, ocupado } from '/js/seguimiento.js';
-import { S, $, $$, esc, aviso, fallo, medio, carpeta, equipos, equipo, nombreMotor } from './estado.js';
+import { S, $, $$, esc, aviso, fallo, medio, carpeta, equipos, equipo, nombreMotor, cache } from './estado.js';
 import { ir, avisoSinDrive } from './main.js';
 import { duplicar } from './pedido.js';
 
@@ -11,19 +11,40 @@ const INDICE = 'pedidos.json';   // en la raíz: lista de pedidos enviados desde
 const SIN_RESPUESTA_MS = 5 * 60e3;
 let temporizador = null;
 
+let indiceId = null;
 async function leerIndice() {
   if (!S.raiz) return [];
-  const f = await D.hijo(S.raiz, INDICE);
-  if (!f) return [];
-  try { const d = await D.leerJSON(f.id); return Array.isArray(d.pedidos) ? d.pedidos : []; } catch { return []; }
+  // Con el id de la última vez, una sola consulta a Drive (antes: buscarlo y luego leerlo)
+  const c = cache.leer(), conocido = indiceId || (c.raiz === S.raiz ? c.indiceId : null);
+  let d = null;
+  if (conocido) { try { d = await D.leerJSON(conocido); indiceId = conocido; } catch { d = null; } }
+  if (!d) {
+    const f = await D.hijo(S.raiz, INDICE);
+    if (!f) return [];
+    indiceId = f.id;
+    try { d = await D.leerJSON(f.id); } catch { return []; }
+  }
+  const l = Array.isArray(d.pedidos) ? d.pedidos : [];
+  cache.poner({ indice: l, indiceId });
+  return l;
+}
+async function guardarIndice(l) {
+  const f = await D.guardarArchivo(S.raiz, INDICE, { version: 1, pedidos: l }, 'application/json', indiceId || undefined);
+  indiceId = f.id; S.pedidos = l; cache.poner({ indice: l, indiceId });
 }
 export async function anotarPedido(p) {
   const l = (await leerIndice()).filter(x => x.id !== p.id); l.unshift(p);
-  await D.guardarArchivo(S.raiz, INDICE, { version: 1, pedidos: l });
-  S.pedidos = l;
+  await guardarIndice(l);
+}
+// Resumen del estado (lo que necesita el tablero) para la caché del navegador; la sala lee el estado entero
+const resumen = e => e && { estado: e.estado, esperaAprobacion: e.esperaAprobacion ? { tipo: e.esperaAprobacion.tipo } : null, error: e.error ? { texto: e.error.texto || '' } : null,
+  actualizado: e.actualizado, versiones: (e.versiones || []).map(v => ({ v: v.v })), automatico: !!e.automatico, _mod: e._mod, _fid: e._fid, _resumen: true };
+function guardarEstadosEnCache() {
+  const r = {}; for (const p of S.pedidos) if (S.estados[p.id] && !p.archivado) r[p.id] = S.estados[p.id]._resumen ? S.estados[p.id] : resumen(S.estados[p.id]);
+  cache.poner({ estados: r });
 }
 // Lee de una vez los estado.json de todos los pedidos (una consulta a Drive por cada 40)
-async function leerEstados(pedidos) {
+async function leerEstados(pedidos, { resumido = false } = {}) {
   const porCarpeta = new Map(pedidos.map(p => [p.salidaId, p]));
   const ids = [...porCarpeta.keys()];
   for (let i = 0; i < ids.length; i += 40) {
@@ -32,7 +53,7 @@ async function leerEstados(pedidos) {
     await Promise.all(fs.map(async f => {
       const p = porCarpeta.get((f.parents || []).find(x => porCarpeta.has(x))); if (!p) return;
       const prev = S.estados[p.id];
-      if (prev && prev._mod === f.modifiedTime) return;
+      if (prev && prev._mod === f.modifiedTime && (resumido || !prev._resumen)) return;   // sin cambios desde la última lectura
       try { S.estados[p.id] = { ...(await D.leerJSON(f.id)), _mod: f.modifiedTime, _fid: f.id }; } catch { }
     }));
   }
@@ -44,31 +65,129 @@ const claseEstado = e => !e ? '' : e.estado === 'Cancelado' ? 'cancelado' : e.er
 export const motorPedido = p => { const d = S.servidor?.destinos || {}, m = d[p.id] || d['s:' + p.salidaId]; return equipo(m) ? m : 'servidor'; };
 const hace = iso => { if (!iso) return ''; const s = (Date.now() - new Date(iso)) / 1000; return s < 60 ? 'hace un momento' : s < 3600 ? `hace ${Math.round(s / 60)} min` : s < 86400 ? `hace ${Math.round(s / 3600)} h` : new Date(iso).toLocaleDateString('es-ES'); };
 
+// ───────── Tablero de pedidos (7-dic, Pascual: «se nos van a ir acumulando»): columnas por estado y archivo por cliente ─────────
+const COLUMNAS = [
+  { k: 'enviado', t: 'Enviados', d: 'Esperando a que el motor los coja' },
+  { k: 'edicion', t: 'En edición', d: 'El motor está trabajando' },
+  { k: 'tutoca', t: 'Te toca', d: 'Esperan tu aprobación' },
+  { k: 'terminado', t: 'Terminados', d: 'Versión lista o cancelados. Selecciónalos para archivarlos' },
+];
+const columnaDe = e => !e || !e.estado || e.estado === 'Pendiente' ? 'enviado' : e.esperaAprobacion ? 'tutoca' : (/lista/i.test(e.estado) || e.estado === 'Cancelado') ? 'terminado' : 'edicion';
+let modoLista = 'tablero';   // tablero · archivo (se recuerda mientras no se recarga)
+let filtroArchivo = { texto: '', cliente: '' };
+
+function tarjeta(p, { sel = false, archivo = false } = {}) {
+  const e = archivo ? (p.final || null) : S.estados[p.id], t = !archivo && tarda(p, e);
+  const nv = (e?.versiones || []).length;
+  return `<div class="ped-w${sel ? ' con-sel' : ''}">
+    ${sel ? `<label class="ped-sel" title="Seleccionar para archivar"><input type="checkbox" data-sel="${esc(p.id)}" aria-label="Seleccionar «${esc(p.nombre)}»"></label>` : ''}
+    <button type="button" class="ped col ${t ? 'tarda' : claseEstado(e)}" data-id="${esc(p.id)}">
+      <span class="pe-est">${esc(e?.estado || (archivo ? 'Archivado' : 'Leyendo…'))}</span>
+      <b>${esc(p.nombre)}</b><span class="muted">${esc(p.cliente)} · ${esc(p.estilo || '')}${nv ? ` · ${nv} ${nv > 1 ? "versiones" : "versión"}` : ""}</span>
+      <span class="muted peq">${archivo ? `Archivado ${hace(p.archivado)}` : `Enviado ${hace(p.enviado)}${e?.actualizado && e.actualizado !== p.enviado ? ` · última noticia ${hace(e.actualizado)}` : ''}`}${!archivo && equipo(motorPedido(p)) ? ` · <span class="pe-motor">${esc(equipo(motorPedido(p)).nombre)}</span>` : ''}</span>
+      ${t ? '<span class="pe-aviso">El motor no responde: avísame y lo miro (el servidor debería contestar en menos de un minuto).</span>' : ''}
+      ${!archivo && e?.esperaAprobacion ? `<span class="pe-aviso tu">${e.esperaAprobacion.tipo === 'revision' ? 'Te toca: revisión actualizada, pulsa Generar' : `Te toca: aprueba ${e.esperaAprobacion.tipo === 'muestra' ? 'la muestra' : 'el corte'}`}</span>` : ''}
+      ${!archivo && e?.error && e.estado !== 'Cancelado' ? `<span class="pe-aviso">${esc(e.error.texto || 'Ha fallado algo')}</span>` : ''}
+    </button>
+    ${archivo ? `<button type="button" class="btn ghost peq ped-desarch" data-desarch="${esc(p.id)}">Sacar del archivo</button>` : ''}
+  </div>`;
+}
+
 export async function vistaPedidos(caja) {
   caja.innerHTML = `<div class="ed-cab"><h1>Pedidos</h1><p class="muted">El estado de cada pedido lo escribe el motor; esta pantalla lo lee de Drive cada 20 segundos.</p>
-    <div class="fila"><button type="button" class="btn" id="pNuevo">Nuevo pedido</button><span class="filtros" id="pFiltro"></span></div></div>
-    <div class="ed-pedidos" id="pLista"><div class="empty">Cargando…</div></div>`;
+    <div class="fila"><button type="button" class="btn" id="pNuevo">Nuevo pedido</button>
+      <span class="seg-modo" role="tablist" aria-label="Vista"><button type="button" role="tab" data-modo="tablero">Tablero</button><button type="button" role="tab" data-modo="archivo">Archivo <span id="nArch"></span></button></span>
+      <span class="muted peq" id="pRefresco"></span></div></div>
+    <div id="pLista"><div class="empty">Cargando…</div></div>`;
   $('#pNuevo').onclick = () => ir('nuevo');
   if (avisoSinDrive(caja, 'ver los pedidos')) { $('#pLista').innerHTML = ''; return; }
+  $$('.seg-modo [data-modo]', caja).forEach(b => b.onclick = () => { modoLista = b.dataset.modo; pintarLista(); });
+  const seleccion = new Set();
+
+  function pintarLista() {
+    const l = $('#pLista'); if (!l) return;
+    $$('.seg-modo [data-modo]').forEach(b => { const on = b.dataset.modo === modoLista; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
+    const archivados = S.pedidos.filter(p => p.archivado), activos = S.pedidos.filter(p => !p.archivado);
+    $('#nArch').textContent = archivados.length ? `(${archivados.length})` : '';
+    if (modoLista === 'archivo') return pintarArchivo(l, archivados);
+    if (!activos.length) { l.innerHTML = `<div class="empty"><b>${archivados.length ? 'No hay pedidos activos' : 'Aún no hay pedidos'}</b>Pulsa «Nuevo pedido» para empezar.</div>`; return; }
+    const por = Object.fromEntries(COLUMNAS.map(c => [c.k, []]));
+    for (const p of activos) por[columnaDe(S.estados[p.id])].push(p);
+    for (const k of [...seleccion]) if (!por.terminado.some(p => p.id === k)) seleccion.delete(k);
+    l.innerHTML = `<div class="tablero">${COLUMNAS.map(c => `<section class="tb-col tb-${c.k}" aria-label="${esc(c.t)}">
+      <header class="tb-cab"><h2>${esc(c.t)} <span class="tb-n">${por[c.k].length}</span></h2><p class="muted peq">${esc(c.d)}</p>
+        ${c.k === 'terminado' && por.terminado.length ? `<div class="tb-acc"><label class="peq"><input type="checkbox" id="selTodos"> Todos</label><button type="button" class="btn peq" id="bArchivar" disabled>Archivar</button></div>` : ''}</header>
+      <div class="tb-lista">${por[c.k].map(p => tarjeta(p, { sel: c.k === 'terminado' })).join('') || '<p class="tb-vacio muted peq">Nada por aquí</p>'}</div>
+    </section>`).join('')}</div>`;
+    enlazarTarjetas(l);
+    const bA = $('#bArchivar'), todos = $('#selTodos');
+    const marcar = () => { if (!bA) return; bA.disabled = !seleccion.size; bA.textContent = seleccion.size ? `Archivar (${seleccion.size})` : 'Archivar'; if (todos) todos.checked = seleccion.size && seleccion.size === por.terminado.length; };
+    $$('[data-sel]', l).forEach(x => { x.checked = seleccion.has(x.dataset.sel); x.onchange = () => { x.checked ? seleccion.add(x.dataset.sel) : seleccion.delete(x.dataset.sel); marcar(); }; });
+    if (todos) todos.onchange = () => { seleccion.clear(); if (todos.checked) por.terminado.forEach(p => seleccion.add(p.id)); $$('[data-sel]', l).forEach(x => { x.checked = seleccion.has(x.dataset.sel); }); marcar(); };
+    if (bA) bA.onclick = ev => ocupado(ev.currentTarget, 'Archivando…', async () => {
+      const ids = [...seleccion];
+      try { await archivar(ids, true); seleccion.clear(); aviso(`${ids.length === 1 ? 'Pedido archivado' : ids.length + ' pedidos archivados'}. Están en «Archivo», por cliente.`, 'ok'); pintarLista(); }
+      catch (e) { fallo(e); }
+    });
+    marcar();
+  }
+
+  function pintarArchivo(l, archivados) {
+    const clientes = [...new Set(archivados.map(p => p.cliente || 'Sin cliente'))].sort((a, b) => a.localeCompare(b, 'es'));
+    if (filtroArchivo.cliente && !clientes.includes(filtroArchivo.cliente)) filtroArchivo.cliente = '';
+    const txt = filtroArchivo.texto.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    const vale = p => (!filtroArchivo.cliente || (p.cliente || 'Sin cliente') === filtroArchivo.cliente) && (!txt || norm(`${p.nombre} ${p.cliente} ${p.estilo} ${p.id}`).includes(txt));
+    const lista = archivados.filter(vale);
+    l.innerHTML = `<div class="archivo">
+      <div class="ar-filtros"><input type="search" id="arBuscar" placeholder="Buscar por nombre, cliente o estilo…" value="${esc(filtroArchivo.texto)}" aria-label="Buscar en el archivo">
+        <span class="chips" id="arClientes"><button type="button" data-cli="" class="${filtroArchivo.cliente ? '' : 'on'}">Todos <span class="tb-n">${archivados.length}</span></button>${clientes.map(c => `<button type="button" data-cli="${esc(c)}" class="${filtroArchivo.cliente === c ? 'on' : ''}">${esc(c)} <span class="tb-n">${archivados.filter(p => (p.cliente || 'Sin cliente') === c).length}</span></button>`).join('')}</span></div>
+      ${!archivados.length ? '<div class="empty"><b>El archivo está vacío</b>En el tablero, selecciona pedidos de «Terminados» y pulsa «Archivar».</div>'
+        : !lista.length ? '<div class="empty"><b>Nada coincide</b>Prueba con otra búsqueda o con «Todos».</div>'
+        : clientes.filter(c => lista.some(p => (p.cliente || 'Sin cliente') === c)).map(c => `<section class="ar-grupo"><h2>${esc(c)} <span class="tb-n">${lista.filter(p => (p.cliente || 'Sin cliente') === c).length}</span></h2>
+          <div class="ed-pedidos">${lista.filter(p => (p.cliente || 'Sin cliente') === c).sort((a, b) => String(b.archivado).localeCompare(String(a.archivado))).map(p => tarjeta(p, { archivo: true })).join('')}</div></section>`).join('')}
+    </div>`;
+    const b = $('#arBuscar');
+    b.oninput = () => { filtroArchivo.texto = b.value; const pos = b.selectionStart; pintarArchivo(l, archivados); const nb = $('#arBuscar'); nb.focus(); nb.setSelectionRange(pos, pos); };
+    $$('#arClientes [data-cli]').forEach(x => x.onclick = () => { filtroArchivo.cliente = x.dataset.cli; pintarArchivo(l, archivados); });
+    enlazarTarjetas(l);
+    $$('[data-desarch]', l).forEach(x => x.onclick = ev => ocupado(ev.currentTarget, 'Sacando…', async () => {
+      try { await archivar([x.dataset.desarch], false); aviso('Ha vuelto al tablero.', 'ok'); pintarLista(); leerEstados(S.pedidos.filter(p => p.id === x.dataset.desarch), { resumido: true }).then(pintarLista).catch(() => {}); } catch (e) { fallo(e); }
+    }));
+  }
+  function enlazarTarjetas(l) { $$('.ped', l).forEach(b => b.onclick = () => ir('pedido/' + encodeURIComponent(b.dataset.id))); }
+
+  async function archivar(ids, si) {
+    const l = await leerIndice(), ahora = new Date().toISOString();
+    for (const x of l) if (ids.includes(x.id)) {
+      if (si) { x.archivado = ahora; const e = S.estados[x.id]; x.final = e ? { estado: e.estado, versiones: (e.versiones || []).map(v => ({ v: v.v })) } : null; }
+      else { delete x.archivado; delete x.final; }
+    }
+    await guardarIndice(l); guardarEstadosEnCache();
+  }
+
+  // Primero lo guardado (al momento) y luego Drive
+  const c = cache.leer();
+  if (c.raiz === S.raiz) {
+    if (!S.pedidos.length && Array.isArray(c.indice)) S.pedidos = c.indice;
+    for (const [k, v] of Object.entries(c.estados || {})) if (!S.estados[k]) S.estados[k] = v;
+  }
+  if (S.pedidos.length) pintarLista();
+  let cargando = false;
   async function cargar() {
+    if (cargando) return; cargando = true;
+    const r = $('#pRefresco'); if (r) r.textContent = 'Actualizando…';
     try {
-      S.pedidos = await leerIndice();
-      S.servidor = await D.estadoServidor().catch(() => S.servidor);
-      await leerEstados(S.pedidos);
-      const l = $('#pLista'); if (!l) return;
-      l.innerHTML = S.pedidos.length ? S.pedidos.map(p => {
-        const e = S.estados[p.id], t = tarda(p, e);
-        return `<button type="button" class="ped col ${t ? 'tarda' : claseEstado(e)}" data-id="${esc(p.id)}">
-          <span class="pe-est">${esc(e?.estado || 'Leyendo…')}</span>
-          <b>${esc(p.nombre)}</b><span class="muted">${esc(p.cliente)} · ${esc(p.estilo || '')}</span>
-          <span class="muted peq">Enviado ${hace(p.enviado)}${e?.actualizado && e.actualizado !== p.enviado ? ` · última noticia ${hace(e.actualizado)}` : ''}${equipo(motorPedido(p)) ? ` · <span class="pe-motor">${esc(equipo(motorPedido(p)).nombre)}</span>` : ''}</span>
-          ${t ? '<span class="pe-aviso">El motor no responde: avísame y lo miro (el servidor debería contestar en menos de un minuto).</span>' : ''}
-          ${e?.esperaAprobacion ? `<span class="pe-aviso tu">${e.esperaAprobacion.tipo === 'revision' ? 'Te toca: revisión actualizada, pulsa Generar' : `Te toca: aprueba ${e.esperaAprobacion.tipo === 'muestra' ? 'la muestra' : 'el corte'}`}</span>` : ''}
-          ${e?.error ? `<span class="pe-aviso">${esc(e.error.texto || 'Ha fallado algo')}</span>` : ''}
-        </button>`;
-      }).join('') : '<div class="empty"><b>Aún no hay pedidos</b>Pulsa «Nuevo pedido» para empezar.</div>';
-      $$('.ped', l).forEach(b => b.onclick = () => ir('pedido/' + encodeURIComponent(b.dataset.id)));
-    } catch (e) { fallo(e); }
+      // Índice y motor a la vez; el estado solo de los pedidos no archivados (los archivados no se vuelven a leer)
+      const viejo = !S.servidorT || Date.now() - S.servidorT > 15e3;
+      const [l, sv] = await Promise.all([leerIndice(), viejo ? D.estadoServidor().catch(() => null) : null]);
+      S.pedidos = l; if (sv) { S.servidor = sv; S.servidorT = Date.now(); }
+      await leerEstados(S.pedidos.filter(p => !p.archivado), { resumido: true });
+      guardarEstadosEnCache();
+      pintarLista();
+      const r2 = $('#pRefresco'); if (r2) r2.textContent = '';
+    } catch (e) { fallo(e); const r2 = $('#pRefresco'); if (r2) r2.textContent = ''; }
+    finally { cargando = false; }
   }
   await cargar();
   temporizador = setInterval(cargar, 20e3);
@@ -78,7 +197,8 @@ export async function vistaPedidos(caja) {
 // ───────── Detalle: sala de edición ─────────
 export async function vistaDetalle(caja, id) {
   if (avisoSinDrive(caja, 'ver el pedido')) return;
-  if (!S.pedidos.length) S.pedidos = await leerIndice();
+  if (!S.pedidos.length) { const c = cache.leer(); S.pedidos = c.raiz === S.raiz && Array.isArray(c.indice) ? c.indice : []; }
+  if (!S.pedidos.some(x => x.id === id)) S.pedidos = await leerIndice();
   const p = S.pedidos.find(x => x.id === id);
   if (!p) { caja.innerHTML = '<div class="empty"><b>No encuentro ese pedido</b><a href="#pedidos">Volver a pedidos</a></div>'; return; }
   let celebrado = false, ultimaEspera = null, reloj = null;
@@ -276,7 +396,7 @@ export async function vistaDetalle(caja, id) {
     return fallos;
   }
   async function quitarDelIndice(fallos) {
-    try { const l = (await leerIndice()).filter(x => x.id !== p.id); await D.guardarArchivo(S.raiz, INDICE, { version: 1, pedidos: l }); S.pedidos = l; }
+    try { const l = (await leerIndice()).filter(x => x.id !== p.id); await guardarIndice(l); }
     catch { S.pedidos = S.pedidos.filter(x => x.id !== p.id); }
     aviso(fallos.length ? `Pedido eliminado, pero Drive no me ha dejado borrar: ${fallos.join(', ')}. Bórralo a mano desde Drive.` : 'Pedido eliminado. No queda nada de él.', fallos.length ? 'error' : 'ok', 9000);
     ir('pedidos');
@@ -296,16 +416,19 @@ export async function vistaDetalle(caja, id) {
     if (typeof ref === 'object') return ref.fileId || idDe(ref.archivo);
     if (/^[\w-]{20,}$/.test(ref)) return ref;
     if (cacheRutas.has(ref)) return cacheRutas.get(ref);
-    const partes = ref.split('/'), nombre = partes.pop();
-    const padre = partes.length ? await D.porRuta(partes.join('/'), { desde: p.salidaId }) : { id: p.salidaId };
-    const f = padre && await D.hijo(padre.id, nombre);
-    if (f?.id) cacheRutas.set(ref, f.id);   // si aún no está, se vuelve a buscar en la siguiente vuelta
+    const k = p.salidaId + '|' + ref; if (cache.id(k)) { cacheRutas.set(ref, cache.id(k)); return cache.id(k); }   // ya se buscó otro día
+    const partes = ref.split('/'), nombre = partes.pop(), dir = partes.join('/');
+    let padreId = p.salidaId;
+    if (dir) { padreId = cache.id(p.salidaId + '|dir:' + dir); if (!padreId) { const d = await D.porRuta(dir, { desde: p.salidaId }); padreId = d?.id || null; if (padreId) cache.ponerId(p.salidaId + '|dir:' + dir, padreId); } }
+    const f = padreId && await D.hijo(padreId, nombre);
+    if (f?.id) { cacheRutas.set(ref, f.id); cache.ponerId(k, f.id); }   // si aún no está, se vuelve a buscar en la siguiente vuelta
     return f?.id || null;
   }
-  async function cargar() {
+  async function cargar(rapido = false) {
     try {
-      await leerEstados([p]);
+      if (!rapido) await leerEstados([p]);
       const e = S.estados[p.id]; if (!e || !$('#sala')) return;
+      if (!rapido && !e._resumen) { const salas = { ...(cache.leer().salas || {}) }; delete salas[p.id]; salas[p.id] = e; const ks = Object.keys(salas); for (const x of ks.slice(0, Math.max(0, ks.length - 8))) delete salas[x]; cache.poner({ salas }); }
       // Miniaturas: se resuelven antes de pintar
       const minis = {};
       await Promise.all(Object.entries(e.puestos || {}).map(async ([k, d]) => { if (d?.miniatura) minis[d.miniatura] = await idDe(d.miniatura).catch(() => null); }));
@@ -314,7 +437,8 @@ export async function vistaDetalle(caja, id) {
       $('#tFalta').textContent = e.restanteSeg != null ? minutos(e.restanteSeg) : '—';
       $('#tRetraso').textContent = tarda(p, e) ? 'El motor no ha respondido aún: avísame y lo miro.' : `Actualizado ${hace(e.actualizado)}. Puede ir hasta medio minuto por detrás.`;
       $('#bReint').hidden = !e.error || e.estado === 'Cancelado';
-      S.servidor = await D.estadoServidor().catch(() => S.servidor); pintarMotor(e);
+      if (!rapido && (!S.servidorT || Date.now() - S.servidorT > 15e3)) { S.servidor = await D.estadoServidor().catch(() => S.servidor); S.servidorT = Date.now(); }
+      pintarMotor(e);
       clearInterval(reloj); const t0 = new Date(e.inicio || p.enviado).getTime();
       const parado = /lista/.test(e.estado || '');   // con la versión lista, el reloj se para
       const pon = () => { const x = $('#tTrans'); if (x) x.textContent = minutos(((parado ? new Date(e.actualizado).getTime() : Date.now()) - t0) / 1000); }; pon(); if (!parado) reloj = setInterval(pon, 1000);
@@ -414,8 +538,18 @@ export async function vistaDetalle(caja, id) {
       ${v.id ? `<a class="btn" href="/?drive=${encodeURIComponent(v.id)}&pedido=${encodeURIComponent(p.salidaId)}&cliente=${encodeURIComponent(p.cliente)}&nombre=${encodeURIComponent(p.nombre)}&version=${encodeURIComponent(v.v)}&estilo=${encodeURIComponent(p.estilo || '')}">Abrir en el Revisor</a>
       <a class="btn ghost" href="${medio(v.id)}" target="_blank" rel="noopener">Ver</a>` : '<span class="muted">sincronizando…</span>'}</div>`).join('')}`;
   }
+  // La última vez que se abrió esta sala (7-dic): se pinta al momento y luego se lee Drive
+  const guardada = cache.leer().salas?.[p.id];
+  const tt = $('#tuTurno'); tt.dataset.provisional = '1';   // hasta leer Drive, lo de «Te toca» no se puede pulsar (podría estar viejo)
+  const prev = S.estados[p.id];
+  if (guardada && (!prev || prev._resumen)) { S.estados[p.id] = guardada; await cargar(true); }
+  else if (prev?._resumen && prev._fid) {   // desde el tablero: se sabe qué archivo es, se lee directamente (una consulta)
+    try { S.estados[p.id] = { ...(await D.leerJSON(prev._fid)), _mod: prev._mod, _fid: prev._fid }; await cargar(true); } catch { }
+  }
+  else if (S.estados[p.id] && !S.estados[p.id]._resumen) await cargar(true);
   await cargar();
-  const t = setInterval(cargar, 20e3);
+  delete tt.dataset.provisional;
+  const t = setInterval(() => cargar(), 20e3);
   return { salir: () => { clearInterval(t); clearInterval(reloj); } };
 }
 const minutos = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h} h ${m} min` : m ? `${m} min ${String(x).padStart(2, '0')} s` : `${x} s`; };

@@ -1,7 +1,7 @@
 // Avania Reels · Editor · núcleo: menú, vistas, Ajustes, conexión con Google Drive.
 import * as D from './drive.js';
 import * as K from './catalogo.js';
-import { S, $, $$, esc, aviso, fallo, cargarAjustes, guardarAjustes, cargarLibs, cargarBorrador, AJUSTES_BASE, guardarClientes } from './estado.js';
+import { S, $, $$, esc, aviso, fallo, cargarAjustes, guardarAjustes, cargarLibs, cargarBorrador, AJUSTES_BASE, guardarClientes, cache, aplicarAjustes } from './estado.js';
 import * as P from './pedido.js';
 import * as L from './librerias.js';
 import * as Pd from './pedidos.js';
@@ -14,6 +14,7 @@ const VISTAS = {
   ajustes: vistaAjustes,
 };
 let vistaActual = null;
+let libsListas = Promise.resolve();
 
 export function ir(v) { if (location.hash !== '#' + v) location.hash = v; else pintar(); }
 window.addEventListener('hashchange', pintar);
@@ -24,6 +25,8 @@ async function pintar() {
   $$('#menu [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === nombre || (nombre === 'pedido' && b.dataset.v === 'pedidos')));
   const caja = $('#vista'); caja.scrollTop = 0;
   document.body.classList.remove('sideopen');
+  // Las librerías (estilos, clientes…) solo hacen falta fuera de Pedidos: la lista y la sala no las esperan
+  if (!['pedidos', 'pedido'].includes(nombre)) await libsListas;
   try { vistaActual = (await VISTAS[nombre](caja, decodeURIComponent(arg || ''))) || null; }
   catch (e) { fallo(e); }
   P.pintarBarra(['nuevo', 'plantillas', 'estilos', 'letras', 'colores', 'iconos', 'musica'].includes(nombre));
@@ -69,22 +72,27 @@ function marcarTema() {
 
 // ───────── Estado de la conexión ─────────
 export async function refrescarConexion() {
-  S.servidor = await D.estadoServidor();
-  S.drive = false;
-  if (S.servidor.conectadas.length) {
-    try { await D.token(); S.drive = true; } catch { }
-  }
+  // Estado del servidor y acceso a Drive a la vez (antes, uno detrás de otro)
+  const [sv, tk] = await Promise.all([D.estadoServidor(), D.token().then(() => true, () => false)]);
+  S.servidor = sv; S.servidorT = Date.now();
+  S.drive = !!(S.servidor.conectadas.length && tk);
+  pintarCuenta();
+  if (S.drive) {
+    const c = cache.leer(), raizMotor = S.servidor.motor.raiz || null;
+    S.raiz = raizMotor || c.raiz || null;
+    // La raíz se comprueba a la vez que se leen los ajustes (con su id de la última vez)
+    const [f] = await Promise.all([S.raiz ? D.info(S.raiz).catch(() => null) : null, S.raiz ? cargarAjustes(c.raiz === S.raiz ? c.ajustesId : null).catch(() => null) : null]);
+    if (S.raiz && (!f || f.trashed)) S.raiz = null;   // la raíz guardada ya no existe
+    if (!S.raiz) { const g = await D.porRuta('Avania Reels').catch(() => null); if (g) S.raiz = g.id; await cargarAjustes(); }
+    cache.poner({ servidor: S.servidor, raiz: S.raiz });
+  } else S.ajustes = S.ajustes || AJUSTES_BASE();
+}
+function pintarCuenta() {
   $('#menuUser').textContent = S.drive ? D.cuenta() : S.servidor.clienteGoogle ? 'sin conectar' : 'falta configurarlo';
   $('#menuAv').textContent = S.drive ? (D.cuenta()[0] || 'G').toUpperCase() : 'G';
   const m = S.servidor.motor;
   $('#vivo').classList.toggle('on', S.drive && !m.pausado);
   $('#vivoTxt').textContent = !S.drive ? 'Drive sin conectar' : m.pausado ? 'motor en pausa' : 'motor activo';
-  if (S.drive) {
-    S.raiz = m.raiz || null;
-    if (S.raiz) { const f = await D.info(S.raiz).catch(() => null); if (!f || f.trashed) S.raiz = null; }   // la raíz guardada ya no existe
-    if (!S.raiz) { const f = await D.porRuta('Avania Reels').catch(() => null); if (f) S.raiz = f.id; }
-    await cargarAjustes();
-  } else S.ajustes = S.ajustes || AJUSTES_BASE();
 }
 export function avisoSinDrive(caja, que = 'esto') {
   if (S.drive) return false;
@@ -341,7 +349,18 @@ export function elegirCarpeta(titulo = 'Elegir carpeta', { archivos = null } = {
   cargarBorrador(); reanudar();
   // Letras para las vistas previas (Google Fonts, como en Avania Setex)
   const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = K.URL_FUENTES; document.head.appendChild(l);
-  try { await Promise.all([refrescarConexion(), cargarLibs()]); } catch (e) { fallo(e); }
-  pintar();
+  libsListas = cargarLibs().catch(fallo);
+  // Arranque rápido (7-dic): con lo guardado de la última vez se pinta ya y la conexión se comprueba por detrás;
+  // si algo ha cambiado (Drive desconectado, otra raíz), se vuelve a pintar.
+  const c = cache.leer();
+  if (c.servidor && c.raiz && c.ajustes && D.tokenGuardado()) {
+    S.servidor = c.servidor; S.raiz = c.raiz; S.ajustes = c.ajustes; S.ajustesId = c.ajustesId || null; S.drive = true;
+    aplicarAjustes(); pintarCuenta();
+    pintar();
+    refrescarConexion().then(() => { if (!S.drive || S.raiz !== c.raiz) pintar(); }).catch(fallo);
+  } else {
+    try { await refrescarConexion(); } catch (e) { fallo(e); }
+    pintar();
+  }
   setInterval(() => refrescarConexion().catch(() => {}), 5 * 60e3);
 })();
