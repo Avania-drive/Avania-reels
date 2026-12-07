@@ -495,3 +495,7 @@ html.ed-sencillo .icono3d *, html.ed-sencillo .mIC2 > span { animation: none !im
 @media (prefers-reduced-motion: reduce) { .interruptor .iz-pista, .interruptor .iz-pista i { transition: none; } }
 .lote-nom { display: block; color: var(--muted); overflow-wrap: anywhere; }
 .lote-nom b { color: var(--fg, inherit); }
+
+/* Título de la sala con «Cambiar nombre» (7-dic) */
+.sala-tit { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sala-tit h1 { margin: 0; overflow-wrap: anywhere; }

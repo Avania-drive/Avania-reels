@@ -5,7 +5,7 @@ import { pintarSala, confeti } from './sala.js';
 import { seguimiento, ocupado } from '/js/seguimiento.js';
 import { S, $, $$, esc, aviso, fallo, medio, carpeta, equipos, equipo, nombreMotor, cache } from './estado.js';
 import { ir, avisoSinDrive } from './main.js';
-import { duplicar } from './pedido.js';
+import { duplicar, pedidoMD } from './pedido.js';
 
 const INDICE = 'pedidos.json';   // en la raíz: lista de pedidos enviados desde la web
 const SIN_RESPUESTA_MS = 5 * 60e3;
@@ -261,7 +261,7 @@ export async function vistaDetalle(caja, id) {
   let celebrado = false, ultimaEspera = null, reloj = null;
   caja.innerHTML = `
     <div class="ed-cab sala-cab"><a href="#pedidos" class="volver">‹ Pedidos</a>
-      <h1>${esc(p.nombre)}</h1><p class="muted">${esc(p.cliente)} · ${esc(p.estilo || '')} · enviado ${new Date(p.enviado).toLocaleString('es-ES')}</p>
+      <div class="sala-tit"><h1 id="tNombre">${esc(p.nombre)}</h1><button type="button" class="btn ghost peq" id="bNombre" title="Cambiar el nombre del pedido">✎ Cambiar nombre</button></div><p class="muted">${esc(p.cliente)} · ${esc(p.estilo || '')} · enviado ${new Date(p.enviado).toLocaleString('es-ES')}</p>
       <p class="sala-motor" id="tMotor"></p>
       <div class="sala-tiempos"><span>Tiempo: <b id="tTrans">—</b></span><span>Falta (estimado): <b id="tFalta">—</b></span><span class="pe-est" id="tEstado">—</span><span class="muted peq" id="tRetraso"></span></div>
       <div class="fila"><button type="button" class="btn ghost" id="bDup">Duplicar pedido</button><button type="button" class="btn" id="bProc" hidden>▶ Procesar ahora</button><button type="button" class="btn ghost" id="bReint" hidden>Reintentar</button><label class="sel-motor" id="lMotor" hidden>Editar en <select id="sMotor"></select></label><button type="button" class="btn ghost peligro" id="bCancelar" hidden>Cancelar pedido</button><button type="button" class="btn ghost" id="bAuto" hidden title="El motor sigue hasta el vídeo terminado sin pararse a preguntarte">Pasar a automático</button><button type="button" class="btn ghost peligro" id="bEliminar">Eliminar pedido</button><a class="btn ghost" id="bCarpeta" target="_blank" rel="noopener" href="https://drive.google.com/drive/folders/${esc(p.carpetaTutorial || p.salidaId)}">Abrir la carpeta en Drive</a></div>
@@ -269,6 +269,62 @@ export async function vistaDetalle(caja, id) {
     <div id="tuTurno"></div>
     <div class="sala" id="sala"></div>
     <section class="col ed-card" id="versiones" hidden></section>`;
+  // Cambiar el nombre (7-dic, Pascual: «no hay ninguna manera de cambiarle el nombre al pedido»)
+  $('#bNombre').onclick = () => {
+    const dlg = $('#dlg'), form = $('#dlgForm');
+    form.innerHTML = `<h2>Cambiar el nombre del pedido</h2>
+      <label>Nombre del vídeo<input id="nNombre" maxlength="120" value="${esc(p.nombre)}"></label>
+      <p class="muted peq">Cambia en el tablero, en la ficha del pedido y en el nombre de su carpeta de Drive. Los vídeos ya hechos conservan su nombre; ${enMarcha(S.estados[p.id]) ? 'como el motor está trabajando ahora, las versiones nuevas llevarán el nombre nuevo a partir del siguiente turno.' : 'las versiones nuevas llevarán el nombre nuevo.'}</p>
+      <div class="dlg-pie"><button value="no" class="btn ghost">Cancelar</button><button type="button" class="btn" id="nGuardar">Guardar</button></div>`;
+    const inp = $('#nNombre', form), bt = $('#nGuardar', form);
+    inp.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); bt.click(); } };
+    bt.onclick = async () => {
+      const nuevo = inp.value.replace(/\s+/g, ' ').trim();
+      if (!nuevo) return aviso('Escribe un nombre.', 'error');
+      if (nuevo === p.nombre) return dlg.close();
+      bt.disabled = true; bt.textContent = 'Guardando…';
+      try { await renombrar(nuevo); dlg.close(); }
+      catch (er) { fallo(er); bt.disabled = false; bt.textContent = 'Guardar'; }
+    };
+    dlg.showModal(); inp.focus(); inp.select();
+  };
+  async function renombrar(nuevo) {
+    const viejo = p.nombre;
+    const sg = seguimiento({ titulo: `Renombrar «${viejo}» → «${nuevo}»`, pasos: ['Lista de pedidos', 'Ficha del pedido (pedido.json y pedido.md)', 'Carpeta de Drive'] });
+    try {
+      // 1) Índice: es lo que enseñan el tablero y la sala
+      const l = await leerIndice(), x = l.find(y => y.id === p.id); if (!x) throw new Error('No encuentro el pedido en la lista.');
+      x.nombre = nuevo; await guardarIndice(l); p.nombre = nuevo;
+      $('#tNombre').textContent = nuevo; document.title = document.title.replace(viejo, nuevo);
+      sg.paso(0, 'ok');
+      // 2) pedido.json (carpeta del pedido, que es la que lee el motor en cada turno, y copia en la salida) y su ficha
+      let pj = null;
+      for (const padre of [p.pedidoCarpetaId, p.salidaId].filter(Boolean)) {
+        const f = await D.hijo(padre, 'pedido.json').catch(() => null); if (!f) continue;
+        const d = await D.leerJSON(f.id).catch(() => null); if (!d) continue;
+        d.nombre = nuevo; await D.guardarArchivo(padre, 'pedido.json', d, 'application/json', f.id); pj = pj || d;
+        if (padre === p.pedidoCarpetaId) { const md = await D.hijo(padre, 'pedido.md').catch(() => null); await D.guardarArchivo(padre, 'pedido.md', pedidoMD(d), 'text/markdown', md?.id || null).catch(() => {}); }
+      }
+      // estado.json solo si el motor no está trabajando (si no, lo pisaría con su copia)
+      const e = S.estados[p.id];
+      if (!enMarcha(e)) {
+        const ef = await D.hijo(p.salidaId, 'estado.json').catch(() => null);
+        if (ef) { const d = await D.leerJSON(ef.id); d.nombre = nuevo; await D.guardarArchivo(p.salidaId, 'estado.json', d, 'application/json', ef.id); if (e) e.nombre = nuevo; }
+      }
+      sg.paso(1, pj ? 'ok' : 'aviso', pj ? '' : 'No he encontrado pedido.json; el nombre ya ha cambiado en la lista');
+      // 3) Carpeta de salida «AAAA-MM-DD Nombre» (los tutoriales tienen su propia carpeta numerada: no se toca)
+      if (p.carpetaTutorial) sg.paso(2, 'ok', 'Tutorial: su carpeta numerada no cambia');
+      else {
+        try {
+          const inf = await D.info(p.salidaId), fecha = (inf?.name || '').match(/^\d{4}-\d{2}-\d{2}/)?.[0];
+          const nombreCarpeta = `${fecha ? fecha + ' ' : ''}${nuevo.replace(/[\\/:*?"<>|]/g, '-')}`;
+          if (inf && inf.name !== nombreCarpeta) await D.renombrar(p.salidaId, nombreCarpeta);
+          sg.paso(2, 'ok', nombreCarpeta);
+        } catch { sg.paso(2, 'aviso', 'No he podido renombrar la carpeta; no pasa nada'); }
+      }
+      sg.terminar('ok', `Ahora se llama «${nuevo}».`);
+    } catch (er) { sg.terminar('mal', er.message); throw er; }
+  }
   $('#bDup').onclick = ev => ocupado(ev.currentTarget, 'Copiando el pedido…', async () => { try { const f = await D.hijo(p.salidaId, 'pedido.json'); duplicar(await D.leerJSON(f.id)); } catch (e) { fallo(e); } });
   $('#bReint').onclick = ev => ocupado(ev.currentTarget, 'Avisando…', async () => {
     const sg = seguimiento({ titulo: `Reintentar «${p.nombre}»`, pasos: [], enlace: enlaceSala() });

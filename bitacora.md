@@ -355,3 +355,11 @@
   como pendiente. Un pedido en espera para un Mac apunta ya su destino en el servidor.
 - Probado en Chromium (1360 y 390): lote-e2e 25 de 25 (incluida la orden `procesar` del motor de verdad); tablero 22,
   plantillas 18, tutoriales 29, seguimiento 19 y automático con motor de verdad, sin fallos.
+
+## 7-dic · Cambiar el nombre de un pedido
+- Pascual: «no hay ninguna manera de cambiarle el nombre al pedido». En la sala, botón «✎ Cambiar nombre» junto al título.
+- Cambia el nombre en `pedidos.json` (tablero y sala), en `pedido.json` (carpeta del pedido, que el motor relee en cada
+  turno, y copia en la salida), rehace `pedido.md` y renombra la carpeta de salida conservando la fecha
+  («AAAA-MM-DD Nombre»; la de los tutoriales no se toca). `estado.json` solo se toca si el motor no está trabajando (si no,
+  lo pisaría). Los vídeos ya hechos conservan su nombre; el id del pedido no cambia.
+- Probado en Chromium (1360 y 390): renombrar-e2e 11 de 11; tablero 22 de 22.
