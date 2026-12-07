@@ -368,3 +368,9 @@
 - Pascual: faltaba el 4:5 para vídeos de LinkedIn. Editor: formato «4:5» y destino «LinkedIn» (que pone 4:5 solo).
   Revisor: «LinkedIn 4:5» en Datos del vídeo y se reconoce solo al abrir un vídeo 1080×1350. El motor ya lo renderizaba
   (1080×1350, `motor/CLAUDE.md`). Probado en Chromium (1360 y 390): 6 de 6.
+
+## 7-dic · Archivo plegable por cliente
+- Pascual: «que sea plegable, que no esté tan largo». Pedidos › Archivo: cada cliente es un grupo plegable (`<details>`)
+  con su número de pedidos y cuándo se archivó el último. Cerrados de entrada; se abren solos al buscar, al elegir un
+  cliente o si solo hay uno. Los que se abren a mano se recuerdan en el navegador (`editor-archivo-abiertos`).
+  «Abrir todos» / «Cerrar todos». Probado en Chromium (1360 y 390): tablero 28 de 28.

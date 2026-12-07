@@ -78,6 +78,8 @@ const enEspera = l => l.filter(p => S.estados[p.id]?.estado === 'En espera');
 const columnaDe = e => !e || !e.estado || e.estado === 'Pendiente' || e.estado === 'En espera' ? 'enviado' : e.esperaAprobacion ? 'tutoca' : (/lista/i.test(e.estado) || e.estado === 'Cancelado') ? 'terminado' : 'edicion';
 let modoLista = 'tablero';   // tablero · archivo (se recuerda mientras no se recarga)
 let filtroArchivo = { texto: '', cliente: '' };
+const abiertos = new Set((() => { try { return JSON.parse(localStorage.getItem('editor-archivo-abiertos') || '[]'); } catch { return []; } })());
+const guardarAbiertos = () => { try { localStorage.setItem('editor-archivo-abiertos', JSON.stringify([...abiertos])); } catch { } };
 
 // Interruptor «Procesar» (7-dic, Pascual: «cuando le demos al interruptor, que empiece a trabajar y pase a edición»)
 const interruptor = (p, e) => { const on = e.estado !== 'En espera';
@@ -196,14 +198,23 @@ export async function vistaPedidos(caja) {
     const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
     const vale = p => (!filtroArchivo.cliente || (p.cliente || 'Sin cliente') === filtroArchivo.cliente) && (!txt || norm(`${p.nombre} ${p.cliente} ${p.estilo} ${p.id}`).includes(txt));
     const lista = archivados.filter(vale);
+    // Plegable por cliente (7-dic, Pascual: «que no esté tan largo»): cerrados de entrada; abiertos al buscar, al elegir un
+    // cliente o si solo hay uno; los que se abren a mano se recuerdan en este navegador
+    const visibles = clientes.filter(c => lista.some(p => (p.cliente || 'Sin cliente') === c));
+    const buscando = !!txt || !!filtroArchivo.cliente || visibles.length === 1;
+    const abierto = c => buscando || abiertos.has(c);
     l.innerHTML = `<div class="archivo">
       <div class="ar-filtros"><input type="search" id="arBuscar" placeholder="Buscar por nombre, cliente o estilo…" value="${esc(filtroArchivo.texto)}" aria-label="Buscar en el archivo">
         <span class="chips" id="arClientes"><button type="button" data-cli="" class="${filtroArchivo.cliente ? '' : 'on'}">Todos <span class="tb-n">${archivados.length}</span></button>${clientes.map(c => `<button type="button" data-cli="${esc(c)}" class="${filtroArchivo.cliente === c ? 'on' : ''}">${esc(c)} <span class="tb-n">${archivados.filter(p => (p.cliente || 'Sin cliente') === c).length}</span></button>`).join('')}</span></div>
       ${!archivados.length ? '<div class="empty"><b>El archivo está vacío</b>En el tablero, selecciona pedidos de «Terminados» y pulsa «Archivar».</div>'
         : !lista.length ? '<div class="empty"><b>Nada coincide</b>Prueba con otra búsqueda o con «Todos».</div>'
-        : clientes.filter(c => lista.some(p => (p.cliente || 'Sin cliente') === c)).map(c => `<section class="ar-grupo"><h2>${esc(c)} <span class="tb-n">${lista.filter(p => (p.cliente || 'Sin cliente') === c).length}</span></h2>
-          <div class="ed-pedidos">${lista.filter(p => (p.cliente || 'Sin cliente') === c).sort((a, b) => String(b.archivado).localeCompare(String(a.archivado))).map(p => tarjeta(p, { archivo: true })).join('')}</div></section>`).join('')}
+        : `<div class="ar-plegar"><button type="button" class="btn ghost peq" data-plegar="1">Abrir todos</button><button type="button" class="btn ghost peq" data-plegar="0">Cerrar todos</button></div>`
+          + visibles.map(c => { const de = lista.filter(p => (p.cliente || 'Sin cliente') === c).sort((a, b) => String(b.archivado).localeCompare(String(a.archivado)));
+            return `<details class="ar-grupo" data-grupo="${esc(c)}" ${abierto(c) ? 'open' : ''}><summary><span class="ar-flecha" aria-hidden="true"></span><h2>${esc(c)}</h2><span class="tb-n">${de.length}</span><span class="muted peq ar-ult">último archivado ${hace(de[0]?.archivado)}</span></summary>
+          <div class="ed-pedidos">${de.map(p => tarjeta(p, { archivo: true })).join('')}</div></details>`; }).join('')}
     </div>`;
+    $$('details.ar-grupo', l).forEach(d => d.ontoggle = () => { if (!buscando) { abiertos[d.open ? 'add' : 'delete'](d.dataset.grupo); guardarAbiertos(); } });
+    $$('[data-plegar]', l).forEach(x => x.onclick = () => { const si = x.dataset.plegar === '1'; $$('details.ar-grupo', l).forEach(d => { d.open = si; abiertos[si ? 'add' : 'delete'](d.dataset.grupo); }); guardarAbiertos(); });
     const b = $('#arBuscar');
     b.oninput = () => { filtroArchivo.texto = b.value; const pos = b.selectionStart; pintarArchivo(l, archivados); const nb = $('#arBuscar'); nb.focus(); nb.setSelectionRange(pos, pos); };
     $$('#arClientes [data-cli]').forEach(x => x.onclick = () => { filtroArchivo.cliente = x.dataset.cli; pintarArchivo(l, archivados); });
