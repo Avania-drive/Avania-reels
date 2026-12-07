@@ -98,6 +98,12 @@ vídeo y la web enseña la «sala de edición» (10 puestos; el 10, «Actualizar
   `/srv/avania-reels/pedidos/<id>/`, biblioteca a `/srv/avania-reels/biblioteca/`, lanza `claude -p` como usuario **avania-reels**
   (no ve `/var/lib/avania-reels-editor`) con `motor/CLAUDE.md` y `motor/permisos-claude.json`, y sube a Drive lo que
   aparece en `estado.json` mientras trabaja. Registro: `/srv/avania-reels/registro-motor.txt` y `Avania Reels/registro-motor.txt`.
+- **HDR del móvil** (7-dic, Pascual: «salgo colorado como un cangrejo»): al recibir los brutos, `colorNormal()` de
+  `motor.mjs` pasa a SDR Rec.709 los HDR (HLG, PQ, Dolby Vision; `hdrDe()` con ffprobe) con `cadenaSDR()` (zscale a 203 nits,
+  BT.709, tonemap mobius) y H.264 crf 16, audio copiado. En el servidor, a la vez, a 1080 por el lado corto (4K 60 fps: ~4 min
+  por minuto de vídeo); en los Mac, a su tamaño. Una sola vez por bruto: `color-brutos.json` en la carpeta del pedido (fuera
+  de `brutos/`). El original sigue en Drive. Sin `zscale` en el ffmpeg del equipo, el pedido para con un error que lo explica.
+  La opción del Editor ahora es «No tocar (color como se grabó)» (la antigua «…conservar el HDR del móvil» se traduce sola).
 - Órdenes: `avania-reels-motor estado | pausar | seguir | procesar | tiempos`. `tiempos` = mediciones de cada turno
   (bajada, biblioteca, Claude y cada puesto, subidas; por equipo), también al final de cada línea del registro y en
   `tiempos.json` de la carpeta de salida (5-dic, para comparar servidor y Mac antes del modo local). Pausa = los avisos pasan a `avisos-en-espera/`.

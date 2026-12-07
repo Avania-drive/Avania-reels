@@ -100,8 +100,12 @@ al terminar («23 silencios quitados · 1:12 → 0:48») y, si puedes, una `mini
 6. **Sonido (El DJ)**: música del pedido desde `empiezaEnSegundo`, al nivel pedido bajo la voz (baja ≈ −24 dB,
    media ≈ −18 dB, alta ≈ −12 dB respecto a la voz, con ducking), efectos según la cantidad y los tipos pedidos y
    volumen final **−14 LUFS** (`loudnorm=I=-14:TP=-1:LRA=11`, en dos pasadas).
-7. **Color (La Pintora)**: si el bruto es D-Log, el LUT de `biblioteca/luts/`; si es HDR/Dolby Vision, pásalo a SDR
-   Rec.709 (`zscale` + `tonemap`). Si el pedido dice no tocar el color, `estado: "saltado"`.
+7. **Color (La Pintora)**: los brutos HDR / Dolby Vision del móvil **ya llegan en SDR Rec.709**: el motor los convierte al
+   recibirlos (`color-brutos.json` del pedido dice cuáles). **No los vuelvas a convertir**, no uses `zscale`/`tonemap`/
+   `colorspace` sobre ellos y no subas la saturación: la piel tiene que quedar como en el original (Pascual: «salgo colorado
+   como un cangrejo»). Si el bruto es D-Log, el LUT de `biblioteca/luts/`. «Corrección ligera» = exposición y balance de
+   blancos suaves, saturación igual o menor. Si el pedido dice «No tocar», `estado: "saltado"`. Al renderizar, etiqueta
+   siempre la salida como BT.709 (`-colorspace bt709 -color_primaries bt709 -color_trc bt709`).
 8. **Render (El Horno)**: H.264 High, `yuv420p`, AAC 48 kHz, `+faststart`, a la medida del formato (9:16 → 1080×1920,
    16:9 → 1920×1080, 4:5 → 1080×1350, 1:1 → 1080×1080). Pon `porcentaje` mientras renderiza (lee `-progress`).
 9. **Control de calidad (El Inspector)**: revisa fotogramas cada 2 s (hoja de contactos en `trabajo/`), caras o textos

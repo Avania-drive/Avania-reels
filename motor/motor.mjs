@@ -96,6 +96,7 @@ function resumenCrono(c) {
   if (b.archivos) partes.push(`brutos ${tamano(b.bytes)} en ${durac(b.ms)}${velocidad(b.bytes, b.ms)}`);
   else if (b.delMac) partes.push(`brutos de la carpeta del Mac (sin bajar)`);
   else if (b.yaEstaban) partes.push('brutos ya estaban');
+  if (f.color > 1500) partes.push(`HDR a color normal ${durac(f.color)}`);
   if (f.biblioteca > 1500) partes.push(`biblioteca ${durac(f.biblioteca)}`);
   if (f.claude) {
     const pu = Object.entries(c.puestos).filter(([, m]) => m.ms >= 1000).map(([n, m]) => `${PUESTOS[n] || 'puesto ' + n} ${durac(m.ms)}`);
@@ -106,6 +107,52 @@ function resumenCrono(c) {
   return `⏱ ${c.equipo}: ${partes.join(' · ') || durac(c.ms)}`;
 }
 let cronoTurno = null;   // el del aviso que se está atendiendo (para la línea del registro)
+
+// ── Color: detectar HDR y pasarlo a SDR Rec.709 (7-dic) ──
+// Cadena elegida comparando con el original en una prueba con niveles de iPhone (blanco a 203 nits): linealizar con el
+// blanco de referencia a 203 nits, primarios BT.2020 → BT.709 y «mobius» para los brillos (sin desaturar). La conversión
+// directa (sin tonemap) daba +30 % de saturación y caras rojas; sin convertir, imagen apagada.
+// En el servidor (2 CPU compartidas) se baja a la vez a 1080 por el lado corto, la medida del vídeo final: un 4K de iPhone
+// a 60 fps tarda ~4 min por minuto de vídeo (a 4K serían ~16). En los Mac se conserva la resolución.
+const LADO_SDR = EQUIPO ? 0 : 1080;
+const cadenaSDR = lado => (lado ? `zscale=w='if(gt(iw,ih),-2,min(iw,${lado}))':h='if(gt(iw,ih),min(ih,${lado}),-2)':f=lanczos,` : '')
+  + 'zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=mobius:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p';
+function hdrDe(f) {
+  try {
+    const o = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=color_transfer,color_primaries:stream_side_data=side_data_type', '-of', 'json', f], { timeout: 60e3, encoding: 'utf8' }));
+    const v = o.streams?.[0] || {}, dv = (v.side_data_list || []).some(d => /DOVI/i.test(d.side_data_type || ''));
+    if (v.color_transfer === 'arib-std-b67') return dv ? 'Dolby Vision / HLG' : 'HLG';
+    if (v.color_transfer === 'smpte2084') return dv ? 'Dolby Vision / PQ' : 'PQ';
+    if (dv) return 'Dolby Vision';
+    if (v.color_primaries === 'bt2020') return 'BT.2020';
+    return null;
+  } catch { return null; }
+}
+function duracionDe(f) { try { return +execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f], { timeout: 60e3, encoding: 'utf8' }) || 0; } catch { return 0; } }
+let _filtrosHDR = null;
+function filtrosHDR() {
+  if (_filtrosHDR === null) { try { const t = execFileSync('ffmpeg', ['-hide_banner', '-filters'], { encoding: 'utf8', timeout: 30e3 }); _filtrosHDR = /\szscale\s/.test(t) && /\stonemap\s/.test(t); } catch { _filtrosHDR = false; } }
+  return _filtrosHDR;
+}
+// Vídeo H.264 de alta calidad (crf 16), mismo tamaño, fotogramas y audio (copiado; si el contenedor no lo admite, AAC).
+// Enderezado según la rotación del móvil. Dos hilos: el servidor es compartido con los clientes.
+function aSDR(origen, destino, progreso) {
+  const fmt = /\.(mp4|m4v)$/i.test(origen) ? 'mp4' : 'mov';
+  const correr = audio => new Promise((ok, mal) => {
+    fs.rmSync(destino, { force: true });
+    const h = spawn('ffmpeg', ['-hide_banner', '-v', 'error', '-nostdin', '-y', '-i', origen, '-map', '0:v:0', '-map', '0:a?', '-vf', cadenaSDR(LADO_SDR),
+      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
+      ...audio, '-threads', '2', '-movflags', '+faststart', '-progress', 'pipe:1', '-f', fmt, destino], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let err = '';
+    h.stderr.on('data', d => { err = (err + d).slice(-2000); });
+    h.stdout.on('data', d => { const m = String(d).match(/out_time_us=(\d+)/g); if (m) Promise.resolve(progreso(+m.at(-1).split('=')[1] / 1e6)).catch(() => {}); });
+    h.on('close', c => c === 0 ? ok() : mal(new Error(err.trim().split('\n').pop() || 'ffmpeg ' + c)));
+  });
+  return correr(['-c:a', 'copy']).catch(() => correr(['-c:a', 'aac', '-b:a', '256k'])).catch(e => {
+    fs.rmSync(destino, { force: true });
+    throw new Fallo(`No he podido pasar a color normal «${path.basename(origen).slice(3)}» (vídeo HDR): ${e.message}`, 'Pulsa «Reintentar». Si se repite, avisa a Claude.');
+  });
+}
 
 class Fallo extends Error { constructor(texto, queHacer) { super(texto); this.queHacer = queHacer; } }
 class Cancelado extends Error { constructor() { super('pedido cancelado'); } }
@@ -360,10 +407,12 @@ async function atenderAviso(av) {
   if (av.tipo === 'reintentar') { est.error = null; W.guardarEstado(est); await W.sincronizar(true); }
 
   await fase('brutos', () => W.bajarBrutos(av.tipo === 'pedido')); parar();
+  await fase('color', () => W.colorNormal(av.tipo === 'pedido')); parar();
   await fase('biblioteca', () => W.bajarBiblioteca()); parar();
   const e2 = W.estado();
   if (e2.puestoActivo === 1 && e2.puestos?.[1]?.estado === 'activo') {
-    e2.puestos[1] = { estado: 'hecho', linea: 'Brutos recibidos y comprobados', dato: `${W.pedido.brutos.length} ${W.pedido.brutos.length === 1 ? 'bruto' : 'brutos'} · ${W.gbBrutos()}` };
+    const nHDR = Object.keys(W.marcaColor()).length;
+    e2.puestos[1] = { estado: 'hecho', linea: 'Brutos recibidos y comprobados', dato: `${W.pedido.brutos.length} ${W.pedido.brutos.length === 1 ? 'bruto' : 'brutos'} · ${W.gbBrutos()}${nHDR ? ` · ${nHDR} HDR ${nHDR === 1 ? 'pasado' : 'pasados'} a color normal` : ''}` };
     e2.puestoActivo = 2; e2.estado = 'En edición'; W.guardarEstado(e2); await W.sincronizar(true);
   }
 
@@ -612,7 +661,7 @@ async function prepararCarpeta(A, av, carpetaPedido, crono = null) {
     let hecho = 0, ultimo = 0;
     for (const b of pedido.brutos) {
       const nombre = `${String(b.orden).padStart(2, '0')} ${seguro(b.nombre)}`, destino = path.join(dir, nombre);
-      if (fs.existsSync(destino) && (!b.tamano || fs.statSync(destino).size === +b.tamano)) { hecho += +b.tamano || 0; if (crono) crono.bajada.yaEstaban++; continue; }
+      if (fs.existsSync(destino) && (!b.tamano || fs.statSync(destino).size === +b.tamano || +marcaColor()[nombre]?.tamano === +b.tamano)) { hecho += +b.tamano || 0; if (crono) crono.bajada.yaEstaban++; continue; }
       if (b.mac && !b.driveId) { traerDelMac(b, destino); hecho += +b.tamano || 0; if (crono) crono.bajada.delMac++; continue; }
       if (!b.driveId) throw new Fallo(`El bruto «${b.nombre}» no está en Drive.`, 'Vuelve a subirlo desde la web y envía otra vez el pedido.');
       const meta = await api(`/drive/v3/files/${b.driveId}?fields=${CAMPOS}&supportsAllDrives=true`).catch(() => null);
@@ -657,6 +706,40 @@ async function prepararCarpeta(A, av, carpetaPedido, crono = null) {
     fs.rmSync(destino, { force: true });
     fs.copyFileSync(origen, destino, fs.constants.COPYFILE_FICLONE);   // en APFS es un clon; si no se puede, copia normal
     fs.chmodSync(destino, 0o444);
+  }
+  // ── HDR del móvil → color normal (7-dic, Pascual: «salgo colorado como un cangrejo») ──
+  // Los iPhone graban en HDR (HLG / Dolby Vision) y el vídeo final es SDR Rec.709. Sin convertir sale apagado; convertido
+  // «a lo directo» sale saturado y rojizo. Lo hace el motor (no Claude), una vez por bruto, antes de editar: así el corte,
+  // la muestra y el final parten del mismo color. El original sigue en Drive (o en la carpeta Brutos del Mac).
+  // color-brutos.json (en la carpeta del pedido, fuera de brutos/ para que nadie lo tome por un vídeo, y del motor: Claude no
+  // la puede tocar) = { «01 IMG_1234.MOV»: { tamano (del original), hdr, segundos } } para no repetirlo.
+  const F_COLOR = path.join(W, 'color-brutos.json');
+  function marcaColor() { try { return JSON.parse(fs.readFileSync(F_COLOR, 'utf8')); } catch { return {}; } }
+  async function colorNormal(avisarProgreso) {
+    const dir = path.join(W, 'brutos'), marca = marcaColor();
+    const pend = [];
+    for (const f of fs.readdirSync(dir).filter(f => !f.startsWith('.') && fs.statSync(path.join(dir, f)).isFile())) {
+      if (marca[f]) continue;
+      const h = hdrDe(path.join(dir, f)); if (h) pend.push({ f, h });
+    }
+    if (!pend.length) return 0;
+    if (!filtrosHDR()) throw new Fallo(`Hay ${pend.length === 1 ? 'un bruto' : pend.length + ' brutos'} en HDR (iPhone) y el ffmpeg de ${EQUIPO ? '«' + NOMBRE_EQ + '»' : 'este equipo'} no sabe pasarlos a color normal (le falta zscale).`, EQUIPO ? 'Pasa el pedido al servidor («Dónde se edita» en la sala) o instala ffmpeg con zimg en el Mac (brew reinstall ffmpeg) y pulsa «Reintentar».' : 'Avisa a Claude para que instale ffmpeg con zimg y pulsa «Reintentar».');
+    for (const [i, { f, h }] of pend.entries()) {
+      const orig = path.join(dir, f), tam = fs.statSync(orig).size, dur = duracionDe(orig);
+      const tmp = path.join(dir, '.sdr-' + f), t0 = Date.now();
+      const linea = pct => `Pasando a color normal el vídeo HDR${pend.length > 1 ? ` ${i + 1} de ${pend.length}` : ''} (${h})… ${pct} %`;
+      let ultimo = 0;
+      await aSDR(orig, tmp, async seg => {
+        if (!avisarProgreso || !dur || Date.now() - ultimo < 5000) return; ultimo = Date.now();
+        const e = leerEstado(); if (e.puestos?.[1]?.estado !== 'activo') return;
+        e.puestos[1].linea = linea(Math.min(99, Math.round(seg / dur * 100))); fs.writeFileSync(path.join(SAL, 'estado.json'), JSON.stringify(e, null, 2)); await sincronizar(true);
+      });
+      fs.rmSync(orig, { force: true }); fs.renameSync(tmp, orig); fs.chmodSync(orig, 0o444);
+      marca[f] = { tamano: tam, hdr: h, segundos: Math.round((Date.now() - t0) / 1000) };
+      fs.writeFileSync(F_COLOR, JSON.stringify(marca, null, 2)); fs.chmodSync(F_COLOR, 0o644);
+      log(`  Color: «${f}» (${h}) pasado a SDR Rec.709 en ${durac(Date.now() - t0)}`);
+    }
+    return pend.length;
   }
   const gbBrutos = () => { const t = fs.readdirSync(path.join(W, 'brutos')).filter(f => !f.startsWith('.')).reduce((s, f) => s + fs.statSync(path.join(W, 'brutos', f)).size, 0); return t > 1e9 ? (t / 1e9).toFixed(1).replace('.', ',') + ' GB' : Math.round(t / 1e6) + ' MB'; };
 
@@ -750,7 +833,7 @@ async function prepararCarpeta(A, av, carpetaPedido, crono = null) {
   }
 
   return {
-    pedido, salidaId, estado: leerEstado, sincronizar, bajarBrutos, bajarBiblioteca, claude, gbBrutos, guardarTiempos,
+    pedido, salidaId, estado: leerEstado, sincronizar, bajarBrutos, colorNormal, marcaColor, bajarBiblioteca, claude, gbBrutos, guardarTiempos,
     guardarEstado: e => { const f = path.join(SAL, 'estado.json'); fs.writeFileSync(f, JSON.stringify(e, null, 2)); deUsuario(f); },
   };
 }

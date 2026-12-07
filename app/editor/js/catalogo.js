@@ -25,7 +25,8 @@ export const FORMATOS = ['9:16', '16:9', '4:5', '1:1'];   // 4:5 = 1080×1350, v
 export const CTAS = ['Comenta una palabra', 'Enlace en la bio', 'Más información', 'Escríbenos por WhatsApp', 'Reserva tu cita', 'Sin llamada a la acción'];
 export const OPCIONES = {
   densidad: { titulo: 'Densidad de animaciones', valores: ['Pocas', 'Medias', 'Muchas'], def: 'Medias' },
-  color: { titulo: 'Color de la imagen', valores: ['No tocar (conservar el HDR del móvil)', 'Aplicar LUT', 'Corrección ligera'], def: 'No tocar (conservar el HDR del móvil)' },
+  // 7-dic: el HDR del iPhone lo pasa siempre a color normal el motor (antes «No tocar» lo dejaba sin convertir: colores raros)
+  color: { titulo: 'Color de la imagen', valores: ['No tocar (color como se grabó)', 'Aplicar LUT', 'Corrección ligera'], def: 'No tocar (color como se grabó)', antiguos: { 'No tocar (conservar el HDR del móvil)': 'No tocar (color como se grabó)' } },
   subtitulos: { titulo: 'Subtítulos', valores: ['Sí', 'No'], def: 'Sí' },
   muestra: { titulo: 'Muestra antes del vídeo completo', valores: ['Sí', 'No'], def: 'Sí' },
   paradas: { titulo: 'Paradas para aprobar', valores: ['Con paradas', 'Automático'], def: 'Con paradas' },

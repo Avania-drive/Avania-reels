@@ -398,4 +398,17 @@
   `app/js/util.js`. El aviso de «Revisión enviada» ya dice «arriba a la derecha».
 - Editor › Ajustes: «2 · Carpetas» se pliega y despliega pulsando el título. Se recuerda en el navegador; sin elección, abierto
   solo si falta conectar Drive o la raíz.
-- Probado en Chromium 1360 y 390 (13/13 en cada ancho). Sin publicar.
+- Probado en Chromium 1360 y 390 (13/13 en cada ancho). Publicado (3d49e28).
+
+## 7-dic-2026 · Vídeos del iPhone saturados («colorado como un cangrejo»)
+- Causa: el iPhone graba en HDR (HLG / Dolby Vision) y el vídeo final es normal (SDR). La opción por defecto del Editor,
+  «No tocar (conservar el HDR del móvil)», hacía que el motor se saltara la conversión; y convertido «a lo directo», sin
+  ajustar los brillos, sale saturado y rojizo (+30 % de saturación en la prueba).
+- Ahora el motor pasa a color normal todo bruto HDR al recibirlo, una sola vez y antes de editar, con la cadena que más se
+  parece al original en una prueba con niveles de iPhone (blanco a 203 nits, BT.709, tonemap «mobius»). En el servidor lo
+  baja a la vez a 1080 por el lado corto (un 4K a 60 fps tarda ~4 min por minuto de vídeo; a 4K serían ~16); en los Mac
+  conserva la resolución. El original sigue en Drive. La sala lo dice en el puesto 1 («1 HDR pasado a color normal»).
+- Claude ya no vuelve a convertir ni sube la saturación (motor/CLAUDE.md, puesto 7).
+- Editor: la opción se llama «No tocar (color como se grabó)»; los borradores y plantillas con el texto antiguo se pasan solos.
+- Probado: recorrido completo del motor con Drive simulado y un HLG vertical de prueba (bruto 1080×1920 BT.709, original
+  intacto, no se repite en los turnos siguientes) y la opción en Chromium 1360 y 390. Falta probarlo con un vídeo real de iPhone.

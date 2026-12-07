@@ -71,7 +71,7 @@ export async function vistaNuevo(caja) {
 
   <section class="col ed-card">
     <h2>Opciones de edición</h2>
-    <div class="ed-opciones">${Object.entries(K.OPCIONES).map(([k, o]) => `<div class="opc"><b>${o.titulo}</b><div class="seg">${o.valores.map(v => `<button type="button" data-o="${k}" data-val="${esc(v)}" class="${b.opciones[k] === v ? 'on' : ''}">${esc(v)}</button>`).join('')}</div></div>`).join('')}</div>
+    <div class="ed-opciones">${(Object.entries(K.OPCIONES).forEach(([k, o]) => { if (o.antiguos?.[b.opciones[k]]) b.opciones[k] = o.antiguos[b.opciones[k]]; }), '')}${Object.entries(K.OPCIONES).map(([k, o]) => `<div class="opc"><b>${o.titulo}</b><div class="seg">${o.valores.map(v => `<button type="button" data-o="${k}" data-val="${esc(v)}" class="${b.opciones[k] === v ? 'on' : ''}">${esc(v)}</button>`).join('')}</div></div>`).join('')}</div>
     <p class="muted peq">Regla fija: los colores elegidos son de los gráficos, no de la imagen. Si eliges «No tocar», el motor no corrige la grabación.</p>
     <p class="muted peq"><b>Automático:</b> el motor no para a que apruebes el corte ni la muestra; hace el vídeo entero de una vez y luego lo revisas completo en el Revisor (las correcciones también se aplican y se generan solas).</p>
   </section>
