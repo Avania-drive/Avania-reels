@@ -65,6 +65,10 @@ vídeo y la web enseña la «sala de edición» (10 puestos; el 10, «Actualizar
   «▶ Ver» (usa `tiempoPrevia`, si no `tiempo`).
 - **Tablero y archivo** (7-dic): `vistaPedidos()` en `pedidos.js`: columnas por `columnaDe(estado)` (Enviados, En edición,
   Te toca, Terminados); archivar = `archivado` + `final` en `pedidos.json` (solo lo escribe la web); los archivados no se leen.
+- **Lotes y «Procesar»** (7-dic): «Cómo se envía» en el pedido nuevo (`pintarEnvio()`, `b.lote`, `b.procesar`); `enviarYa()`
+  crea un pedido por bruto con `crearPedido()`. «Procesar: No» = `estado.json` «En espera» sin aviso; el interruptor del
+  tablero y «Procesar ahora» de la sala usan `procesarPedido()` (`pedidos.js`); apagar = `/editor/api/retirar`. El motor
+  (`revisarPendientes`) no coge los «En espera».
 - **Velocidad** (7-dic): caché del navegador `cache` (`estado.js`, `editor-cache-v1`): raíz, ajustes, índice, estados
   resumidos (`_resumen`), ids por ruta de salida y últimas salas. Pintar primero con la caché y refrescar por detrás; toda
   vista nueva que lea Drive debería hacer lo mismo. El estado se considera igual si no cambia `modifiedTime` de Drive.

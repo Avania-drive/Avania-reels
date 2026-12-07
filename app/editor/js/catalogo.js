@@ -31,6 +31,8 @@ export const OPCIONES = {
   paradas: { titulo: 'Paradas para aprobar', valores: ['Con paradas', 'Automático'], def: 'Con paradas' },
 };
 export const MAX_BRUTOS = 5;
+// Lote (7-dic): un pedido por cada bruto, con la misma configuración
+export const MAX_LOTE = 20;
 // Tutoriales (estilo R11, 5-dic): carpeta por tutorial y cliente «11 Tutoriales/<cliente>/<NN> <nombre>/» con brutos/, capturas/ y salida/
 export const ESTILO_TUTORIAL = 'R11';
 export const MAX_RECURSOS = 150;

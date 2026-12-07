@@ -32,6 +32,8 @@ async function guardarIndice(l) {
   const f = await D.guardarArchivo(S.raiz, INDICE, { version: 1, pedidos: l }, 'application/json', indiceId || undefined);
   indiceId = f.id; S.pedidos = l; cache.poner({ indice: l, indiceId });
 }
+// Estado recién creado (pedido nuevo): el tablero lo pinta en su columna sin esperar a leer Drive
+export function apuntarEstado(id, est) { S.estados[id] = { ...est }; }
 export async function anotarPedido(p) {
   const l = (await leerIndice()).filter(x => x.id !== p.id); l.unshift(p);
   await guardarIndice(l);
@@ -58,23 +60,53 @@ async function leerEstados(pedidos, { resumido = false } = {}) {
     }));
   }
 }
-const enMarcha = e => !!e && !e.esperaAprobacion && !e.error && !/lista/i.test(e.estado || '') && !!e.estado && e.estado !== 'Pendiente';
-const tarda = (p, e) => e && e.estado === 'Pendiente' && Date.now() - new Date(p.enviado).getTime() > SIN_RESPUESTA_MS && !(equipo(motorPedido(p)) && !equipo(motorPedido(p)).conectado);   // Mac apagado: espera, no es un fallo
-const claseEstado = e => !e ? '' : e.estado === 'Cancelado' ? 'cancelado' : e.error ? 'error' : e.esperaAprobacion ? 'espera' : /lista/.test(e.estado) ? 'listo' : e.estado === 'Pendiente' ? 'pendiente' : 'va';
+const enMarcha = e => !!e && !e.esperaAprobacion && !e.error && !/lista/i.test(e.estado || '') && !!e.estado && e.estado !== 'Pendiente' && e.estado !== 'En espera';
+const tarda = (p, e) => e && e.estado === 'Pendiente' && Date.now() - new Date(e.actualizado || p.enviado).getTime() > SIN_RESPUESTA_MS && !(equipo(motorPedido(p)) && !equipo(motorPedido(p)).conectado);   // Mac apagado: espera, no es un fallo
+const claseEstado = e => !e ? '' : e.estado === 'Cancelado' ? 'cancelado' : e.error ? 'error' : e.esperaAprobacion ? 'espera' : /lista/.test(e.estado) ? 'listo' : e.estado === 'Pendiente' ? 'pendiente' : e.estado === 'En espera' ? 'en-espera' : 'va';
 // Dónde se edita un pedido (lo decide el servidor: destinos.json)
 export const motorPedido = p => { const d = S.servidor?.destinos || {}, m = d[p.id] || d['s:' + p.salidaId]; return equipo(m) ? m : 'servidor'; };
 const hace = iso => { if (!iso) return ''; const s = (Date.now() - new Date(iso)) / 1000; return s < 60 ? 'hace un momento' : s < 3600 ? `hace ${Math.round(s / 60)} min` : s < 86400 ? `hace ${Math.round(s / 3600)} h` : new Date(iso).toLocaleDateString('es-ES'); };
 
 // ───────── Tablero de pedidos (7-dic, Pascual: «se nos van a ir acumulando»): columnas por estado y archivo por cliente ─────────
 const COLUMNAS = [
-  { k: 'enviado', t: 'Enviados', d: 'Esperando a que el motor los coja' },
+  { k: 'enviado', t: 'Enviados', d: 'En cola o en espera. Con el interruptor encendido, el motor los coge por orden' },
   { k: 'edicion', t: 'En edición', d: 'El motor está trabajando' },
   { k: 'tutoca', t: 'Te toca', d: 'Esperan tu aprobación' },
   { k: 'terminado', t: 'Terminados', d: 'Versión lista o cancelados. Selecciónalos para archivarlos' },
 ];
-const columnaDe = e => !e || !e.estado || e.estado === 'Pendiente' ? 'enviado' : e.esperaAprobacion ? 'tutoca' : (/lista/i.test(e.estado) || e.estado === 'Cancelado') ? 'terminado' : 'edicion';
+const enEspera = l => l.filter(p => S.estados[p.id]?.estado === 'En espera');
+const columnaDe = e => !e || !e.estado || e.estado === 'Pendiente' || e.estado === 'En espera' ? 'enviado' : e.esperaAprobacion ? 'tutoca' : (/lista/i.test(e.estado) || e.estado === 'Cancelado') ? 'terminado' : 'edicion';
 let modoLista = 'tablero';   // tablero · archivo (se recuerda mientras no se recarga)
 let filtroArchivo = { texto: '', cliente: '' };
+
+// Interruptor «Procesar» (7-dic, Pascual: «cuando le demos al interruptor, que empiece a trabajar y pase a edición»)
+const interruptor = (p, e) => { const on = e.estado !== 'En espera';
+  return `<label class="interruptor${on ? ' on' : ''}" title="${on ? 'En cola: el motor lo coge en cuanto acabe lo anterior. Apágalo para dejarlo en espera.' : 'En espera: enciéndelo para que el motor empiece.'}">
+    <input type="checkbox" role="switch" data-proc="${esc(p.id)}" ${on ? 'checked' : ''} aria-label="Procesar «${esc(p.nombre)}»"><span class="iz-pista" aria-hidden="true"><i></i></span><span class="iz-txt">${on ? 'Procesar: sí' : 'Procesar: no'}</span></label>`; };
+
+// Encender (a la cola del motor) o apagar (fuera de la cola, a «En espera») un pedido que aún no ha empezado
+export async function procesarPedido(p, si) {
+  const ef = await D.hijo(p.salidaId, 'estado.json'); if (!ef) throw new Error('No encuentro el estado del pedido en Drive.');
+  const e = await D.leerJSON(ef.id), ahora = new Date().toISOString();
+  if (si) {
+    if (e.estado !== 'En espera') { S.estados[p.id] = { ...e, _fid: ef.id }; return { ya: true, e }; }
+    Object.assign(e, { estado: 'Pendiente', actualizado: ahora });
+    await D.guardarArchivo(p.salidaId, 'estado.json', e, 'application/json', ef.id);
+    const r = await fetch('/editor/api/aviso', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo: 'pedido', pedido: p.id, carpetaSalida: p.salidaId }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { e.estado = 'En espera'; await D.guardarArchivo(p.salidaId, 'estado.json', e, 'application/json', ef.id).catch(() => {}); throw new Error(d.error || 'No he podido avisar al motor.'); }
+    S.estados[p.id] = { ...e, _fid: ef.id }; return { e, aviso: d.aviso };
+  }
+  if (e.estado === 'En espera') { S.estados[p.id] = { ...e, _fid: ef.id }; return { ya: true, e }; }
+  if (e.estado !== 'Pendiente') { S.estados[p.id] = { ...e, _fid: ef.id }; throw new Error('Ya ha empezado: para pararlo, abre el pedido y «Cancelar pedido».'); }
+  const r = await fetch('/editor/api/retirar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pedido: p.id, carpetaSalida: p.salidaId }) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error('No he podido sacarlo de la cola.');
+  if (!d.quitados) throw new Error(d.recibido ? `${nombreMotor(motorPedido(p))} ya lo ha recibido y va a empezar: para pararlo, «Cancelar pedido».` : 'El motor ya lo ha cogido: para pararlo, abre el pedido y «Cancelar pedido».');
+  Object.assign(e, { estado: 'En espera', actualizado: ahora });
+  await D.guardarArchivo(p.salidaId, 'estado.json', e, 'application/json', ef.id);
+  S.estados[p.id] = { ...e, _fid: ef.id }; return { e };
+}
 
 function tarjeta(p, { sel = false, archivo = false } = {}) {
   const e = archivo ? (p.final || null) : S.estados[p.id], t = !archivo && tarda(p, e);
@@ -89,6 +121,7 @@ function tarjeta(p, { sel = false, archivo = false } = {}) {
       ${!archivo && e?.esperaAprobacion ? `<span class="pe-aviso tu">${e.esperaAprobacion.tipo === 'revision' ? 'Te toca: revisión actualizada, pulsa Generar' : `Te toca: aprueba ${e.esperaAprobacion.tipo === 'muestra' ? 'la muestra' : 'el corte'}`}</span>` : ''}
       ${!archivo && e?.error && e.estado !== 'Cancelado' ? `<span class="pe-aviso">${esc(e.error.texto || 'Ha fallado algo')}</span>` : ''}
     </button>
+    ${!archivo && e && columnaDe(e) === 'enviado' ? interruptor(p, e) : ''}
     ${archivo ? `<button type="button" class="btn ghost peq ped-desarch" data-desarch="${esc(p.id)}">Sacar del archivo</button>` : ''}
   </div>`;
 }
@@ -116,10 +149,34 @@ export async function vistaPedidos(caja) {
     for (const k of [...seleccion]) if (!por.terminado.some(p => p.id === k)) seleccion.delete(k);
     l.innerHTML = `<div class="tablero">${COLUMNAS.map(c => `<section class="tb-col tb-${c.k}" aria-label="${esc(c.t)}">
       <header class="tb-cab"><h2>${esc(c.t)} <span class="tb-n">${por[c.k].length}</span></h2><p class="muted peq">${esc(c.d)}</p>
+        ${c.k === 'enviado' && enEspera(por.enviado).length ? `<div class="tb-acc"><button type="button" class="btn peq" id="bProcTodos">▶ Procesar todos (${enEspera(por.enviado).length})</button></div>` : ''}
         ${c.k === 'terminado' && por.terminado.length ? `<div class="tb-acc"><label class="peq"><input type="checkbox" id="selTodos"> Todos</label><button type="button" class="btn peq" id="bArchivar" disabled>Archivar</button></div>` : ''}</header>
       <div class="tb-lista">${por[c.k].map(p => tarjeta(p, { sel: c.k === 'terminado' })).join('') || '<p class="tb-vacio muted peq">Nada por aquí</p>'}</div>
     </section>`).join('')}</div>`;
     enlazarTarjetas(l);
+    // Interruptores «Procesar» y «Procesar todos»
+    $$('[data-proc]', l).forEach(x => x.onchange = async () => {
+      const p = S.pedidos.find(y => y.id === x.dataset.proc), si = x.checked, lab = x.closest('.interruptor'); if (!p) return;
+      x.disabled = true; lab.classList.add('ocupado'); lab.querySelector('.iz-txt').textContent = si ? 'Poniéndolo en cola…' : 'Sacándolo de la cola…';
+      try {
+        const r = await procesarPedido(p, si);
+        if (si && !r.ya) seguimiento({ titulo: `Procesar «${p.nombre}»`, pasos: ['Encender el pedido'], enlace: { url: `/editor/#pedido/${p.id}`, texto: 'Ver el pedido' } }).paso(0, 'ok').seguirMotor({ pedido: p.id, salidaId: p.salidaId, aviso: r.aviso, tipo: 'pedido' });
+        else aviso(si ? 'Ya estaba en cola.' : `«${p.nombre}» se queda en espera.`, 'ok');
+      } catch (er) { fallo(er); }
+      guardarEstadosEnCache(); pintarLista();
+    });
+    if ($('#bProcTodos')) $('#bProcTodos').onclick = ev => ocupado(ev.currentTarget, 'Poniéndolos en cola…', async () => {
+      const l2 = enEspera(S.pedidos.filter(p => !p.archivado && columnaDe(S.estados[p.id]) === 'enviado'));
+      if (!l2.length) return;
+      const sg = seguimiento({ titulo: `Procesar ${l2.length} pedido${l2.length === 1 ? '' : 's'}`, pasos: l2.map(p => `«${p.nombre}»`) });
+      let bien = 0;
+      for (const [i, p] of l2.entries()) {
+        sg.paso(i, 'va');
+        try { await procesarPedido(p, true); bien++; sg.paso(i, 'ok', 'en cola'); } catch (er) { sg.paso(i, 'mal', er.message); }
+      }
+      guardarEstadosEnCache(); pintarLista();
+      sg.terminar(bien === l2.length ? 'ok' : 'mal', `${bien} de ${l2.length} en cola. El motor los hace uno detrás de otro y pasan a «En edición».`);
+    });
     const bA = $('#bArchivar'), todos = $('#selTodos');
     const marcar = () => { if (!bA) return; bA.disabled = !seleccion.size; bA.textContent = seleccion.size ? `Archivar (${seleccion.size})` : 'Archivar'; if (todos) todos.checked = seleccion.size && seleccion.size === por.terminado.length; };
     $$('[data-sel]', l).forEach(x => { x.checked = seleccion.has(x.dataset.sel); x.onchange = () => { x.checked ? seleccion.add(x.dataset.sel) : seleccion.delete(x.dataset.sel); marcar(); }; });
@@ -207,7 +264,7 @@ export async function vistaDetalle(caja, id) {
       <h1>${esc(p.nombre)}</h1><p class="muted">${esc(p.cliente)} · ${esc(p.estilo || '')} · enviado ${new Date(p.enviado).toLocaleString('es-ES')}</p>
       <p class="sala-motor" id="tMotor"></p>
       <div class="sala-tiempos"><span>Tiempo: <b id="tTrans">—</b></span><span>Falta (estimado): <b id="tFalta">—</b></span><span class="pe-est" id="tEstado">—</span><span class="muted peq" id="tRetraso"></span></div>
-      <div class="fila"><button type="button" class="btn ghost" id="bDup">Duplicar pedido</button><button type="button" class="btn ghost" id="bReint" hidden>Reintentar</button><label class="sel-motor" id="lMotor" hidden>Editar en <select id="sMotor"></select></label><button type="button" class="btn ghost peligro" id="bCancelar" hidden>Cancelar pedido</button><button type="button" class="btn ghost" id="bAuto" hidden title="El motor sigue hasta el vídeo terminado sin pararse a preguntarte">Pasar a automático</button><button type="button" class="btn ghost peligro" id="bEliminar">Eliminar pedido</button><a class="btn ghost" id="bCarpeta" target="_blank" rel="noopener" href="https://drive.google.com/drive/folders/${esc(p.carpetaTutorial || p.salidaId)}">Abrir la carpeta en Drive</a></div>
+      <div class="fila"><button type="button" class="btn ghost" id="bDup">Duplicar pedido</button><button type="button" class="btn" id="bProc" hidden>▶ Procesar ahora</button><button type="button" class="btn ghost" id="bReint" hidden>Reintentar</button><label class="sel-motor" id="lMotor" hidden>Editar en <select id="sMotor"></select></label><button type="button" class="btn ghost peligro" id="bCancelar" hidden>Cancelar pedido</button><button type="button" class="btn ghost" id="bAuto" hidden title="El motor sigue hasta el vídeo terminado sin pararse a preguntarte">Pasar a automático</button><button type="button" class="btn ghost peligro" id="bEliminar">Eliminar pedido</button><a class="btn ghost" id="bCarpeta" target="_blank" rel="noopener" href="https://drive.google.com/drive/folders/${esc(p.carpetaTutorial || p.salidaId)}">Abrir la carpeta en Drive</a></div>
     </div>
     <div id="tuTurno"></div>
     <div class="sala" id="sala"></div>
@@ -218,6 +275,18 @@ export async function vistaDetalle(caja, id) {
     try { const d = await avisar('reintentar'); sg.seguirMotor({ pedido: p.id, salidaId: p.salidaId, aviso: d?.aviso, tipo: 'reintentar' }); }
     catch (e) { sg.terminar('mal', e.message); fallo(e); }
   });
+  // Procesar ahora / dejar en espera (7-dic): lo mismo que el interruptor del tablero
+  $('#bProc').onclick = async ev => {
+    const bp = ev.currentTarget, si = S.estados[p.id]?.estado === 'En espera';
+    bp.disabled = true; bp.textContent = si ? 'Poniéndolo en cola…' : 'Sacándolo de la cola…';   // sin ocupado(): el texto lo repinta pintarMotor
+    try {
+      const r = await procesarPedido(p, si);
+      if (si && !r.ya) seguimiento({ titulo: `Procesar «${p.nombre}»`, pasos: ['Encender el pedido'], enlace: enlaceSala() }).paso(0, 'ok').seguirMotor({ pedido: p.id, salidaId: p.salidaId, aviso: r.aviso, tipo: 'pedido' });
+      else if (!si) aviso('Se queda en espera. Pulsa «Procesar ahora» cuando quieras.', 'ok');
+    } catch (er) { fallo(er); }
+    bp.disabled = false; pintarMotor(S.estados[p.id]);
+    await cargar().catch(() => {});
+  };
   // Cambiar de equipo (servidor, Mac Mini, MacBook…). Solo en una parada: si está editando, que acabe su turno.
   $('#sMotor').onchange = async ev => {
     const e = S.estados[p.id] || {}, ahora = motorPedido(p), otro = ev.target.value;
@@ -249,6 +318,7 @@ export async function vistaDetalle(caja, id) {
     $('#tMotor').innerHTML = cancel ? '<span class="muted">Pedido cancelado. Para retomarlo, «Duplicar pedido».</span>' : !hay && !eq ? '' : !eq ? 'Se edita en el <b>servidor</b>.'
       : `Se edita en <b>${esc(eq.nombre)}</b> <span class="punto ${eq.conectado ? 'on' : ''}"></span> ${eq.conectado ? (eq.trabajando === p.id ? 'trabajando en este pedido' : 'conectado') : '<span class="pe-aviso">no está conectado: el pedido espera a que se encienda (o pásalo a otro equipo)</span>'}`;
     $('#bCancelar').hidden = cancel;
+    { const bp = $('#bProc'), est = e?.estado; bp.hidden = !(est === 'En espera' || est === 'Pendiente'); bp.textContent = est === 'En espera' ? '▶ Procesar ahora' : 'Dejar en espera'; bp.className = est === 'En espera' ? 'btn' : 'btn ghost'; }
     const ba = $('#bAuto'); ba.hidden = cancel;
     ba.disabled = !!e?.automatico; ba.textContent = e?.automatico ? 'En automático ✓' : 'Pasar a automático';
   }

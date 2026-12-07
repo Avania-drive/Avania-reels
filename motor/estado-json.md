@@ -8,7 +8,8 @@ La web (sala de edición y panel de pedidos) lee este archivo cada 15–20 s. Es
   "version": 1,
   "pedido": "2026-12-04 reel-implantes-a1b2",        // no lo cambies
   "cliente": "…", "nombre": "…",                      // no los cambies
-  "estado": "En edición",                             // texto corto que ve Pascual. Con «lista» dentro = versión terminada
+  "estado": "En edición",                             // texto corto que ve Pascual. Con «lista» dentro = versión terminada.
+                                                      // La web lo crea «Pendiente» (en cola) o «En espera» (Procesar: No; el motor no lo coge hasta que pasa a «Pendiente»)
   "puestoActivo": 3,                                  // 1–10 (10 = actualizar la revisión con las correcciones del Revisor)
   "puestos": {
     "1": { "estado": "hecho", "linea": "Brutos recibidos y comprobados", "dato": "2 brutos · 1,4 GB" },

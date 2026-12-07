@@ -387,6 +387,24 @@ http.createServer(async (req, res) => {
       const motor = encolar({ tipo, pedido, carpetaSalida, usuario, cuando: new Date().toISOString() });
       return json(res, 200, { ok: true, motor, aviso: motor ? ultimoAviso : null });
     }
+    // Retirar de la cola un pedido que aún no ha empezado (7-dic, interruptor «Procesar» del tablero): no lo cancela, solo lo
+    // saca de las colas (y de la espera por pausa) para que vuelva a «Enviados». Si un Mac ya lo ha recibido, no se puede.
+    if (p === '/retirar' && req.method === 'POST') {
+      const a = await cuerpo(req, 4096);
+      const pedido = String(a.pedido || ''), salidaId = String(a.carpetaSalida || '');
+      if (!/^[\w .\-áéíóúñÁÉÍÓÚÑ]{1,140}$/.test(pedido)) return json(res, 400, { ok: false });
+      const es = av => av && av.tipo === 'pedido' && (av.pedido === pedido || (salidaId && av.carpetaSalida === salidaId));
+      let quitados = 0, recibido = false;
+      for (const m of colas()) for (const f of enCola(m)) {
+        const av = leer(path.join(colaDe(m), f), null); if (!es(av)) continue;
+        if (m !== 'servidor' && vivos.get(m)?.enviados?.has(f)) { recibido = true; continue; }
+        fs.rmSync(path.join(colaDe(m), f), { force: true }); quitados++;
+      }
+      const esp = path.join(DIR, 'avisos-en-espera');
+      let l = []; try { l = fs.readdirSync(esp).filter(x => x.endsWith('.json')); } catch { }
+      for (const f of l) if (es(leer(path.join(esp, f), null))) { fs.rmSync(path.join(esp, f), { force: true }); quitados++; }
+      return json(res, 200, { ok: true, quitados, recibido });
+    }
     // Cancelar un pedido: fuera de todas las colas, y el motor que lo esté editando para (vigila cancelados.json / aviso a los Mac)
     if (p === '/cancelar' && req.method === 'POST') {
       const a = await cuerpo(req, 4096);

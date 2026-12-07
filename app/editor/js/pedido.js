@@ -14,12 +14,18 @@ const dos = n => String(n).padStart(2, '0');
 const limpio = s => String(s || '').trim().replace(/[\\/:*?"<>|]/g, '-');
 const nombreCarpetaTutorial = b => `${dos(+b.tutorial.numero || 0)} ${limpio(b.datos.nombre) || 'Tutorial'}`;
 const B = () => S.borrador;
+// Lote (7-dic, Pascual: «enviarte archivos por lotes y dejarte trabajando»): un pedido por bruto con la misma configuración
+const enLote = (b = B()) => !!b.lote && !esTutorial(b);
+const maxBrutos = (b = B()) => enLote(b) ? K.MAX_LOTE : K.MAX_BRUTOS;
+const procesarYa = (b = B()) => b.procesar !== false;
+const sinExt = n => String(n || '').replace(/\.[^.]{1,5}$/, '').trim();
+const nombreLote = (b, x) => [b.datos.nombre.trim(), sinExt(x.nombre)].filter(Boolean).join(' · ');
 
 export async function vistaNuevo(caja) {
   const b = B(), d = b.datos;
   const clientes = [...S.clientes]; if (d.cliente && !clientes.includes(d.cliente)) clientes.push(d.cliente);
   caja.innerHTML = `
-  <div class="ed-cab"><h1>Nuevo pedido</h1><p class="muted">Sube de 1 a 5 brutos, rellena los datos y elige estilo, letras, colores, iconos y música en el menú. Todo se guarda solo mientras lo preparas.</p></div>
+  <div class="ed-cab"><h1>Nuevo pedido</h1><p class="muted">Sube de 1 a 5 brutos (o hasta 20 en lote: un vídeo por bruto), rellena los datos y elige estilo, letras, colores, iconos y música en el menú. Todo se guarda solo mientras lo preparas.</p></div>
   <section class="col ed-card pl-sec" id="plSec"></section>
   ${esTutorial(b) ? `<section class="col ed-card tut">
     <h2>Tutorial <span class="muted peq">(estilo ${K.ESTILO_TUTORIAL})</span></h2>
@@ -29,7 +35,7 @@ export async function vistaNuevo(caja) {
     </div>
   </section>` : ''}
   <section class="col ed-card">
-    <h2>Brutos <span class="muted peq">(de 1 a ${K.MAX_BRUTOS})</span></h2>
+    <h2>Brutos <span class="muted peq" id="brutosMax">(de 1 a ${maxBrutos(b)}${enLote(b) ? ': cada uno será un vídeo' : ''})</span></h2>
     <div id="macBrutos"></div>
     <div class="ed-soltar" id="zona" tabindex="0">
       <b id="zonaTit">Arrastra aquí los brutos</b><span class="muted">MP4, MOV, HEVC, ProRes… Se suben directamente a tu Google Drive (aguanta archivos de varios GB y sigue si se corta la conexión).</span>
@@ -50,7 +56,7 @@ export async function vistaNuevo(caja) {
     <h2>Datos del pedido</h2>
     <div class="ed-grid2">
       <label>Cliente<select id="dCliente"><option value="">Elige…</option>${clientes.map(c => `<option ${c === d.cliente ? 'selected' : ''}>${esc(c)}</option>`).join('')}<option value="__nuevo">+ Añadir cliente…</option></select></label>
-      <label>Nombre del vídeo<input id="dNombre" value="${esc(d.nombre)}" placeholder="p. ej., Implantes en un día"></label>
+      <label>Nombre del vídeo${enLote(b) ? ' <span class="muted peq">(opcional en lote: va delante del nombre de cada archivo)</span>' : ''}<input id="dNombre" value="${esc(d.nombre)}" placeholder="p. ej., Implantes en un día"></label>
       <label>Destino<select id="dDestino">${K.DESTINOS.map(x => `<option ${x === d.destino ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
       <label>Formato<select id="dFormato">${K.FORMATOS.map(x => `<option ${x === d.formato ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
       <label>Duración objetivo<input id="dDuracion" value="${esc(d.duracion)}" placeholder="p. ej., 45 s o 8–10 min"></label>
@@ -69,6 +75,7 @@ export async function vistaNuevo(caja) {
     <p class="muted peq">Regla fija: los colores elegidos son de los gráficos, no de la imagen. Si eliges «No tocar», el motor no corrige la grabación.</p>
     <p class="muted peq"><b>Automático:</b> el motor no para a que apruebes el corte ni la muestra; hace el vídeo entero de una vez y luego lo revisas completo en el Revisor (las correcciones también se aplican y se generan solas).</p>
   </section>
+  <section class="col ed-card" id="envioSec"></section>
   ${equipos().length ? `<section class="col ed-card">
     <h2>Dónde se edita</h2>
     <div class="seg" id="oMotor"><button type="button" data-m="servidor">Servidor</button>${equipos().map(e => `<button type="button" data-m="${esc(e.id)}"><span class="punto ${e.conectado ? 'on' : ''}"></span>${esc(e.nombre)}</button>`).join('')}</div>
@@ -87,7 +94,7 @@ export async function vistaNuevo(caja) {
   }
   avisoSinDrive(caja, 'subir los brutos');
 
-  pintarBrutos(); pintarMac(); pintarPlantilla(caja);
+  pintarBrutos(); pintarMac(); pintarPlantilla(caja); pintarEnvio();
   if (esTutorial(b)) prepararTutorial(caja);
   const zona = $('#zona');
   zona.ondragover = e => { e.preventDefault(); zona.classList.add('encima'); };
@@ -96,7 +103,7 @@ export async function vistaNuevo(caja) {
   $('#fIn').onchange = e => { anadir([...e.target.files]); e.target.value = ''; };
   $('#fDrive').onclick = async () => {
     if (!S.drive) return aviso('Conecta Google Drive en Ajustes.', 'error');
-    if (B().brutos.length >= K.MAX_BRUTOS) return aviso(`Como mucho ${K.MAX_BRUTOS} brutos por pedido.`, 'error');
+    if (B().brutos.length >= maxBrutos()) return aviso(`Como mucho ${maxBrutos()} brutos${enLote() ? ' en un lote' : ' por pedido'}.`, 'error');
     const r = await elegirCarpeta('Elegir un bruto de Drive', { archivos: "mimeType contains 'video/'" });
     if (!r?.archivo) return;
     const f = r.archivo, m = f.videoMediaMetadata || {};
@@ -107,7 +114,7 @@ export async function vistaNuevo(caja) {
 
   // Datos
   const enlazar = (id, k) => { $(id).oninput = $(id).onchange = e => { d[k] = e.target.value; guardarBorrador(); pintarSeleccion(); }; };
-  enlazar('#dNombre', 'nombre'); enlazar('#dDestino', 'destino'); enlazar('#dFormato', 'formato'); enlazar('#dDuracion', 'duracion');
+  enlazar('#dNombre', 'nombre'); $('#dNombre').addEventListener('input', () => { if (enLote()) { pintarBrutos(); pintarEnvio(); } }); enlazar('#dDestino', 'destino'); enlazar('#dFormato', 'formato'); enlazar('#dDuracion', 'duracion');
   enlazar('#dCta', 'cta'); enlazar('#dCtaTexto', 'ctaTexto'); enlazar('#dGuion', 'guion'); enlazar('#dDificiles', 'nombresDificiles'); enlazar('#dNotas', 'notas');
   $('#dDestino').addEventListener('change', e => { const f = { 'YouTube 16:9': '16:9', Reel: '9:16', Short: '9:16' }[e.target.value]; if (f) { d.formato = f; $('#dFormato').value = f; guardarBorrador(); } });
   $('#dCliente').onchange = async e => {
@@ -162,7 +169,7 @@ async function pintarMac(refrescar = false) {
   $$('.mb-lista input', caja).forEach(c => c.onchange = () => {
     const x = lista.find(y => y.nombre === c.dataset.n), bb = B(); if (!x) return;
     if (c.checked) {
-      if (bb.brutos.length >= K.MAX_BRUTOS) { c.checked = false; return aviso(`Como mucho ${K.MAX_BRUTOS} brutos por pedido.`, 'error'); }
+      if (bb.brutos.length >= maxBrutos(bb)) { c.checked = false; return aviso(`Como mucho ${maxBrutos(bb)} brutos${enLote(bb) ? ' en un lote' : ' por pedido'}.`, 'error'); }
       const or = x.ancho ? (x.ancho > x.alto ? 'Horizontal' : x.ancho < x.alto ? 'Vertical' : 'Cuadrado') : null;
       bb.brutos.push({ uid: uid(), nombre: x.nombre, tamano: x.tamano, papel: papelPorDefecto(), nota: '', driveId: null, mac: x.nombre, equipo: e.id,
         meta: { duracion: x.duracion, ancho: x.ancho, alto: x.alto, orientacion: or, miniatura: null, color: { texto: 'Se leerá en el motor' } } });
@@ -195,14 +202,33 @@ function pintarPlantilla(caja) {
   };
 }
 
+// «Cómo se envía» (7-dic): un vídeo o un lote (un pedido por bruto) y procesar ya o dejarlo en «Enviados»
+function pintarEnvio() {
+  const sec = $('#envioSec'); if (!sec) return;
+  const b = B(), tut = esTutorial(b), lote = enLote(b), pr = procesarYa(b);
+  sec.innerHTML = `<h2>Cómo se envía</h2>
+    <div class="ed-opciones">
+      ${tut ? '' : `<div class="opc"><b>Vídeos</b><div class="seg" id="oLote"><button type="button" data-v="0" class="${lote ? '' : 'on'}">Un vídeo con todos los brutos</button><button type="button" data-v="1" class="${lote ? 'on' : ''}">Lote: un vídeo por bruto</button></div></div>`}
+      <div class="opc"><b>Procesar al enviar</b><div class="seg" id="oProcesar"><button type="button" data-v="1" class="${pr ? 'on' : ''}">Sí, empieza ya</button><button type="button" data-v="0" class="${pr ? '' : 'on'}">No, que espere en «Enviados»</button></div></div>
+    </div>
+    <p class="muted peq">${lote ? `<b>Lote:</b> cada bruto (hasta ${K.MAX_LOTE}) se envía como un pedido aparte, con esta misma configuración y el nombre de su archivo${b.datos.nombre.trim() ? ` detrás de «${esc(b.datos.nombre.trim())}»` : ''}. ` : ''}${pr ? 'El motor empieza en cuanto lo recibe; si son varios, uno detrás de otro.' : 'Se queda en «Enviados» con el interruptor apagado. Cuando quieras, enciéndelo en el tablero de Pedidos (o «Procesar todos») y pasa a edición.'}</p>`;
+  $$('#oLote [data-v]', sec).forEach(x => x.onclick = () => {
+    const si = x.dataset.v === '1';
+    if (!si && b.brutos.length > K.MAX_BRUTOS) return aviso(`Hay ${b.brutos.length} brutos: un vídeo admite como mucho ${K.MAX_BRUTOS}. Quita alguno antes.`, 'error', 7000);
+    b.lote = si; guardarBorrador(); pintarEnvio(); pintarBrutos(); pintarSeleccion();
+    const m = $('#brutosMax'); if (m) m.textContent = `(de 1 a ${maxBrutos(b)}${enLote(b) ? ': cada uno será un vídeo' : ''})`;
+  });
+  $$('#oProcesar [data-v]', sec).forEach(x => x.onclick = () => { b.procesar = x.dataset.v === '1'; guardarBorrador(); pintarEnvio(); pintarSeleccion(); });
+}
+
 const papelPorDefecto = () => B().brutos.some(x => x.papel === 'Principal') ? 'Segunda cámara' : 'Principal';
 
 async function anadir(files) {
   const b = B();
   const videos = files.filter(esVideo), otros = files.length - videos.length;
   if (otros) aviso(`${otros} archivo(s) no parecen vídeo y no se han añadido.`, 'error');
-  const sitio = K.MAX_BRUTOS - b.brutos.length;
-  if (videos.length > sitio) aviso(`Como mucho ${K.MAX_BRUTOS} brutos por pedido. ${sitio ? `Solo caben ${sitio} más.` : 'Quita alguno para añadir otro.'}`, 'error', 7000);
+  const sitio = maxBrutos(b) - b.brutos.length;
+  if (videos.length > sitio) aviso(`Como mucho ${maxBrutos(b)} brutos${enLote(b) ? ' en un lote' : ' por pedido'}. ${sitio ? `Solo caben ${sitio} más.` : 'Quita alguno para añadir otro.'}`, 'error', 7000);
   for (const file of videos.slice(0, Math.max(0, sitio))) {
     // ¿Es un bruto cuya subida se cortó? Se retoma.
     let x = b.brutos.find(y => !y.driveId && y.nombre === file.name && y.tamano === file.size);
@@ -266,7 +292,7 @@ function pintarBrutos() {
         <span class="peq est ${e.cls}" data-est="${x.uid}">${esc(e.txt)}${!x.driveId && rt?.estado === 'subiendo' ? ` · ${pct} % · ${tam(rt.cargado)} de ${tam(rt.total)}` : ''}</span>
       </div>
       <div class="campos">
-        <select data-k="papel">${K.PAPELES.map(p => `<option ${p === x.papel ? 'selected' : ''}>${p}</option>`).join('')}</select>
+        ${enLote(b) ? `<span class="peq lote-nom" title="Nombre del vídeo de este bruto">Vídeo: <b>${esc(nombreLote(b, x))}</b></span>` : `<select data-k="papel">${K.PAPELES.map(p => `<option ${p === x.papel ? 'selected' : ''}>${p}</option>`).join('')}</select>`}
         <input data-k="nota" placeholder="Nota (opcional)" value="${esc(x.nota)}">
       </div>
       <div class="acc">
@@ -435,23 +461,24 @@ export function pintarBarra(ver) {
   const b = B(), faltan = queFalta();
   const subiendo = b.brutos.filter(x => !x.driveId && !x.mac).length;
   bar.innerHTML = `<div class="resumen">
-      <span><b>${esc(b.datos.nombre || 'Pedido sin nombre')}</b>${b.datos.cliente ? ' · ' + esc(b.datos.cliente) : ''}</span>
+      <span><b>${enLote(b) ? `Lote de ${b.brutos.length} vídeo${b.brutos.length === 1 ? '' : 's'}${b.datos.nombre.trim() ? ' · ' + esc(b.datos.nombre.trim()) : ''}` : esc(b.datos.nombre || 'Pedido sin nombre')}</b>${b.datos.cliente ? ' · ' + esc(b.datos.cliente) : ''}</span>
       <span class="muted">${b.brutos.length} bruto(s)${subiendo ? ` · ${subiendo} sin subir` : ''} · ${esc(b.estilo.principal || 'sin estilo')} · ${b.colores.paleta ? esc(paleta(b.colores.paleta)?.nombre || '') : 'sin paleta'}${equipo(motorDe(b)) ? ` · en «${esc(equipo(motorDe(b)).nombre)}»` : ''}</span>
     </div>
     <span class="faltan" title="${esc(faltan.join('\n'))}">${faltan.length ? `Falta: ${esc(faltan[0])}${faltan.length > 1 ? ` (+${faltan.length - 1})` : ''}` : '<span class="ok-txt">Todo listo</span>'}</span>
     <button type="button" class="btn ghost" id="bDescartar" title="Empezar un pedido nuevo desde cero">Descartar</button>
-    <button type="button" class="btn" id="bEnviar">Enviar a edición</button>`;
+    <button type="button" class="btn" id="bEnviar">${textoEnviar(b)}</button>`;
   $('#bEnviar').onclick = enviar;
   $('#bDescartar').onclick = () => { if (!confirm('¿Descartar este pedido y empezar uno nuevo? Los brutos ya subidos se quedan en Drive.')) return; for (const r of RT.values()) r.ctrl?.abort(); RT.clear(); nuevoBorrador(); ir('nuevo'); };
 }
+const textoEnviar = (b = B()) => `${enLote(b) ? `Enviar ${b.brutos.length} vídeo${b.brutos.length === 1 ? '' : 's'}` : 'Enviar'}${procesarYa(b) ? ' a edición' : ' (en espera)'}`;
 export function queFalta() {
   const b = B(), d = b.datos, f = [];
   if (!S.drive) f.push('conectar Google Drive (Ajustes)');
   if (!b.brutos.length) f.push('al menos un bruto');
   if (b.brutos.some(x => !x.driveId && !x.mac)) f.push('que terminen de subirse los brutos');
   { const m = b.brutos.find(x => x.mac && x.equipo !== motorDe(b)); if (m) f.push(`editarlo en «${equipo(m.equipo)?.nombre || 'el Mac'}», que es donde está «${m.nombre}» («Dónde se edita»)`); }
-  if (b.brutos.length && !b.brutos.some(x => x.papel === 'Principal')) f.push('marcar un bruto como «Principal»');
-  if (!d.cliente) f.push('el cliente'); if (!d.nombre.trim()) f.push('el nombre del vídeo');
+  if (b.brutos.length && !enLote(b) && !b.brutos.some(x => x.papel === 'Principal')) f.push('marcar un bruto como «Principal»');
+  if (!d.cliente) f.push('el cliente'); if (!enLote(b) && !d.nombre.trim()) f.push('el nombre del vídeo');
   if (!b.estilo.principal) f.push('el estilo principal (Estilos)');
   if (esTutorial(b)) {
     if (!(+b.tutorial.numero > 0)) f.push('el número del tutorial');
@@ -522,22 +549,24 @@ export function pedidoMD(p) {
 async function enviar() {
   const falta = queFalta();
   if (falta.length) return aviso('Antes de enviar falta: ' + falta.join(', ') + '.', 'error', 9000);
-  const b = B(), p = pedidoJSON(b, {}), e = equipo(p.motor), dlg = $('#dlg'), form = $('#dlgForm');
+  const b = B(), p = pedidoJSON(b, {}), e = equipo(p.motor), dlg = $('#dlg'), form = $('#dlgForm'), lote = enLote(b), pr = procesarYa(b);
   const fila = (t, d) => d === '' || d == null ? '' : `<div class="inv-f"><span>${t}</span><b>${d}</b></div>`;
   const bloque = (t, html) => html ? `<section class="inv-b"><h3 class="elim-tit">${t}</h3>${html}</section>` : '';
   const brutos = p.brutos.map(x => `<li><b>${esc(x.papel)}</b> · ${esc(x.nombre)}<span class="muted"> · ${[tam(x.tamano), x.duracion != null ? dur(x.duracion) : null, x.orientacion, x.mac ? `en la carpeta Brutos de «${esc(equipo(x.equipo)?.nombre || 'el Mac')}» (no se sube)` : 'en Drive'].filter(Boolean).join(' · ')}</span>${x.nota ? `<br><span class="muted">Nota: ${esc(x.nota)}</span>` : ''}</li>`).join('');
   const sw = (p.paleta?.colores || []).map(c => `<i class="inv-sw" style="background:${esc(c.hex)}" title="${esc(c.nombre)} ${esc(c.hex)}"></i>`).join('');
   const o = p.opciones, palabras = (p.guion || '').trim() ? p.guion.trim().split(/\s+/).length : 0;
   form.innerHTML = `
-    <h2>¿Enviar «${esc(p.nombre)}» a edición?</h2>
-    <p class="muted">Revisa lo que vas a pedir. En cuanto lo envíes, ${e ? `«${esc(e.nombre)}»` : 'el servidor'} empieza a editar solo.</p>
+    <h2>${lote ? `¿Enviar un lote de ${b.brutos.length} vídeo${b.brutos.length === 1 ? '' : 's'}?` : `¿Enviar «${esc(p.nombre)}» a edición?`}</h2>
+    <p class="muted">Revisa lo que vas a pedir. ${pr ? `En cuanto lo envíes, ${e ? `«${esc(e.nombre)}»` : 'el servidor'} empieza a editar solo${lote ? ', un vídeo detrás de otro' : ''}.` : `Se ${lote ? 'quedan' : 'queda'} en «Enviados» sin empezar: ${lote ? 'los' : 'lo'} pones en marcha con el interruptor del tablero de Pedidos.`}</p>
     <div class="inv-claves">
       <div><span>Dónde se edita</span><b>${e ? `«${esc(e.nombre)}»${e.conectado ? '' : ' · no está conectado: empezará cuando se encienda'}` : 'Servidor'}</b></div>
       ${p.plantilla ? `<div class="inv-ancho"><span>Plantilla</span><b>«${esc(p.plantilla.nombre)}»${p.plantilla.conCambios ? ' · con cambios en este pedido' : ' · tal cual'}</b></div>` : ''}
+      <div class="${pr ? '' : 'auto'}"><span>Al enviar</span><b>${pr ? 'Procesar ya' : 'En espera (interruptor apagado)'}</b></div>
+      ${lote ? `<div class="inv-ancho"><span>Lote</span><b>${b.brutos.length} pedidos, uno por bruto, con la misma configuración</b></div>` : ''}
       <div class="${o.automatico ? 'auto' : ''}"><span>Paradas</span><b>${o.automatico ? 'Automático: hace el vídeo entero sin pararse' : `Con paradas: te pedirá aprobar el corte${o.muestraAntes ? ' y la muestra' : ''}`}</b></div>
     </div>
     ${bloque('Vídeo', fila('Cliente', esc(p.cliente)) + fila('Destino y formato', esc(`${p.destino} · ${p.formato}`)) + fila('Duración objetivo', esc(p.duracionObjetivo || '—')) + fila('Llamada a la acción', esc([p.llamadaAccion.tipo, p.llamadaAccion.texto].filter(Boolean).join(' — ') || '—')))}
-    ${bloque(`Brutos (${p.brutos.length})`, `<ol class="elim-lista">${brutos}</ol>`)}
+    ${lote ? bloque(`Vídeos del lote (${b.brutos.length})`, `<ol class="elim-lista">${b.brutos.map(x => `<li><b>${esc(nombreLote(b, x))}</b><span class="muted"> · ${esc(x.nombre)}${x.tamano ? ' · ' + tam(x.tamano) : ''}</span></li>`).join('')}</ol>`) : bloque(`Brutos (${p.brutos.length})`, `<ol class="elim-lista">${brutos}</ol>`)}
     ${p.tutorial ? bloque('Tutorial', fila('Número y carpeta', esc(`${p.tutorial.numero} · ${nombreCarpetaTutorial(b)}`)) + fila('Capturas y recursos', `${p.recursos.length}`)) : ''}
     ${bloque('Estilo y aspecto',
       fila('Estilo', esc(p.estilo.principal + (p.estilo.complementos.length ? ' + ' + p.estilo.complementos.join(', ') : '')))
@@ -547,7 +576,7 @@ async function enviar() {
     ${bloque('Música y sonido', fila('Música', esc(p.musica.sinMusica ? 'Sin música' : `${p.musica.pista} · desde el segundo ${p.musica.empiezaEnSegundo} · nivel ${p.musica.nivel}`)) + fila('Efectos de sonido', esc(`${p.efectosSonido.cantidad}${p.efectosSonido.tipos.length ? ' (' + p.efectosSonido.tipos.join(', ') + ')' : ''}`)))}
     ${bloque('Opciones', fila('Animaciones', esc(o.densidadAnimaciones)) + fila('Color de la imagen', esc(o.colorImagen)) + fila('Subtítulos', o.subtitulos ? 'Sí' : 'No') + fila('Muestra antes del vídeo completo', o.automatico ? 'No (automático)' : o.muestraAntes ? 'Sí' : 'No'))}
     ${bloque('Textos', fila('Guion o pauta', palabras ? `${palabras} palabras${p.guionArchivo ? ` (${esc(p.guionArchivo)})` : ''}` : 'sin guion') + fila('Nombres difíciles', esc(p.nombresDificiles.join(', '))) + fila('Notas', esc(p.notas || '')) + fila('Analizar y crear recurso', esc((p.analizarYCrearRecurso || []).join(', '))))}
-    <div class="dlg-pie"><button value="no" class="btn ghost">Volver y cambiar</button><button type="button" class="btn" id="invEnviar">Sí, enviar a edición</button></div>`;
+    <div class="dlg-pie"><button value="no" class="btn ghost">Volver y cambiar</button><button type="button" class="btn" id="invEnviar">Sí, ${textoEnviar(b).toLowerCase()}</button></div>`;
   $('#invEnviar', form).onclick = () => { dlg.close(); enviarYa(); };
   dlg.showModal();
   dlg.scrollTop = 0;
@@ -557,9 +586,38 @@ async function enviarYa() {
   const falta = queFalta();
   if (falta.length) return aviso('Antes de enviar falta: ' + falta.join(', ') + '.', 'error', 9000);
   const btn = $('#bEnviar'); btn.disabled = true; btn.textContent = 'Enviando…';
-  const sg = seguimiento({ titulo: `Enviar «${B().datos.nombre.trim()}»`, pasos: ['Crear las carpetas en Drive', 'Guardar el pedido (pedido.json, ficha y estado)'] });
+  const b = B(), lote = enLote(b), pr = procesarYa(b);
+  // Lote: un borrador por bruto (mismo todo, nombre del archivo, ese bruto como principal)
+  const partes = lote ? b.brutos.map(x => ({ ...b, id: null, lote: false, brutos: [{ ...x, papel: 'Principal' }], datos: { ...b.datos, nombre: nombreLote(b, x) } })) : [b];
+  const sg = seguimiento({ titulo: lote ? `Enviar un lote de ${partes.length} vídeos` : `Enviar «${b.datos.nombre.trim()}»`,
+    pasos: lote ? partes.map(x => `«${x.datos.nombre}»`) : ['Crear las carpetas en Drive', 'Guardar el pedido (pedido.json, ficha y estado)'] });
+  const hechos = [];
   try {
-    const b = B();
+    for (const [i, parte] of partes.entries()) {
+      if (lote) sg.paso(i, 'va');
+      const r = await crearPedido(parte, { procesar: pr, sg: lote ? null : sg });
+      hechos.push(r);
+      if (lote) sg.paso(i, 'ok', pr ? 'en cola' : 'en espera');
+      if (lote) b.brutos = b.brutos.filter(x => x.uid !== parte.brutos[0].uid);   // si algo falla a medias, lo enviado no se repite
+      if (lote) guardarBorrador();
+    }
+    if (!lote && pr) sg.seguirMotor({ pedido: hechos[0].id, salidaId: hechos[0].salidaId, aviso: hechos[0].aviso, tipo: 'pedido' });
+    else sg.terminar('ok', pr ? `${hechos.length} pedido${hechos.length === 1 ? '' : 's'} en cola. El motor los hace uno detrás de otro.` : `${hechos.length === 1 ? 'Pedido' : hechos.length + ' pedidos'} en «Enviados», en espera.`);
+    localStorage.setItem('editor-ultimo-pedido', JSON.stringify(hechos[hechos.length - 1].p));
+    nuevoBorrador(); RT.clear();
+    const e = equipo(hechos[0].p.motor);
+    if (!pr) aviso(`${hechos.length === 1 ? 'Pedido guardado' : hechos.length + ' pedidos guardados'} en «Enviados», en espera. Enciende el interruptor cuando quieras que empiece.`, 'ok', 8000);
+    else aviso(e && !e.conectado ? `${lote ? hechos.length + ' pedidos enviados' : 'Pedido enviado'} a «${e.nombre}». Empezará en cuanto se conecte.` : `${lote ? hechos.length + ' pedidos enviados' : 'Pedido enviado'}${e ? ` a «${e.nombre}»` : ''}. El motor empieza en cuanto recibe el aviso (normalmente en menos de un minuto).`, 'ok', 8000);
+    ir(lote || !pr ? 'pedidos' : 'pedido/' + encodeURIComponent(hechos[0].id));
+  } catch (e) {
+    sg.terminar('mal', (hechos.length ? `Enviados ${hechos.length} de ${partes.length}; los que faltan siguen en el borrador. ` : '') + e.message);
+    fallo(e); btn.disabled = false; btn.textContent = textoEnviar(B());
+    if (hechos.length) pintarBrutos();
+  }
+}
+
+// Crea un pedido en Drive (carpetas, pedido.json, ficha, estado, índice) y, si toca, avisa al motor
+async function crearPedido(b, { procesar, sg }) {
     if (!b.id) b.id = `${hoy()} ${slug(b.datos.nombre)}-${uid().slice(-4)}`;
     const nombreSalida = `${hoy()} ${b.datos.nombre.trim().replace(/[\\/:*?"<>|]/g, '-')}`;
     const [pedidosId, salidasId] = await Promise.all([carpeta('pedidos'), carpeta('salidas')]);
@@ -587,25 +645,27 @@ async function enviarYa() {
     const carpetaPedido = await D.crearCarpeta(pendientes.id, b.id);
     const rutas = { salidaId: salida.id, salidaRuta, pedidoCarpetaId: carpetaPedido.id, brutosCarpetaId: b.carpetaBrutos || null };
     const p = pedidoJSON(b, rutas);
-    sg.paso(0, 'ok');
+    sg?.paso(0, 'ok');
     await D.guardarArchivo(carpetaPedido.id, 'pedido.json', p, 'application/json', null);
     await D.guardarArchivo(carpetaPedido.id, 'pedido.md', pedidoMD(p), 'text/markdown', null);
-    const est = { version: 1, pedido: b.id, cliente: p.cliente, nombre: p.nombre, estado: 'Pendiente', puestoActivo: 0, puestos: {}, esperaAprobacion: null, error: null, enviado: p.enviado, actualizado: p.enviado, versiones: [], respuestas: [], muestraAntes: p.opciones.muestraAntes, automatico: !!p.opciones.automatico, colorOriginal: /No tocar/.test(p.opciones.colorImagen), brutos: p.brutos.length };
+    // «Procesar: No» → estado «En espera»: el motor no lo coge hasta que se enciende el interruptor del tablero
+    const est = { version: 1, pedido: b.id, cliente: p.cliente, nombre: p.nombre, estado: procesar ? 'Pendiente' : 'En espera', puestoActivo: 0, puestos: {}, esperaAprobacion: null, error: null, enviado: p.enviado, actualizado: p.enviado, versiones: [], respuestas: [], muestraAntes: p.opciones.muestraAntes, automatico: !!p.opciones.automatico, colorOriginal: /No tocar/.test(p.opciones.colorImagen), brutos: p.brutos.length };
     await D.guardarArchivo(salida.id, 'estado.json', est, 'application/json', null);
     await D.guardarArchivo(salida.id, 'pedido.json', p, 'application/json', null);
     await D.guardarArchivo(avisos.id, `${b.id}.json`, { tipo: 'pedido', pedido: b.id, salidaId: salida.id, cuando: p.enviado }, 'application/json', null);
-    sg.paso(1, 'ok');
-    const rAv = await fetch('/editor/api/aviso', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo: 'pedido', pedido: b.id, carpetaSalida: salida.id, motor: p.motor }) });
-    const dAv = await rAv.json().catch(() => ({}));
-    sg.seguirMotor({ pedido: b.id, salidaId: salida.id, aviso: dAv.aviso, tipo: 'pedido' });
-    // Índice de pedidos (para el panel)
-    const { anotarPedido } = await import('./pedidos.js');
+    sg?.paso(1, 'ok');
+    let aviso_ = null;
+    // En espera y para un Mac: el servidor apunta ya dónde se edita (al encenderlo en el tablero, el aviso va a ese equipo)
+    if (!procesar && p.motor && p.motor !== 'servidor') await fetch('/editor/api/destino', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pedido: b.id, carpetaSalida: salida.id, motor: p.motor }) }).catch(() => {});
+    if (procesar) {
+      const rAv = await fetch('/editor/api/aviso', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo: 'pedido', pedido: b.id, carpetaSalida: salida.id, motor: p.motor }) });
+      aviso_ = (await rAv.json().catch(() => ({}))).aviso || null;
+    }
+    // Índice de pedidos (para el panel) y estado en la caché, para que el tablero lo pinte al momento en su columna
+    const { anotarPedido, apuntarEstado } = await import('./pedidos.js');
+    apuntarEstado(b.id, est);
     await anotarPedido({ id: b.id, cliente: p.cliente, nombre: p.nombre, enviado: p.enviado, salidaId: salida.id, pedidoCarpetaId: carpetaPedido.id, carpetaTutorial: p.tutorial?.carpetaId || null, motor: p.motor, brutosMac: p.brutos.find(x => x.mac)?.equipo || null, estilo: [p.estilo.principal, ...p.estilo.complementos].join(' + ') });
-    localStorage.setItem('editor-ultimo-pedido', JSON.stringify(p));
-    nuevoBorrador(); RT.clear();
-    { const e = equipo(p.motor); aviso(e && !e.conectado ? `Pedido enviado a «${e.nombre}». Empezará en cuanto se conecte.` : `Pedido enviado${e ? ` a «${e.nombre}»` : ''}. El motor empieza en cuanto recibe el aviso (normalmente en menos de un minuto).`, 'ok', 9000); }
-    ir('pedido/' + encodeURIComponent(b.id));
-  } catch (e) { sg.terminar('mal', e.message); fallo(e); btn.disabled = false; btn.textContent = 'Enviar a edición'; }
+    return { id: b.id, salidaId: salida.id, aviso: aviso_, p };
 }
 
 export function duplicar(p) {

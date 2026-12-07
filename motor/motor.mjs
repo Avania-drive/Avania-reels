@@ -352,7 +352,7 @@ async function atenderAviso(av) {
   try {
   W = await fase('preparar', () => prepararCarpeta(A, av, carpetaPedido, crono));
   const est = W.estado();
-  if (av.tipo === 'pedido' && (!est.estado || est.estado === 'Pendiente')) {
+  if (av.tipo === 'pedido' && (!est.estado || est.estado === 'Pendiente' || est.estado === 'En espera')) {
     Object.assign(est, { estado: 'Recibido', inicio: est.inicio || ahora(), puestoActivo: 1, error: null });
     est.puestos = { ...(est.puestos || {}), 1: { estado: 'activo', linea: 'Recibiendo los brutos…', porcentaje: 0 } };
     W.guardarEstado(est); await W.sincronizar(true);
@@ -462,6 +462,8 @@ async function revisarPendientes() {
     const pj = await hijo(c.id, 'pedido.json'); if (!pj) continue;
     const p = await leerJSON(pj.id).catch(() => null); if (!p) continue;
     if (!esMio(c.name, p.rutas?.salidaId || p.salidaId)) continue;
+    // «Procesar: No» (7-dic): el pedido espera en «Enviados» hasta que se enciende su interruptor en el tablero
+    { const sid = p.rutas?.salidaId || p.salidaId, ef = sid && await hijo(sid, 'estado.json'), e = ef ? await leerJSON(ef.id).catch(() => null) : null; if (e?.estado === 'En espera') continue; }
     nuevos.push({ tipo: 'pedido', pedido: c.name, carpetaSalida: p.rutas?.salidaId || p.salidaId });
   }
   for (const c of (await listar(curso.id)).filter(f => f.mimeType === CARPETA)) {

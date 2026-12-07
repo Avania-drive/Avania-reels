@@ -339,3 +339,19 @@
   archivo». Pulsar una tarjeta abre su sala como siempre.
 - Probado en Chromium (1360 y 390): tablero 22 de 22; seguimiento 19, automático 18, plantillas 18, tutoriales 29 y motor
   de verdad 10, sin fallos.
+
+## 7-dic · Lotes e interruptor «Procesar»
+- Pascual: poder mandar archivos por lotes y dejarlos en «Enviados», con un interruptor de procesar sí/no; al encenderlo,
+  que empiece a trabajar y pase a edición.
+- Nuevo pedido › **Cómo se envía**: «Un vídeo con todos los brutos» o «Lote: un vídeo por bruto» (hasta 20 brutos; cada uno
+  se envía como pedido aparte, con la misma configuración, como bruto principal y con el nombre de su archivo, detrás del
+  nombre del vídeo si se escribe). Y «Procesar al enviar: Sí / No». Con «No» el pedido se crea en Drive con estado
+  **«En espera»** y no se avisa al motor. Los tutoriales no tienen lote.
+- Tablero › Enviados: **interruptor** en cada tarjeta (encendido = en cola; apagado = en espera) y «▶ Procesar todos (n)».
+  Encender = estado «Pendiente» + aviso al motor (con seguimiento); apagar antes de que empiece = nueva ruta
+  `/editor/api/retirar` (lo saca de las colas y de la espera por pausa; no lo cancela). Si ya ha empezado o un Mac ya lo
+  ha recibido, lo dice y remite a «Cancelar pedido». En la sala, botón «Procesar ahora» / «Dejar en espera».
+- Motor: la orden `procesar` (revisar Drive a mano) se salta los pedidos «En espera»; si llega el aviso de uno, lo trata
+  como pendiente. Un pedido en espera para un Mac apunta ya su destino en el servidor.
+- Probado en Chromium (1360 y 390): lote-e2e 25 de 25 (incluida la orden `procesar` del motor de verdad); tablero 22,
+  plantillas 18, tutoriales 29, seguimiento 19 y automático con motor de verdad, sin fallos.
