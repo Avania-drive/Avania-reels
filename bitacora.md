@@ -363,3 +363,8 @@
   («AAAA-MM-DD Nombre»; la de los tutoriales no se toca). `estado.json` solo se toca si el motor no está trabajando (si no,
   lo pisaría). Los vídeos ya hechos conservan su nombre; el id del pedido no cambia.
 - Probado en Chromium (1360 y 390): renombrar-e2e 11 de 11; tablero 22 de 22.
+
+## 7-dic · Formato 4:5 para LinkedIn
+- Pascual: faltaba el 4:5 para vídeos de LinkedIn. Editor: formato «4:5» y destino «LinkedIn» (que pone 4:5 solo).
+  Revisor: «LinkedIn 4:5» en Datos del vídeo y se reconoce solo al abrir un vídeo 1080×1350. El motor ya lo renderizaba
+  (1080×1350, `motor/CLAUDE.md`). Probado en Chromium (1360 y 390): 6 de 6.

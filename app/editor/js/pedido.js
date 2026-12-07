@@ -116,7 +116,7 @@ export async function vistaNuevo(caja) {
   const enlazar = (id, k) => { $(id).oninput = $(id).onchange = e => { d[k] = e.target.value; guardarBorrador(); pintarSeleccion(); }; };
   enlazar('#dNombre', 'nombre'); $('#dNombre').addEventListener('input', () => { if (enLote()) { pintarBrutos(); pintarEnvio(); } }); enlazar('#dDestino', 'destino'); enlazar('#dFormato', 'formato'); enlazar('#dDuracion', 'duracion');
   enlazar('#dCta', 'cta'); enlazar('#dCtaTexto', 'ctaTexto'); enlazar('#dGuion', 'guion'); enlazar('#dDificiles', 'nombresDificiles'); enlazar('#dNotas', 'notas');
-  $('#dDestino').addEventListener('change', e => { const f = { 'YouTube 16:9': '16:9', Reel: '9:16', Short: '9:16' }[e.target.value]; if (f) { d.formato = f; $('#dFormato').value = f; guardarBorrador(); } });
+  $('#dDestino').addEventListener('change', e => { const f = { 'YouTube 16:9': '16:9', Reel: '9:16', Short: '9:16', LinkedIn: '4:5' }[e.target.value]; if (f) { d.formato = f; $('#dFormato').value = f; guardarBorrador(); } });
   $('#dCliente').onchange = async e => {
     if (e.target.value === '__nuevo') {
       const n = (prompt('Nombre del cliente nuevo') || '').trim();

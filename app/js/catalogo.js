@@ -143,7 +143,7 @@ export const GENERALES = [
   { id: 'notas', nombre: 'Notas libres' },
 ];
 
-export const FORMATOS = ['Reel 9:16', 'YouTube 16:9', 'Cuadrado 1:1'];
+export const FORMATOS = ['Reel 9:16', 'YouTube 16:9', 'LinkedIn 4:5', 'Cuadrado 1:1'];
 export const CLIENTES_INICIO = ['AVANIA Clinical', 'Duesthetic', 'Instituto Dental Parque', 'Otro'];
 
 export const etiquetaLib = it => (it.codigo ? `${it.codigo} · ${it.nombre}` : it.nombre);

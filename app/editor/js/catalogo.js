@@ -20,8 +20,8 @@ export const RUTAS = [
 
 // ───────── Pedido ─────────
 export const PAPELES = ['Principal', 'Segunda cámara', 'Plano recurso (b-roll)', 'Voz en off', 'Otro'];
-export const DESTINOS = ['Reel', 'Short', 'YouTube 16:9', 'Anuncio Meta', 'Otro'];
-export const FORMATOS = ['9:16', '16:9', '1:1'];
+export const DESTINOS = ['Reel', 'Short', 'YouTube 16:9', 'LinkedIn', 'Anuncio Meta', 'Otro'];
+export const FORMATOS = ['9:16', '16:9', '4:5', '1:1'];   // 4:5 = 1080×1350, vídeos de LinkedIn (7-dic)
 export const CTAS = ['Comenta una palabra', 'Enlace en la bio', 'Más información', 'Escríbenos por WhatsApp', 'Reserva tu cita', 'Sin llamada a la acción'];
 export const OPCIONES = {
   densidad: { titulo: 'Densidad de animaciones', valores: ['Pocas', 'Medias', 'Muchas'], def: 'Medias' },

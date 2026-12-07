@@ -336,7 +336,7 @@ function versionDe(nombre) { const m = nombre.match(/\bv(\d{1,2})\b/i) || nombre
 const vnum = s => parseInt(String(s).replace(/\D/g, ''), 10) || 0;
 const norm = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
 
-function formatoDe(w, h) { const r = w / h; return r < 0.8 ? 'Reel 9:16' : r > 1.3 ? 'YouTube 16:9' : 'Cuadrado 1:1'; }
+function formatoDe(w, h) { const r = w / h; return r < 0.7 ? 'Reel 9:16' : r < 0.9 ? 'LinkedIn 4:5' : r > 1.3 ? 'YouTube 16:9' : 'Cuadrado 1:1'; }
 
 function nuevoRec(id, file) {
   const base = file.name.replace(/\.[^.]+$/, '');
