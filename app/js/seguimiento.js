@@ -8,13 +8,29 @@ const leerTodos = () => { try { return JSON.parse(localStorage.getItem(CLAVE)) |
 const guardarTodos = l => { try { localStorage.setItem(CLAVE, JSON.stringify(l.slice(-6))); } catch { } };
 const vivos = new Map();   // id → { s (datos), el, t (temporizador) }
 
+// 7-dic (Pascual: «el panel tapa el botón de abajo a la derecha»): arriba a la derecha y se puede encoger entero a una
+// pastilla pequeña (`avania-seguimientos-min`); al empezar uno nuevo se vuelve a abrir.
+const CLAVE_MIN = 'avania-seguimientos-min';
+const estaMin = () => { try { return localStorage.getItem(CLAVE_MIN) === '1'; } catch { return false; } };
+function ponerMin(si) { try { localStorage.setItem(CLAVE_MIN, si ? '1' : '0'); } catch { } resumen(); }
 function caja() {
   let c = document.getElementById('seguimientos');
-  if (!c) { c = document.createElement('div'); c.id = 'seguimientos'; c.setAttribute('aria-live', 'polite'); document.body.appendChild(c); }
+  if (!c) {
+    c = document.createElement('div'); c.id = 'seguimientos'; c.setAttribute('aria-live', 'polite');
+    c.innerHTML = '<button type="button" class="sg-pill" title="Ver el seguimiento" aria-label="Ver el seguimiento"></button>';
+    c.firstChild.onclick = () => ponerMin(false);
+    document.body.appendChild(c);
+  }
   return c;
 }
+function resumen() {
+  const c = caja(), l = [...vivos.values()].map(v => v.s), vanN = l.filter(s => !s.fin).length, mal = l.some(s => s.fin === 'mal');
+  c.classList.toggle('min', estaMin() && l.length > 0);
+  c.hidden = !l.length;
+  c.firstChild.innerHTML = `${vanN ? ICONO.va : mal ? ICONO.mal : ICONO.ok}<span>${vanN ? `${vanN} en marcha` : mal ? 'Con error' : 'Hecho'}</span>`;
+}
 function guardar(s) { const l = leerTodos().filter(x => x.id !== s.id); l.push(s); guardarTodos(l); }
-function quitar(id) { guardarTodos(leerTodos().filter(x => x.id !== id)); const v = vivos.get(id); if (v) { clearTimeout(v.t); v.el.remove(); vivos.delete(id); } }
+function quitar(id) { guardarTodos(leerTodos().filter(x => x.id !== id)); const v = vivos.get(id); if (v) { clearTimeout(v.t); v.el.remove(); vivos.delete(id); } resumen(); }
 
 const ICONO = { espera: '<i class="sg-i espera"></i>', va: '<i class="sg-i va"></i>', ok: '<i class="sg-i ok">✓</i>', mal: '<i class="sg-i mal">✕</i>', aviso: '<i class="sg-i aviso">!</i>' };
 function pintar(s) {
@@ -30,6 +46,7 @@ function pintar(s) {
     <header><span class="sg-est">${fin === 'ok' ? ICONO.ok : fin === 'mal' ? ICONO.mal : ICONO.va}</span>
       <b title="${esc(s.titulo)}">${esc(s.titulo)}</b>
       <span class="sg-n">${fin ? '' : `${hechos}/${total}`}</span>
+      <button type="button" class="sg-b" data-a="min" title="Encoger el panel" aria-label="Encoger el panel">–</button>
       <button type="button" class="sg-b" data-a="plegar" title="${s.plegado ? 'Desplegar' : 'Plegar'}" aria-label="${s.plegado ? 'Desplegar' : 'Plegar'}">${s.plegado ? '▴' : '▾'}</button>
       <button type="button" class="sg-b" data-a="cerrar" title="Cerrar" aria-label="Cerrar">×</button></header>
     <ol class="sg-pasos">${s.pasos.map(p => `<li class="${p.estado}">${ICONO[p.estado] || ICONO.espera}<span><b>${esc(p.texto)}</b>${p.detalle ? `<small>${esc(p.detalle)}</small>` : ''}</span></li>`).join('')}</ol>
@@ -40,6 +57,8 @@ function pintar(s) {
     quitar(s.id);
   };
   v.el.querySelector('[data-a=plegar]').onclick = () => { s.plegado = !s.plegado; guardar(s); pintar(s); };
+  v.el.querySelector('[data-a=min]').onclick = () => ponerMin(true);
+  resumen();
 }
 
 /**
@@ -49,7 +68,7 @@ function pintar(s) {
 export function seguimiento({ titulo, pasos, enlace = null }) {
   const s = { id: 'sg' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), titulo, inicio: Date.now(), enlace,
     pasos: pasos.map((p, i) => ({ texto: typeof p === 'string' ? p : p.texto, estado: i === 0 ? 'va' : 'espera', detalle: '' })), fin: null, resultado: '' };
-  guardar(s); pintar(s);
+  guardar(s); ponerMin(false); pintar(s);
   const api = {
     id: s.id,
     paso(i, estado, detalle = '') {

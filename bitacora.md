@@ -385,3 +385,8 @@
 - Motor: instrucciones para usarlos en el puesto 10 (sin deformar, PDF por páginas, vídeos sin su audio, avisar si falta uno).
 - Pruebas en Chromium 1360 y 390 (36/36) y de la ruta del servidor contra Drive simulado (8/8). Falta probar la subida
   contra Google Drive real.
+
+## 7-dic-2026 · Panel de seguimiento arriba a la derecha
+- Pascual: el panel de seguimiento tapaba el botón de abajo a la derecha. Ahora va arriba a la derecha (en móvil, bajo la barra
+  de arriba) y tiene un botón «–» que lo encoge a una pastilla («1 en marcha», «Hecho», «Con error»); se queda así al recargar
+  y se abre solo cuando empieza algo nuevo. Probado en Chromium 1360 y 390, Revisor y Editor (20/20).

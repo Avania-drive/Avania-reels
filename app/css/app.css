@@ -367,8 +367,13 @@ html.side-min .apps { grid-template-columns: 1fr; margin: 0 0 8px; }
 html.side-min .apps a { font-size: 10px; padding: 4px 0; }
 
 /* Seguimiento de acciones (6-dic): tarjetas abajo a la derecha, comunes al Revisor y al Editor */
-#seguimientos { position: fixed; right: 16px; bottom: 16px; z-index: 900; display: grid; gap: 8px; width: min(380px, calc(100vw - 24px)); max-height: calc(100vh - 32px); overflow: auto; pointer-events: none; }
-body:has(#barraPedido:not([hidden])) #seguimientos { bottom: 84px; }
+#seguimientos { position: fixed; right: 16px; top: 16px; z-index: 900; display: grid; gap: 8px; width: min(380px, calc(100vw - 24px)); max-height: calc(100vh - 32px); overflow: auto; pointer-events: none; }
+#seguimientos[hidden] { display: none; }
+#seguimientos .sg-pill { display: none; }
+#seguimientos.min { width: auto; justify-items: end; }
+#seguimientos.min .sg-card { display: none; }
+#seguimientos.min .sg-pill { display: inline-flex; align-items: center; gap: 8px; pointer-events: auto; cursor: pointer; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; box-shadow: 0 6px 18px #0b1d2c26; }
+#seguimientos.min .sg-pill:hover { border-color: var(--accent); }
 .sg-card { pointer-events: auto; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 10px 30px #0b1d2c2e; padding: 10px 12px; display: grid; gap: 8px; font-size: 13px; }
 .sg-card.fin-ok { border-color: color-mix(in srgb, #16a34a 55%, var(--line)); }
 .sg-card.fin-mal { border-color: color-mix(in srgb, #dc2626 60%, var(--line)); }
@@ -400,7 +405,7 @@ body:has(#barraPedido:not([hidden])) #seguimientos { bottom: 84px; }
 @media (prefers-reduced-motion: reduce) { .sg-i.va { animation-duration: 2.4s; } }
 .btn-ocupado { display: inline-flex; align-items: center; gap: 8px; cursor: progress; }
 .btn-ocupado .sg-i.va { width: 14px; height: 14px; border-color: color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; }
-@media (max-width: 640px) { #seguimientos { right: 12px; left: 12px; width: auto; bottom: 12px; } body:has(#barraPedido:not([hidden])) #seguimientos { bottom: 96px; } }
+@media (max-width: 640px) { #seguimientos { right: 12px; left: 12px; width: auto; top: 64px; } #seguimientos.min { left: auto; } }
 
 /* Revisiones guardadas: dónde está el vídeo (6-dic) */
 .reciente .r-donde { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

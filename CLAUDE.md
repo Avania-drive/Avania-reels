@@ -67,7 +67,8 @@ vídeo y la web enseña la «sala de edición» (10 puestos; el 10, «Actualizar
 - **Seguimiento de acciones** (6-dic): `app/js/seguimiento.js` (común al Revisor y al Editor): `seguimiento({titulo,pasos})`
   → `paso()`, `terminar()`, `seguirMotor({pedido,salidaId,aviso,parada,tipo})`, que consulta cada 3 s
   `GET /editor/api/seguimiento` (cola, motor, `estado.json`). Se guarda en `localStorage` `avania-seguimientos` y
-  `reanudar()` lo recupera. `ocupado(btn,texto,fn)` para botones. Toda acción nueva que avise al motor debe usarlo.
+  `reanudar()` lo recupera. Desde el 7-dic el panel va **arriba a la derecha** (abajo tapaba botones) y «–» lo encoge a una pastilla
+  («1 en marcha», `localStorage` `avania-seguimientos-min`); un seguimiento nuevo lo vuelve a abrir. `ocupado(btn,texto,fn)` para botones. Toda acción nueva que avise al motor debe usarlo.
 - **Visor de la revisión** (6-dic): parada `revision` en `pintarTurno()` de `pedidos.js`; vídeo + tarjetas por punto con
   «▶ Ver» (usa `tiempoPrevia`, si no `tiempo`).
 - **Tablero y archivo** (7-dic): `vistaPedidos()` en `pedidos.js`: columnas por `columnaDe(estado)` (Enviados, En edición,
