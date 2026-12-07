@@ -304,3 +304,14 @@
   `tiempoPrevia` (dónde se ve en ese vídeo, que con los cortes puede cambiar); sin él, el salto es aproximado.
 - Probado en Chromium (1360 y 390): 19 de 19 (visor, saltos, panel en cola → trabajando → versión lista, recarga, en el
   Revisor, pausa, fallo, móvil).
+
+## 7-dic · «Revisiones guardadas» no encontraba el vídeo
+- Pascual: al pulsar «Intro 00 · v2» en Revisiones guardadas pedía el archivo y no lo encontraba. Causa: esa revisión se abrió
+  desde el Editor, así que el vídeo está en Google Drive (carpeta de salida del pedido, `finales/`), no en el ordenador; la
+  lista solo sabía reabrir vídeos del disco.
+- Ahora: al abrir desde el Editor la revisión guarda el id del vídeo en Drive (`drive`). Al pulsarla en la lista se abre
+  directamente desde Drive; las antiguas (sin ese dato) se buscan por pedido y versión con `GET /editor/api/video-version`
+  (lee `estado.json` → `versiones`). Si la versión ya no está, lo dice claro (qué versiones hay).
+- Cada fila dice dónde está el vídeo («Vídeo en Google Drive…» con enlace «Abrir la carpeta en Drive», o «Vídeo en el
+  ordenador: «nombre»»).
+- Probado en Chromium (1360 y 390): 22 de 22; búsqueda en Drive del servidor probada con un Drive simulado.

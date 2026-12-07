@@ -66,8 +66,14 @@ async function abrirDesdeEditor() {
   const libEst = activos('estilos').find(e => e.codigo && e.codigo === est);
   S.preset = { cliente: q.get('cliente') || '', nombre: q.get('nombre') || '', version: ver ? 'v' + String(ver).replace(/^v/i, '') : null,
     estilo: libEst ? etiquetaLib(libEst) : est, pedido: q.get('pedido') ? { salidaId: q.get('pedido'), nombre: q.get('nombre') || '' } : null };
+  S.preset.drive = { id };
+  try { await abrirDeDrive(id); } catch (e) { aviso(e.message, 'error'); }
+  finally { S.preset = null; }
+}
+// Abre por trozos un vídeo de Drive (a través del Editor). Lanza un error con el texto para Pascual si no puede.
+async function abrirDeDrive(id) {
   aviso('Abriendo el vídeo de Google Drive…');
-  try {
+  {
     // Sin bajarlo entero (4-dic: en el iPhone, bajar 30 MB a la memoria cerraba la pestaña): se ve y se lee por trozos
     const url = '/editor/api/medio/' + encodeURIComponent(id);
     const r = await fetch(url, { headers: { Range: 'bytes=0-0' }, cache: 'no-store' });
@@ -75,10 +81,9 @@ async function abrirDesdeEditor() {
     const total = +((r.headers.get('content-range') || '').split('/')[1] || 0) || (r.status === 200 ? +r.headers.get('content-length') || 0 : 0);
     try { await r.body?.cancel(); } catch { }
     if (!total) throw new Error('No he podido traer el vídeo de Drive (sin tamaño).');
-    const nombre = `${S.preset.nombre || 'video'} ${S.preset.version || ''}`.trim().replace(/[\\/:*?"<>|]/g, '-') + '.mp4';
+    const nombre = `${S.preset?.nombre || 'video'} ${S.preset?.version || ''}`.trim().replace(/[\\/:*?"<>|]/g, '-') + '.mp4';
     await abrirArchivo(new ArchivoRemoto(url, nombre, total, r.headers.get('content-type') || 'video/mp4'));
-  } catch (e) { aviso(e.message, 'error'); }
-  finally { S.preset = null; }
+  }
 }
 
 // ---------------------------------------------------------------- menú lateral (como Avania Setex)
@@ -285,6 +290,7 @@ async function abrirArchivo(file, handle) {
     rec.duracion = v.duration;
   } else rec = nuevoRec(id, file);
   if (S.preset?.pedido) rec.pedido = S.preset.pedido;
+  if (S.preset?.drive) rec.drive = S.preset.drive;   // para reabrirla desde «Revisiones guardadas» (6-dic)
   S.rec = rec; S.filtro = ''; S.onda = null; S.fps = rec.fps || 30;
   entrarRevision();
   if (nuevo) abrirDatos(true);
@@ -366,14 +372,15 @@ let enServidor = new Map();   // id → resumen de las revisiones del servidor
 async function pintarRecientes() {
   const pintar = locales => {
     const todas = new Map();
-    for (const r of enServidor.values()) todas.set(r.id, { id: r.id, nombre: r.nombre, cliente: r.cliente, version: r.version, n: r.correcciones, actualizado: r.actualizado, otro: true });
-    for (const r of locales) { const s = todas.get(r.id); if (!s || (r.actualizado || 0) >= (s.actualizado || 0)) todas.set(r.id, { id: r.id, nombre: r.nombre, cliente: r.cliente, version: r.version, n: r.anotaciones.length, actualizado: r.actualizado, otro: false }); }
+    for (const r of enServidor.values()) todas.set(r.id, { id: r.id, nombre: r.nombre, cliente: r.cliente, version: r.version, n: r.correcciones, actualizado: r.actualizado, otro: true, salidaId: r.salidaId, archivo: r.archivo });
+    for (const r of locales) { const s = todas.get(r.id); if (!s || (r.actualizado || 0) >= (s.actualizado || 0)) todas.set(r.id, { id: r.id, nombre: r.nombre, cliente: r.cliente, version: r.version, n: r.anotaciones.length, actualizado: r.actualizado, otro: false, salidaId: r.pedido?.salidaId || r.drive?.salidaId || null, archivo: r.archivo?.nombre || '' }); }
     const recs = [...todas.values()].sort((a, b) => (b.actualizado || 0) - (a.actualizado || 0)).slice(0, 12);
     const el = $('#recientes');
     if (!recs.length) { el.innerHTML = ''; return; }
     el.innerHTML = '<h3>Revisiones guardadas</h3>' + recs.map(r => `
     <div class="reciente${r.otro ? ' otro' : ''}" data-id="${esc(r.id)}">
-      <div class="r-tit"><b>${esc(r.nombre)}</b><span>${esc(r.cliente)} · ${esc(r.version)} · ${r.n} correcciones · ${new Date(r.actualizado).toLocaleDateString('es-ES')}</span></div>
+      <div class="r-tit"><b>${esc(r.nombre)}</b><span>${esc(r.cliente)} · ${esc(r.version)} · ${r.n} correcciones · ${new Date(r.actualizado).toLocaleDateString('es-ES')}</span>
+        <small class="r-donde">${r.salidaId ? `Vídeo en Google Drive (pedido «${esc(r.nombre)}», carpeta finales) · <a href="https://drive.google.com/drive/folders/${encodeURIComponent(r.salidaId)}" target="_blank" rel="noopener" data-fuera="1">Abrir la carpeta en Drive</a>` : `Vídeo en el ordenador${r.archivo ? `: «${esc(r.archivo)}»` : ''}`}</small></div>
       <button class="r-del" data-del="${esc(r.id)}" title="Borrar esta revisión">✕</button>
     </div>`).join('');
   };
@@ -391,6 +398,30 @@ async function abrirReciente(id) {
       if (p !== 'granted') p = await acc.handle.requestPermission({ mode: 'read' });
       if (p === 'granted') return abrirArchivo(await acc.handle.getFile(), acc.handle);
     } catch (e) { console.warn(e); }
+  }
+  // Vino de un pedido del Editor: el vídeo está en Drive (6-dic, antes pedía el archivo del disco y no lo encontraba)
+  const completo = (await db.get('videos', id)) || (await nube.leer(id))?.revision || null;
+  const salidaId = completo?.pedido?.salidaId;
+  if (completo?.drive?.id || salidaId) {
+    S.preset = { cliente: completo.cliente || '', nombre: completo.nombre || '', version: completo.version || null, estilo: completo.estilo || '',
+      pedido: completo.pedido || null, drive: completo.drive || null };
+    try {
+      let driveId = completo.drive?.id || null;
+      if (driveId) { try { await abrirDeDrive(driveId); return; } catch { driveId = null; } }   // movido o borrado: se busca otra vez
+      aviso('Buscando el vídeo en la carpeta del pedido…');
+      const r = await fetch(`/editor/api/video-version?salidaId=${encodeURIComponent(salidaId)}&version=${encodeURIComponent(completo.version || '')}`, { cache: 'no-store' });
+      const j = await r.json().catch(() => ({}));
+      if (!j.ok || !j.id) throw new Error(j.error === 'sin-drive' ? 'Conecta Google Drive en el Editor (Ajustes) y vuelve a probar.'
+        : j.error === 'sin-version' ? `El pedido «${completo.nombre}» no tiene la ${completo.version} en Drive${j.versiones?.length ? ` (tiene: ${j.versiones.map(x => 'v' + x).join(', ')})` : ''}.`
+        : j.error === 'sin-archivo' ? `No encuentro «${j.archivo}» en la carpeta del pedido en Drive (¿se ha movido o borrado?).`
+        : `No encuentro el pedido «${completo.nombre}» en Drive (¿se ha eliminado?).`);
+      S.preset.drive = { id: j.id };
+      await abrirDeDrive(j.id);
+      return;
+    } catch (e) {
+      aviso(e.message + ' También puedes abrir el archivo desde tu ordenador.', 'error');
+      return;
+    } finally { S.preset = null; }
   }
   aviso(`Abre el archivo «${rec?.archivo?.nombre || 'del vídeo'}» para seguir con esta revisión`);
   elegirArchivo();
@@ -1129,6 +1160,7 @@ function enlazar() {
   $('#recientes').addEventListener('click', e => {
     const del = e.target.closest('[data-del]');
     if (del) { e.stopPropagation(); borrarReciente(del.dataset.del); return; }
+    if (e.target.closest('[data-fuera]')) return;   // enlace a la carpeta de Drive: se abre en otra pestaña
     const r = e.target.closest('.reciente'); if (r) abrirReciente(r.dataset.id);
   });
 

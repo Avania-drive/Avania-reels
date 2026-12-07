@@ -401,3 +401,7 @@ body:has(#barraPedido:not([hidden])) #seguimientos { bottom: 84px; }
 .btn-ocupado { display: inline-flex; align-items: center; gap: 8px; cursor: progress; }
 .btn-ocupado .sg-i.va { width: 14px; height: 14px; border-color: color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; }
 @media (max-width: 640px) { #seguimientos { right: 12px; left: 12px; width: auto; bottom: 12px; } body:has(#barraPedido:not([hidden])) #seguimientos { bottom: 96px; } }
+
+/* Revisiones guardadas: dónde está el vídeo (6-dic) */
+.reciente .r-donde { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reciente .r-donde a { color: var(--accent); }

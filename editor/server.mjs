@@ -120,6 +120,28 @@ async function estadoDeDrive(salidaId) {
     error: e.error ? { texto: e.error.texto || '', queHacer: e.error.queHacer || '' } : null, versiones: (e.versiones || []).length, restanteSeg: e.restanteSeg ?? null, actualizado: e.actualizado || null, automatico: !!e.automatico };
   cacheEstado.set(salidaId, { t: Date.now(), estado }); return estado;
 }
+// Vídeo de una versión de un pedido (6-dic, Pascual: «en Revisiones guardadas no me encuentra el archivo»): el Revisor guarda
+// el pedido (carpeta de salida) y la versión; con eso se busca en Drive el archivo de estado.json → versiones.
+async function videoDeVersion(salidaId, version) {
+  const email = cuentaPara(), a = email && await accesoDe(email); if (!a) return { error: 'sin-drive' };
+  const H = { Authorization: 'Bearer ' + a.token };
+  const hijo = async (padre, nombre) => {
+    const q = encodeURIComponent(`'${padre}' in parents and name='${nombre.replace(/['\\]/g, '\\$&')}' and trashed=false`);
+    const l = await (await fetch(`${GAPI}/drive/v3/files?q=${q}&fields=files(id,name,size)&supportsAllDrives=true&includeItemsFromAllDrives=true`, { headers: H })).json().catch(() => ({}));
+    return l.files?.[0] || null;
+  };
+  const ef = await hijo(salidaId, 'estado.json'); if (!ef) return { error: 'sin-pedido' };
+  const r = await fetch(`${GAPI}/drive/v3/files/${ef.id}?alt=media&supportsAllDrives=true`, { headers: H });
+  const e = r.ok ? await r.json().catch(() => null) : null; if (!e) return { error: 'sin-pedido' };
+  const vs = e.versiones || [], n = Number(String(version || '').replace(/^v/i, ''));
+  const ver = (n && vs.find(x => Number(x.v) === n)) || null;
+  if (!ver) return { error: 'sin-version', versiones: vs.map(x => x.v) };
+  if (ver.fileId) return { id: ver.fileId, archivo: ver.archivo || null };
+  let padre = salidaId; const partes = String(ver.archivo || '').split('/').filter(Boolean), nombre = partes.pop();
+  for (const d of partes) { const f = await hijo(padre, d); if (!f) return { error: 'sin-archivo', archivo: ver.archivo }; padre = f.id; }
+  const f = nombre && await hijo(padre, nombre);
+  return f ? { id: f.id, archivo: ver.archivo, tamano: +f.size || null } : { error: 'sin-archivo', archivo: ver.archivo };
+}
 function dondeAviso(nombre) {
   if (!/^[\w.-]{5,80}\.json$/.test(nombre || '')) return { donde: null };
   for (const m of colas()) { const l = enCola(m), i = l.indexOf(nombre); if (i >= 0) return { donde: 'cola', motor: m, delante: i }; }
@@ -156,7 +178,8 @@ async function base() {
 const ID_REV = /^[\w-]{4,128}$/;
 const CLAVES_AJUSTES = new Set(['clientes', 'librerias', 'ultimo', 'plantillas']);
 const resumenRev = r => ({ id: r.id, actualizado: Number(r.actualizado), borrado: r.borrado, nombre: r.datos?.nombre || '', cliente: r.datos?.cliente || '',
-  version: r.datos?.version || '', archivo: r.datos?.archivo?.nombre || '', correcciones: (r.datos?.anotaciones || []).length });
+  version: r.datos?.version || '', archivo: r.datos?.archivo?.nombre || '', correcciones: (r.datos?.anotaciones || []).length,
+  salidaId: r.datos?.pedido?.salidaId || null, drive: !!(r.datos?.drive?.id || r.datos?.pedido?.salidaId) });
 
 const huella = k => crypto.createHash('sha256').update(String(k)).digest('hex');
 const codigos = new Map();          // código de emparejar → { hasta, intentos }
@@ -424,6 +447,12 @@ http.createServer(async (req, res) => {
         if (m !== 'servidor') mandarA(m);
       }
       return json(res, 200, { ok: true, revisiones: revs.length, avisos: enColas.length, equipos: Object.values(eqs).map(e => e.nombre) });
+    }
+    if (p === '/video-version' && req.method === 'GET') {
+      const salidaId = String(url.searchParams.get('salidaId') || ''), version = String(url.searchParams.get('version') || '');
+      if (!/^[\w-]{10,100}$/.test(salidaId) || !/^v?\d{1,3}$/i.test(version)) return json(res, 400, { ok: false });
+      try { const r = await videoDeVersion(salidaId, version); return json(res, 200, { ok: !r.error, ...r }); }
+      catch (e) { return json(res, 200, { ok: false, error: 'drive', detalle: String(e.message || e).slice(0, 200) }); }
     }
     if (p === '/seguimiento' && req.method === 'GET') {
       const salidaId = String(url.searchParams.get('salidaId') || ''), pedido = String(url.searchParams.get('pedido') || '');
