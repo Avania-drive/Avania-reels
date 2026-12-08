@@ -549,6 +549,53 @@ http.createServer(async (req, res) => {
       const f = await r.json().catch(() => ({}));
       return json(res, 200, { ok: true, id: f.id || ya, nombre });
     }
+    // Aprobar una versión (8-dic, Pascual): copia el vídeo a «12 Definitivos/<cliente>/<nombre>.mp4» (copia dentro de Drive,
+    // sin bajarlo) y lo apunta en aprobado.json de la salida. Si se aprueba otra versión, la copia anterior va a la papelera.
+    if (p === '/aprobar' && req.method === 'POST') {
+      const d = await cuerpo(req, 8192);
+      const salidaId = String(d.salidaId || ''), version = String(d.version ?? '');
+      if (!/^[\w-]{10,100}$/.test(salidaId) || !/^v?\d{1,3}$/i.test(version)) return json(res, 400, { ok: false, error: 'Faltan datos.' });
+      const email = cuentaPara(), a = email && await accesoDe(email);
+      if (!a) return json(res, 401, { ok: false, error: 'Google Drive no está conectado (Ajustes del Editor).' });
+      const raiz = leer(F_MOTOR, {}).raiz;
+      if (!raiz) return json(res, 409, { ok: false, error: 'Falta elegir la carpeta raíz «Avania Reels» en Ajustes del Editor.' });
+      const H = { Authorization: 'Bearer ' + a.token }, Q = '&supportsAllDrives=true&includeItemsFromAllDrives=true';
+      const esc = t => String(t).replace(/['\\]/g, '\\$&');
+      const buscar = async (padre, nombre, carpeta = false) => {
+        const q = encodeURIComponent(`'${padre}' in parents and name='${esc(nombre)}' and trashed=false${carpeta ? " and mimeType='application/vnd.google-apps.folder'" : ''}`);
+        return (await (await fetch(`${GAPI}/drive/v3/files?q=${q}&fields=files(id,name)${Q}`, { headers: H })).json().catch(() => ({}))).files?.[0] || null;
+      };
+      const leerJ = async id => { const r = await fetch(`${GAPI}/drive/v3/files/${id}?alt=media&supportsAllDrives=true`, { headers: H }); return r.ok ? r.json().catch(() => null) : null; };
+      const carpeta = async (padre, nombre) => (await buscar(padre, nombre, true))?.id || (await (await fetch(`${GAPI}/drive/v3/files?fields=id&supportsAllDrives=true`, { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify({ name: nombre, mimeType: 'application/vnd.google-apps.folder', parents: [padre] }) })).json()).id;
+      const v = await videoDeVersion(salidaId, version);
+      if (v.error) return json(res, 404, { ok: false, error: v.error === 'sin-version' ? `El pedido no tiene la versión ${version} en Drive.` : 'No encuentro el vídeo de esa versión en Drive.' });
+      // Nombre y cliente: pedido.json de la salida (lo actualiza «Cambiar nombre»), si no estado.json
+      const pj = await buscar(salidaId, 'pedido.json'), ej = await buscar(salidaId, 'estado.json');
+      const info = (pj && await leerJ(pj.id)) || (ej && await leerJ(ej.id)) || {};
+      const limpio = t => String(t || '').replace(/[\\/:*?"<>|]/g, '-').trim().slice(0, 150);
+      const cliente = limpio(info.cliente) || 'Sin cliente', nombre = limpio(info.nombre) || 'Vídeo';
+      // Carpeta «Definitivos»: la de ajustes.json (rutas.definitivos) o «12 Definitivos» dentro de la raíz
+      const aj = await (async () => { const f = await buscar(raiz, 'ajustes.json'); return f ? (await leerJ(f.id)) || {} : {}; })();
+      const r = aj.rutas?.definitivos || {};
+      let defId = r.tipo !== 'local' && r.id;
+      if (!defId) { defId = raiz; for (const parte of String(r.ruta || 'Avania Reels/12 Definitivos').split('/').filter(Boolean).slice(1)) defId = await carpeta(defId, parte); }
+      const cli = await carpeta(defId, cliente);
+      // La copia anterior de este pedido (otra versión aprobada antes) va a la papelera
+      const af = await buscar(salidaId, 'aprobado.json'), antes = af ? await leerJ(af.id) : null;
+      if (antes?.definitivoId) await fetch(`${GAPI}/drive/v3/files/${antes.definitivoId}?supportsAllDrives=true`, { method: 'PATCH', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) }).catch(() => {});
+      const ext = (String(v.archivo || '').match(/\.(\w{2,4})$/) || [, 'mp4'])[1];
+      let final = `${nombre}.${ext}`;
+      if (await buscar(cli, final)) final = `${nombre} (${new Date().toISOString().slice(0, 10)}).${ext}`;
+      const c = await fetch(`${GAPI}/drive/v3/files/${v.id}/copy?supportsAllDrives=true&fields=id,name`, { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify({ name: final, parents: [cli] }) });
+      if (!c.ok) return json(res, 502, { ok: false, error: 'Drive no ha dejado copiar el vídeo a Definitivos. Vuelve a intentarlo.' });
+      const copia = await c.json();
+      const n = Number(version.replace(/^v/i, ''));
+      const ap = { version: n, archivo: v.archivo || null, cuando: new Date().toISOString(), usuario, definitivoId: copia.id, carpetaId: cli, nombre: final, ruta: `${String(r.ruta || 'Avania Reels/12 Definitivos')}/${cliente}/${final}` };
+      const b = 'frontera' + crypto.randomBytes(8).toString('hex');
+      const cuerpoM = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(af ? {} : { name: 'aprobado.json', parents: [salidaId] })}\r\n--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(ap, null, 2)}\r\n--${b}--`;
+      await fetch(af ? `${GAPI}/upload/drive/v3/files/${af.id}?uploadType=multipart&supportsAllDrives=true` : `${GAPI}/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true`, { method: af ? 'PATCH' : 'POST', headers: { ...H, 'Content-Type': 'multipart/related; boundary=' + b }, body: Buffer.from(cuerpoM, 'utf8') }).catch(() => {});
+      return json(res, 200, { ok: true, ...ap });
+    }
     // Correcciones del Revisor → carpeta correcciones/ del pedido en Drive, y aviso al motor
     if (p === '/correcciones' && req.method === 'POST') {
       const d = await cuerpo(req, 3 * 1024 * 1024);

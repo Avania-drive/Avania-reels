@@ -445,6 +445,7 @@ function pintarCabecera() {
   $('#chCliente').textContent = r.cliente;
   $('#titulo').textContent = r.nombre;
   $('#chVersion').textContent = `${r.version} · ${r.formato}`;
+  $('#bAprobar').hidden = !r.pedido;
   $('#chEstilo').textContent = r.estilo ? 'Estilo ' + r.estilo : 'Sin estilo';
   $('#titulo').title = 'Clic para cambiar el nombre: ' + r.nombre;
   document.title = `${r.nombre} · Avania Reels · Revisor`;
@@ -1372,6 +1373,25 @@ function enlazar() {
       await guardarYa();
       location.href = `/editor/#pedido/${encodeURIComponent(ped.salidaId)}`;
     } catch (e) { ct.cerrar(); aviso(e.message + ' · No ha llegado: vuelve a pulsar «Guardar en la carpeta del pedido» (lo ya subido no se repite).', 'error', 9000); } finally { b.disabled = false; }
+  };
+  // Aprobar (8-dic, Pascual): el vídeo de un pedido se da por bueno; el servidor copia esa versión a Drive, en
+  // «12 Definitivos/<cliente>/», y se pasa a la sala del pedido en el Editor (como al guardar correcciones).
+  $('#bAprobar').onclick = async () => {
+    const r = S.rec, ped = r?.pedido; if (!ped) return;
+    const v = String(r.version || '').match(/\d+/)?.[0];
+    if (!v) return aviso('No sé qué versión es este vídeo: revisa los datos del vídeo (chip de la versión).', 'error', 7000);
+    const n = (r.anotaciones || []).length;
+    if (!confirm(`¿Aprobar la versión ${v} de «${r.nombre}»?\n\nSe guarda una copia del vídeo en Drive, en «Definitivos / ${r.cliente}».` + (n ? `\n\nOjo: tienes ${n} corrección(es) marcada(s) que no se envían al aprobar.` : ''))) return;
+    const b = $('#bAprobar'); b.disabled = true;
+    const ct = cartel('Guardando en Definitivos…', `Versión ${v} de «${r.nombre}»`);
+    try {
+      const res = await fetch('/editor/api/aprobar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ salidaId: ped.salidaId, version: v }) });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || 'No se ha podido aprobar.');
+      ct.listo('Aprobada. Abriendo el pedido en el Editor…', 5000);
+      await guardarYa();
+      location.href = `/editor/#pedido/${encodeURIComponent(ped.salidaId)}`;
+    } catch (e) { ct.cerrar(); aviso(e.message, 'error', 9000); } finally { b.disabled = false; }
   };
   $('#expJson').onclick = () => descargar(new Blob([JSON.stringify(datosJson(), null, 2)], { type: 'application/json' }), baseNombre() + '.json');
 

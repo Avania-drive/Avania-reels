@@ -287,7 +287,7 @@ export async function vistaDetalle(caja, id) {
     const dlg = $('#dlg'), form = $('#dlgForm');
     form.innerHTML = `<h2>Cambiar el nombre del pedido</h2>
       <label>Nombre del vídeo<input id="nNombre" maxlength="120" value="${esc(p.nombre)}"></label>
-      <p class="muted peq">Cambia en el tablero, en la ficha del pedido y en el nombre de su carpeta de Drive. Los vídeos ya hechos conservan su nombre; ${enMarcha(S.estados[p.id]) ? 'como el motor está trabajando ahora, las versiones nuevas llevarán el nombre nuevo a partir del siguiente turno.' : 'las versiones nuevas llevarán el nombre nuevo.'}</p>
+      <p class="muted peq">Cambia en el tablero, en la ficha del pedido y en sus carpetas de Drive (salida y brutos, o la del tutorial) y, si ya está aprobado, el vídeo de Definitivos. Los vídeos ya hechos conservan su nombre; ${enMarcha(S.estados[p.id]) ? 'como el motor está trabajando ahora, las versiones nuevas llevarán el nombre nuevo a partir del siguiente turno.' : 'las versiones nuevas llevarán el nombre nuevo.'}</p>
       <div class="dlg-pie"><button value="no" class="btn ghost">Cancelar</button><button type="button" class="btn" id="nGuardar">Guardar</button></div>`;
     const inp = $('#nNombre', form), bt = $('#nGuardar', form);
     inp.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); bt.click(); } };
@@ -303,7 +303,7 @@ export async function vistaDetalle(caja, id) {
   };
   async function renombrar(nuevo) {
     const viejo = p.nombre;
-    const sg = seguimiento({ titulo: `Renombrar «${viejo}» → «${nuevo}»`, pasos: ['Lista de pedidos', 'Ficha del pedido (pedido.json y pedido.md)', 'Carpeta de Drive'] });
+    const sg = seguimiento({ titulo: `Renombrar «${viejo}» → «${nuevo}»`, pasos: ['Lista de pedidos', 'Ficha del pedido (pedido.json y pedido.md)', 'Carpetas de Drive'] });
     try {
       // 1) Índice: es lo que enseñan el tablero y la sala
       const l = await leerIndice(), x = l.find(y => y.id === p.id); if (!x) throw new Error('No encuentro el pedido en la lista.');
@@ -325,16 +325,30 @@ export async function vistaDetalle(caja, id) {
         if (ef) { const d = await D.leerJSON(ef.id); d.nombre = nuevo; await D.guardarArchivo(p.salidaId, 'estado.json', d, 'application/json', ef.id); if (e) e.nombre = nuevo; }
       }
       sg.paso(1, pj ? 'ok' : 'aviso', pj ? '' : 'No he encontrado pedido.json; el nombre ya ha cambiado en la lista');
-      // 3) Carpeta de salida «AAAA-MM-DD Nombre» (los tutoriales tienen su propia carpeta numerada: no se toca)
-      if (p.carpetaTutorial) sg.paso(2, 'ok', 'Tutorial: su carpeta numerada no cambia');
+      // 3) Carpetas de Drive (8-dic, Pascual: «si cambiamos el nombre del pedido, cambia también las carpetas»): salida
+      // «AAAA-MM-DD Nombre», brutos (misma fecha), tutorial «NN Nombre» y, si ya está aprobado, el vídeo de Definitivos.
+      // La carpeta del pedido en «02 Pedidos» lleva el código del pedido (el motor la busca por él): esa no cambia.
+      const limpio = t => t.replace(/[\\/:*?"<>|]/g, '-').trim();
+      const hechas = [], fallos = [];
+      const cambiar = async (id, que, nombreDe) => {
+        if (!id) return;
+        try { const inf = await D.info(id); if (!inf || inf.trashed) return; const n = nombreDe(inf.name); if (n && inf.name !== n) await D.renombrar(id, n); hechas.push(que); }
+        catch { fallos.push(que); }
+      };
+      const conFecha = viejoNombre => `${(viejoNombre.match(/^\d{4}-\d{2}-\d{2}/) || [''])[0]} ${limpio(nuevo)}`.trim();
+      if (p.carpetaTutorial) await cambiar(p.carpetaTutorial, 'tutorial', v => `${(v.match(/^\d{2,3} /) || [''])[0]}${limpio(nuevo)}`);
       else {
-        try {
-          const inf = await D.info(p.salidaId), fecha = (inf?.name || '').match(/^\d{4}-\d{2}-\d{2}/)?.[0];
-          const nombreCarpeta = `${fecha ? fecha + ' ' : ''}${nuevo.replace(/[\\/:*?"<>|]/g, '-')}`;
-          if (inf && inf.name !== nombreCarpeta) await D.renombrar(p.salidaId, nombreCarpeta);
-          sg.paso(2, 'ok', nombreCarpeta);
-        } catch { sg.paso(2, 'aviso', 'No he podido renombrar la carpeta; no pasa nada'); }
+        await cambiar(p.salidaId, 'salida', conFecha);
+        await cambiar(pj?.rutas?.brutosCarpetaId, 'brutos', conFecha);
       }
+      try {
+        const af = await D.hijo(p.salidaId, 'aprobado.json').catch(() => null);
+        if (af) {
+          const ap = await D.leerJSON(af.id), ext = (ap.nombre?.match(/\.\w{2,4}$/) || ['.mp4'])[0];
+          if (ap.definitivoId) { await D.renombrar(ap.definitivoId, limpio(nuevo) + ext); ap.ruta = ap.ruta?.replace(/[^/]*$/, limpio(nuevo) + ext); ap.nombre = limpio(nuevo) + ext; await D.guardarArchivo(p.salidaId, 'aprobado.json', ap, 'application/json', af.id); hechas.push('vídeo en Definitivos'); }
+        }
+      } catch { fallos.push('vídeo en Definitivos'); }
+      sg.paso(2, fallos.length ? 'aviso' : 'ok', fallos.length ? `No he podido renombrar: ${fallos.join(', ')}` : hechas.length ? `Renombradas: ${hechas.join(', ')}` : '');
       sg.terminar('ok', `Ahora se llama «${nuevo}».`);
     } catch (er) { sg.terminar('mal', er.message); throw er; }
   }
@@ -669,13 +683,35 @@ export async function vistaDetalle(caja, id) {
       $('#tuTurno').innerHTML = `<section class="col ed-card turno hecho"><b>${gen ? '✓ Generando la versión nueva' : decision === 'aprobado' ? '✓ Aprobado' : '✓ Cambios enviados'}</b> <span class="muted">Esperando al motor…</span></section>`;
     } catch (e) { sg.terminar('mal', e.message); fallo(e); $$('#tuTurno button').forEach(b => b.disabled = false); }
   }
+  // Aprobar (8-dic, Pascual): la versión aprobada se copia a «12 Definitivos/<cliente>/» (lo hace el servidor) y queda en
+  // aprobado.json de la salida. Se lee una vez al abrir la sala y después de aprobar.
+  let aprobado;   // undefined = sin leer; null = sin aprobar
+  const leerAprobado = async () => { try { const f = await D.hijo(p.salidaId, 'aprobado.json'); aprobado = f ? await D.leerJSON(f.id) : null; } catch { aprobado = aprobado ?? null; } };
+  async function aprobar(v, btn) {
+    const otra = aprobado && Number(aprobado.version) !== Number(v);
+    if (!confirm(`¿Aprobar la versión ${v} de «${p.nombre}»?\n\nSe guarda una copia del vídeo en Drive, en «Definitivos / ${p.cliente}».${otra ? `\n\nLa copia de la versión ${aprobado.version}, aprobada antes, va a la papelera.` : ''}`)) return;
+    await ocupado(btn, 'Guardando en Definitivos…', async () => {
+      const r = await fetch('/editor/api/aprobar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ salidaId: p.salidaId, version: v }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) return aviso(d.error || 'No se ha podido aprobar.', 'error', 8000);
+      aprobado = d; aviso(`Aprobada la versión ${v}. Guardada en Definitivos.`, 'ok', 6000);
+      pintarVersiones(S.estados[p.id] || {});
+    });
+  }
   async function pintarVersiones(e) {
     const caja = $('#versiones'), vs = e.versiones || [];
     caja.hidden = !vs.length; if (!vs.length) return;
+    if (aprobado === undefined) await leerAprobado();
     const filas = await Promise.all(vs.map(async v => ({ ...v, id: await idDe(v) })));
-    caja.innerHTML = `<h2>Versiones</h2>${filas.map(v => `<div class="version"><b>v${esc(v.v)}</b><span class="muted">${esc(v.archivo || '')}</span>
+    const ultima = Math.max(...vs.map(v => Number(v.v) || 0)), apV = aprobado ? Number(aprobado.version) : null;
+    const donde = aprobado ? 'Definitivos / ' + esc(p.cliente) + ' / ' + esc(aprobado.nombre || '') : '';
+    caja.innerHTML = `<h2>Versiones</h2>
+      ${aprobado ? `<div class="aprobado-ok"><b>✓ Aprobada la versión ${esc(aprobado.version)}</b><span class="muted">Guardada en «${donde}» · ${new Date(aprobado.cuando).toLocaleString('es-ES')}</span>${aprobado.carpetaId ? `<a class="btn ghost peq" target="_blank" rel="noopener" href="https://drive.google.com/drive/folders/${encodeURIComponent(aprobado.carpetaId)}">Abrir en Drive</a>` : ''}</div>` : ''}
+      ${filas.map(v => `<div class="version"><b>v${esc(v.v)}</b><span class="muted">${esc(v.archivo || '')}</span>
       ${v.id ? `<a class="btn" href="/?drive=${encodeURIComponent(v.id)}&pedido=${encodeURIComponent(p.salidaId)}&cliente=${encodeURIComponent(p.cliente)}&nombre=${encodeURIComponent(p.nombre)}&version=${encodeURIComponent(v.v)}&estilo=${encodeURIComponent(p.estilo || '')}">Abrir en el Revisor</a>
-      <a class="btn ghost" href="${medio(v.id)}" target="_blank" rel="noopener">Ver</a>` : '<span class="muted">sincronizando…</span>'}</div>`).join('')}`;
+      <a class="btn ghost" href="${medio(v.id)}" target="_blank" rel="noopener">Ver</a>
+      ${Number(v.v) === apV ? '<span class="v-aprobada">✓ Aprobada</span>' : `<button type="button" class="btn${Number(v.v) === ultima ? '' : ' ghost'}" data-aprobar="${esc(v.v)}" title="Aprobar esta versión y guardarla en Drive, en Definitivos">✓ Aprobar</button>`}` : '<span class="muted">sincronizando…</span>'}</div>`).join('')}`;
+    $$('[data-aprobar]', caja).forEach(b => b.onclick = () => aprobar(b.dataset.aprobar, b));
   }
   // La última vez que se abrió esta sala (7-dic): se pinta al momento y luego se lee Drive
   const guardada = cache.leer().salas?.[p.id];

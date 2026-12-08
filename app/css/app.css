@@ -319,7 +319,7 @@ body.arrastrando #app.vacio #main::after { content: "Suelta el vídeo aquí"; po
 
 /* Pantalla completa: solo vídeo, controles y el panel de marcar */
 body.fs #sidebar, body.fs .top { display: none !important; }
-body.fs .card-head .ficha, body.fs #bGenerar { visibility: hidden; }
+body.fs .card-head .ficha, body.fs #bGenerar, body.fs #bAprobar { visibility: hidden; }
 body.fs #app { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "main"; }
 body.fs #main { grid-template-columns: minmax(0, 1fr); padding: 0; gap: 0; }
 body.fs #side { display: none; }
@@ -435,3 +435,5 @@ html.side-min .apps a { font-size: 10px; padding: 4px 0; }
 .adj-ops .borrar { color: #d50037; }
 .item .adj-res { font-size: 12px; color: var(--muted); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 640px) { .adj-lista li { grid-template-columns: auto 1fr auto; } .adj-t { display: none; } }
+/* Móvil (8-dic): con «✓ Aprobar» no caben título y botones en una línea; el título va arriba entero */
+@media (max-width: 640px) { .card-head .ficha { flex-basis: 100%; } .card-head #bAprobar { margin-left: auto; } }

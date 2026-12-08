@@ -77,8 +77,14 @@ vídeo y la web enseña la «sala de edición» (10 puestos; el 10, «Actualizar
   crea un pedido por bruto con `crearPedido()`. «Procesar: No» = `estado.json` «En espera» sin aviso; el interruptor del
   tablero y «Procesar ahora» de la sala usan `procesarPedido()` (`pedidos.js`); apagar = `/editor/api/retirar`. El motor
   (`revisarPendientes`) no coge los «En espera».
-- **Cambiar nombre** (7-dic): `renombrar()` en la sala (`pedidos.js`): índice, `pedido.json` ×2, `pedido.md`, carpeta de salida
-  (con su fecha) y `estado.json` solo con el motor parado. El id del pedido no cambia nunca.
+- **Cambiar nombre** (7-dic; carpetas 8-dic): `renombrar()` en la sala (`pedidos.js`): índice, `pedido.json` ×2, `pedido.md`,
+  `estado.json` solo con el motor parado y, en Drive, carpeta de salida y de brutos (con su fecha) o la del tutorial («NN …»)
+  y el vídeo de Definitivos si está aprobado. El id del pedido no cambia nunca, ni su carpeta de «02 Pedidos» (el motor la busca por él).
+- **Aprobar** (8-dic): botón «✓ Aprobar» en cada versión de la sala y en el Revisor (junto a «Generar correcciones», solo con
+  vídeos de un pedido) → `POST /editor/api/aprobar` (`server.mjs`): copia dentro de Drive la versión a
+  `12 Definitivos/<cliente>/<nombre>.mp4` (ruta `definitivos` de Ajustes) y escribe `aprobado.json` en la salida; aprobar otra
+  versión manda la copia anterior a la papelera. El Revisor, al aprobar o al guardar correcciones, pasa a la sala
+  `/editor/#pedido/<salidaId>` (la sala acepta id o carpeta de salida); ya no abre el panel de seguimiento.
 - **Velocidad** (7-dic): caché del navegador `cache` (`estado.js`, `editor-cache-v1`): raíz, ajustes, índice, estados
   resumidos (`_resumen`), ids por ruta de salida y últimas salas. Pintar primero con la caché y refrescar por detrás; toda
   vista nueva que lea Drive debería hacer lo mismo. El estado se considera igual si no cambia `modifiedTime` de Drive.

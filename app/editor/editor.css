@@ -521,3 +521,10 @@ html.ed-sencillo .icono3d *, html.ed-sencillo .mIC2 > span { animation: none !im
 .aj-plegable > summary .aj-resumen { margin-left: auto; }
 .aj-plegable[open] > summary .ar-flecha { transform: rotate(45deg); }
 .aj-plegable:not([open]) { gap: 0; }
+
+/* Aprobar una versión (8-dic) */
+.version { flex-wrap: wrap; }
+.aprobado-ok { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 12px; margin: 4px 0 8px;
+  border-radius: 10px; background: color-mix(in srgb, var(--ok, #16a34a) 12%, transparent); border: 1px solid color-mix(in srgb, var(--ok, #16a34a) 35%, transparent); }
+.aprobado-ok b { color: var(--ok, #16a34a); }
+.v-aprobada { font-weight: 600; color: var(--ok, #16a34a); padding: 0 6px; }

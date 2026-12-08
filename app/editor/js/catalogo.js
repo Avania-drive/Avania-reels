@@ -16,6 +16,7 @@ export const RUTAS = [
   { k: 'luts', nombre: 'LUTs', para: 'Tablas de color de cámara (p. ej., DJI D-Log a Rec.709)', def: 'Avania Reels/09 LUTs' },
   { k: 'salidas', nombre: 'Salidas', para: 'Todo lo que genera el motor', def: 'Avania Reels/10 Salidas' },
   { k: 'tutoriales', nombre: 'Tutoriales', para: 'Una carpeta por tutorial (estilo R11), por cliente: brutos, capturas y salida', def: 'Avania Reels/11 Tutoriales' },
+  { k: 'definitivos', nombre: 'Definitivos', para: 'Los vídeos aprobados, por cliente (botón «Aprobar»)', def: 'Avania Reels/12 Definitivos' },
 ];
 
 // ───────── Pedido ─────────

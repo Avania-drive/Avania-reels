@@ -421,3 +421,16 @@
   el puesto 10. La sala acepta también la carpeta de salida como identificador del pedido (`vistaDetalle` en `pedidos.js`).
 - Si falla, se queda en el Revisor con el error abajo. Si el pedido está cancelado, avisa y no cambia de pantalla.
 - Probado en Chromium 1360 y 390 (7/7 en cada ancho; sin Drive en la prueba, la sala con datos reales falta verla).
+
+## 8-dic-2026 · Cambiar nombre renombra las carpetas y botón «✓ Aprobar» → Definitivos
+- Pascual: al cambiar el nombre del pedido deben cambiar también las carpetas de Drive. Ahora cambian la carpeta de salida y
+  la de brutos (conservando la fecha), la del tutorial («NN nombre») y, si ya está aprobado, el vídeo de Definitivos. La
+  carpeta de «02 Pedidos» lleva el código del pedido y no cambia (el motor la busca por él). El seguimiento dice qué se ha renombrado.
+- Pascual: botón para aprobar el vídeo terminado y guardarlo en Drive, en definitivos. «✓ Aprobar» en cada versión de la sala
+  y en el Revisor, al lado de «Generar correcciones» (solo si el vídeo viene de un pedido). Pide confirmación (en el Revisor avisa
+  si hay correcciones marcadas, que no se envían), copia el vídeo dentro de Drive a «Avania Reels/12 Definitivos/<cliente>/<nombre>.mp4»
+  y lo apunta en `aprobado.json` de la salida. La sala enseña «✓ Aprobada la versión N» con enlace a la carpeta. Aprobar otra
+  versión deja una sola copia (la anterior, a la papelera). Ruta nueva «Definitivos» en Ajustes › Carpetas.
+- Revisor en móvil: el título va arriba y los botones debajo (con «✓ Aprobar» no cabían).
+- Probado en Chromium 1360 y 390 con Drive de mentira y una copia del servidor (25/25) y la prueba de guardar correcciones (14/14).
+  Falta probarlo contra el Drive de verdad.
