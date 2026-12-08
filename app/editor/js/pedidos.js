@@ -266,8 +266,10 @@ export async function vistaPedidos(caja) {
 export async function vistaDetalle(caja, id) {
   if (avisoSinDrive(caja, 'ver el pedido')) return;
   if (!S.pedidos.length) { const c = cache.leer(); S.pedidos = c.raiz === S.raiz && Array.isArray(c.indice) ? c.indice : []; }
-  if (!S.pedidos.some(x => x.id === id)) S.pedidos = await leerIndice();
-  const p = S.pedidos.find(x => x.id === id);
+  // id del pedido o, desde el Revisor (8-dic), su carpeta de salida
+  const es = x => x.id === id || x.salidaId === id;
+  if (!S.pedidos.some(es)) S.pedidos = await leerIndice();
+  const p = S.pedidos.find(es);
   if (!p) { caja.innerHTML = '<div class="empty"><b>No encuentro ese pedido</b><a href="#pedidos">Volver a pedidos</a></div>'; return; }
   let celebrado = false, ultimaEspera = null, reloj = null;
   caja.innerHTML = `

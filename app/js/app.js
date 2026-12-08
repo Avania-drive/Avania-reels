@@ -3,7 +3,7 @@ import * as db from './db.js';
 import { TIPOS, tipo, PRIORIDADES, ACCIONES, accion, GENERALES, FORMATOS, CLIENTES_INICIO, etiquetaLib } from './catalogo.js';
 import { analizar, ondaMp4, ondaSimple } from './onda.js';
 import * as nube from './nube.js';
-import { seguimiento, reanudar } from './seguimiento.js';
+import { reanudar } from './seguimiento.js';
 
 const app = $('#app');
 const v = $('#v');
@@ -1341,11 +1341,9 @@ function enlazar() {
   $('#expPedido').onclick = async () => {
     const b = $('#expPedido'); b.disabled = true;
     const ped = S.rec.pedido, n = (S.rec.anotaciones || []).length;
-    // Seguimiento a la vista (6-dic): guardar en Drive → aviso al motor → lo recoge → aplicando → listo para «Generar»
+    // 8-dic (Pascual): sin panel de seguimiento ni avisos de más. Un solo aviso en el centro mientras se guarda y,
+    // con todo en Drive, se pasa a la sala del pedido en el Editor, que enseña por dónde va el motor.
     const adjs = (S.rec.anotaciones || []).flatMap(a => (a.archivos || []).filter(x => !x.drive).map(x => ({ a, x })));
-    const sg = seguimiento({ titulo: `Revisión de «${S.rec.nombre}»`, pasos: [...(adjs.length ? [`Subir ${adjs.length} archivo(s) para insertar`] : []), `Guardar ${n} corrección(es) en la carpeta del pedido`], enlace: null });
-    const pc = adjs.length ? 1 : 0;
-    // 7-dic (Pascual): al pulsar, se cierra el modal y sale en el centro «Guardando en la carpeta»
     $('#dlgExport').close();
     const ct = cartel('Guardando en la carpeta…', adjs.length ? `Subiendo ${adjs.length} archivo(s) para insertar` : `${n} corrección(es) de «${S.rec.nombre}»`);
     try {
@@ -1355,14 +1353,13 @@ function enlazar() {
           const b = await db.get('adjuntos', x.id);
           if (!b?.blob) throw new Error(`«${x.nombre}» no está en este ordenador (se añadió en otro). Ábrelo allí para enviarlo, o quítalo y vuelve a añadirlo.`);
           const i = orden.indexOf(a), k = a.archivos.indexOf(x), nombre = nombreAdjunto(a, i, k, x);
-          sg.paso(0, 'va', `${j + 1} de ${adjs.length}: ${x.nombre}`);
           ct.detalle(`Subiendo archivo ${j + 1} de ${adjs.length}: ${x.nombre}`);
           const ra = await fetch(`/editor/api/correcciones/archivo?salidaId=${encodeURIComponent(ped.salidaId)}&nombre=${encodeURIComponent(nombre)}`, { method: 'POST', headers: { 'Content-Type': b.blob.type || 'application/octet-stream' }, body: b.blob });
           const da = await ra.json().catch(() => ({}));
           if (!ra.ok) throw new Error(da.error || `No he podido subir «${x.nombre}».`);
           x.drive = { id: da.id, nombre: da.nombre || nombre };
         }
-        guardar(); sg.paso(0, 'ok', 'En «correcciones» de la carpeta de salida');
+        guardar();
         $('#expTexto').value = generarMd();
         ct.detalle(`${n} corrección(es) de «${S.rec.nombre}»`);
       }
@@ -1370,12 +1367,11 @@ function enlazar() {
         body: JSON.stringify({ salidaId: ped.salidaId, pedido: ped.nombre, nombre: baseNombre(), md: $('#expTexto').value, json: datosJson() }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || 'No se han podido guardar en Drive.');
-      sg.paso(pc, 'ok', 'En «correcciones» de la carpeta de salida');
-      if (d.cancelado) ct.cerrar(); else ct.listo('Guardado en la carpeta del pedido');
-      if (d.cancelado) { sg.terminar('mal', 'Guardadas, pero el pedido está cancelado: el motor no las aplicará. Para retomarlo, «Duplicar pedido» en el Editor.'); return; }
-      sg.seguirMotor({ pedido: ped.nombre, salidaId: ped.salidaId, aviso: d.aviso, tipo: 'correcciones' });
-      aviso('Revisión enviada. Arriba a la derecha ves cómo va.', 'ok', 5000);
-    } catch (e) { ct.cerrar(); sg.terminar('mal', e.message + ' · No ha llegado: vuelve a pulsar «Guardar en la carpeta del pedido» (lo ya subido no se repite).'); aviso(e.message, 'error', 8000); } finally { b.disabled = false; }
+      if (d.cancelado) { ct.cerrar(); aviso('Guardadas, pero el pedido está cancelado: el motor no las aplicará. Para retomarlo, «Duplicar pedido» en el Editor.', 'error', 9000); return; }
+      ct.listo('Guardado. Abriendo el pedido en el Editor…', 5000);
+      await guardarYa();
+      location.href = `/editor/#pedido/${encodeURIComponent(ped.salidaId)}`;
+    } catch (e) { ct.cerrar(); aviso(e.message + ' · No ha llegado: vuelve a pulsar «Guardar en la carpeta del pedido» (lo ya subido no se repite).', 'error', 9000); } finally { b.disabled = false; }
   };
   $('#expJson').onclick = () => descargar(new Blob([JSON.stringify(datosJson(), null, 2)], { type: 'application/json' }), baseNombre() + '.json');
 

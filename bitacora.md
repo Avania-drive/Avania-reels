@@ -412,3 +412,12 @@
 - Editor: la opción se llama «No tocar (color como se grabó)»; los borradores y plantillas con el texto antiguo se pasan solos.
 - Probado: recorrido completo del motor con Drive simulado y un HLG vertical de prueba (bruto 1080×1920 BT.709, original
   intacto, no se repite en los turnos siguientes) y la opción en Chromium 1360 y 390. Falta probarlo con un vídeo real de iPhone.
+
+## 8-dic-2026 · Al guardar las correcciones, se pasa a la sala del pedido
+- Pascual: al «Guardar en la carpeta del pedido» salían dos avisos de más (el panel de seguimiento y el aviso de abajo)
+  además del del centro; mejor cambiar de pantalla al Editor para ver por dónde va.
+- Ahora solo sale el aviso del centro («Guardando en la carpeta…», con los archivos para insertar si los hay). Al terminar
+  dice «Guardado. Abriendo el pedido en el Editor…» y abre `/editor/#pedido/<carpeta de salida>`: la sala enseña la cola y
+  el puesto 10. La sala acepta también la carpeta de salida como identificador del pedido (`vistaDetalle` en `pedidos.js`).
+- Si falla, se queda en el Revisor con el error abajo. Si el pedido está cancelado, avisa y no cambia de pantalla.
+- Probado en Chromium 1360 y 390 (7/7 en cada ancho; sin Drive en la prueba, la sala con datos reales falta verla).
