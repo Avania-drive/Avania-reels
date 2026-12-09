@@ -27,7 +27,7 @@ export const CTAS = ['Comenta una palabra', 'Enlace en la bio', 'Más informaci�
 export const OPCIONES = {
   densidad: { titulo: 'Densidad de animaciones', valores: ['Pocas', 'Medias', 'Muchas'], def: 'Medias' },
   // 7-dic: el HDR del iPhone lo pasa siempre a color normal el motor (antes «No tocar» lo dejaba sin convertir: colores raros)
-  color: { titulo: 'Color de la imagen', valores: ['No tocar (color como se grabó)', 'Aplicar LUT', 'Corrección ligera', 'Look de película'], def: 'No tocar (color como se grabó)', antiguos: { 'No tocar (conservar el HDR del móvil)': 'No tocar (color como se grabó)' } },
+  color: { titulo: 'Color de la imagen', valores: ['No tocar (color como se grabó)', 'Aplicar LUT', 'Corrección ligera', 'Imagen plana (log), cámara desconocida', 'Look de película'], def: 'No tocar (color como se grabó)', antiguos: { 'No tocar (conservar el HDR del móvil)': 'No tocar (color como se grabó)' } },
   subtitulos: { titulo: 'Subtítulos', valores: ['Sí', 'No'], def: 'Sí' },
   muestra: { titulo: 'Muestra antes del vídeo completo', valores: ['Sí', 'No'], def: 'Sí' },
   paradas: { titulo: 'Paradas para aprobar', valores: ['Con paradas', 'Automático'], def: 'Con paradas' },

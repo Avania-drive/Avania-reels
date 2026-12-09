@@ -42,7 +42,7 @@ const FILAS = [
   { k: 'musica', que: 'Música y sonido', menu: 'musica', rehace: ['sonido'],
     txt: f => f.musica.sin ? 'Sin música' : `${sinExt(f.musica.pista) || '—'} · desde el segundo ${f.musica.desde} · nivel ${f.musica.nivel} · efectos: ${f.musica.efectos}${f.musica.tipos.length ? ' (' + f.musica.tipos.join(', ') + ')' : ''}` },
   { k: 'densidad', que: 'Animaciones', rehace: ['graficos'], txt: f => f.densidad },
-  { k: 'color', que: 'Color de la imagen', rehace: ['color'], txt: f => f.color.imagen === 'Aplicar LUT' ? `Aplicar LUT · ${f.color.lutNombre ? sinExt(f.color.lutNombre) : 'automático (D-Log → DJI)'}` : f.color.imagen === 'Look de película' ? `Look de película · ${f.color.lookNombre || 'sin elegir'}` : f.color.imagen },
+  { k: 'color', que: 'Color de la imagen', rehace: ['color'], txt: f => f.color.imagen === 'Aplicar LUT' ? `Aplicar LUT · ${f.color.lutNombre ? sinExt(f.color.lutNombre) : 'automático (el de la cámara)'}` : f.color.imagen === 'Look de película' ? `Look de película · ${f.color.lookNombre || 'sin elegir'}` : f.color.imagen },
   { k: 'subtitulos', que: 'Subtítulos', rehace: ['subtitulos'], txt: f => f.subtitulos ? 'Sí' : 'No' },
 ];
 const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);

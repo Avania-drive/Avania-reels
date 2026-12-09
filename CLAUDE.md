@@ -126,6 +126,10 @@ vídeo y la web enseña la «sala de edición» (10 puestos; el 10, «Actualizar
   BT.709, tonemap mobius) y H.264 crf 16, audio copiado. En el servidor, a la vez, a 1080 por el lado corto (4K 60 fps: ~4 min
   por minuto de vídeo); en los Mac, a su tamaño. Una sola vez por bruto: `color-brutos.json` en la carpeta del pedido (fuera
   de `brutos/`). El original sigue en Drive. Sin `zscale` en el ffmpeg del equipo, el pedido para con un error que lo explica.
+- **Cámara de cada bruto** (9-dic): antes de `colorNormal()`, `camarasBrutos()` (`camaraDe()`: etiquetas, textos del archivo y
+  planitud con `signalstats`) → `camara-brutos.json` del pedido `{ marca, modelo, perfil, plano, medida, lut }`; tras la
+  biblioteca, `lutsDeCamara()` pone en `lut` el LUT de cámara de «09 LUTs» (`lutDeCamara()`); resumen en el dato del puesto 1.
+  Opción del Editor «Imagen plana (log), cámara desconocida» (`PLANA` en `pedido.js`): corrección fuerte a ojo si no hay LUT.
   La opción del Editor ahora es «No tocar (color como se grabó)» (la antigua «…conservar el HDR del móvil» se traduce sola).
 - Órdenes: `avania-reels-motor estado | pausar | seguir | procesar | tiempos`. `tiempos` = mediciones de cada turno
   (bajada, biblioteca, Claude y cada puesto, subidas; por equipo), también al final de cada línea del registro y en

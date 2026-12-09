@@ -129,6 +129,88 @@ function hdrDe(f) {
   } catch { return null; }
 }
 function duracionDe(f) { try { return +execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f], { timeout: 60e3, encoding: 'utf8' }) || 0; } catch { return 0; } }
+
+// ── Cámara y perfil plano (log) de cada bruto (9-dic, Pascual: «que lea marca, modelo y perfil al recibirlo») ──
+// Tres pistas, de más a menos fiable: etiquetas del contenedor (ffprobe), textos dentro del archivo (las cámaras escriben
+// marca, modelo y a veces el perfil en cajas propias: DJI, el XML de Sony con «s-log3», Apple con «Apple Log»…) y, si nada
+// lo dice, la imagen: un log se ve lavado. Medido el 9-dic (signalstats a 360 px; luma 0–255): D-Log de Paula, luma de 112
+// a 158 (rango 46) y saturación 2,1; tras el LUT de DJI, rango 64 y 4,8; una foto normal, 141 y 13; un fotograma oscuro de
+// película, 83 y 7,6. Se lee ANTES de pasar los HDR a SDR (la conversión pierde las etiquetas).
+const MARCAS = [
+  ['DJI', /\bDJI\b|\bOsmo\b|\bMavic\b|\bAvata\b|\bRonin\b/i], ['Sony', /\bSony\b|\bILCE-\w+|\bZV-E\w*/i], ['Canon', /\bCanon\b/i],
+  ['Panasonic', /Panasonic|\bLUMIX\b/i], ['Fujifilm', /FUJIFILM/i], ['Nikon', /\bNIKON\b/i], ['Apple', /\bApple\b|\biPhone\b/i],
+  ['Samsung', /\bsamsung\b/i], ['GoPro', /GoPro/i], ['Insta360', /Insta360/i], ['Blackmagic', /Blackmagic/i],
+  ['Google', /\bGoogle\b.{0,20}Pixel|\bPixel \d/i], ['Xiaomi', /Xiaomi|Redmi/i], ['Huawei', /HUAWEI/i], ['Leica', /\bLeica\b/i],
+];
+const PERFILES = [
+  ['D-Log M', /\bD-?Log[ _-]?M\b/i], ['D-Log', /\bD-?Log\b|\bDLog\b/i], ['S-Log3', /S-?Log ?3/i], ['S-Log2', /S-?Log ?2/i],
+  ['C-Log3', /C-?Log ?3/i], ['C-Log2', /C-?Log ?2/i], ['C-Log', /\bC-?Log\b/i], ['V-Log', /\bV-?Log/i], ['F-Log2', /F-?Log ?2/i],
+  ['F-Log', /\bF-?Log\b/i], ['N-Log', /\bN-?Log\b/i], ['Apple Log', /Apple ?Log/i], ['GP-Log', /\bGP-?Log\b/i],
+  ['Samsung Log', /Samsung ?Log/i], ['Blackmagic Film', /Blackmagic ?Film|BMD ?Film/i],
+];
+const MARCA_DE_PERFIL = { 'D-Log M': 'DJI', 'D-Log': 'DJI', 'S-Log3': 'Sony', 'S-Log2': 'Sony', 'C-Log3': 'Canon', 'C-Log2': 'Canon', 'C-Log': 'Canon', 'V-Log': 'Panasonic', 'F-Log2': 'Fujifilm', 'F-Log': 'Fujifilm', 'N-Log': 'Nikon', 'Apple Log': 'Apple', 'GP-Log': 'GoPro', 'Samsung Log': 'Samsung', 'Blackmagic Film': 'Blackmagic' };
+function textosDe(f) {   // trozos legibles de los primeros y últimos 8 MB (las cajas de metadatos van al principio o al final)
+  const N = 8 * 1024 * 1024, fd = fs.openSync(f, 'r'), out = [];
+  try {
+    const tam = fs.fstatSync(fd).size;
+    for (const [desde, largo] of tam > 2 * N ? [[0, N], [tam - N, N]] : [[0, tam]]) {
+      const b = Buffer.alloc(largo); fs.readSync(fd, b, 0, largo, desde);
+      out.push(...(b.toString('latin1').match(/[\x20-\x7e]{4,}/g) || []));
+    }
+  } finally { fs.closeSync(fd); }
+  return out.join('\n');
+}
+function planoDe(f) {   // 5 fotogramas repartidos → { rango de luma, saturación media, plano: sí/quizá/no }
+  const dur = duracionDe(f) || 10, ys = [], ss = [];
+  for (const p of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+    try {
+      const t = execFileSync('ffmpeg', ['-hide_banner', '-nostats', '-ss', (dur * p).toFixed(2), '-i', f, '-frames:v', '1', '-vf', 'scale=360:-2,signalstats,metadata=print:file=-', '-an', '-f', 'null', '-'], { timeout: 60e3, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+      const v = k => +(t.match(new RegExp(`signalstats\\.${k}=([\\d.]+)`)) || [])[1];
+      if (Number.isFinite(v('YHIGH'))) { ys.push(v('YHIGH') - v('YLOW')); ss.push(v('SATAVG')); }
+    } catch { }
+  }
+  if (!ys.length) return null;
+  const med = a => a.reduce((x, y) => x + y, 0) / a.length, rango = Math.round(med(ys)), sat = +med(ss).toFixed(1);
+  return { rango, sat, plano: rango < 75 && sat < 4 ? 'sí' : rango < 95 && sat < 6 ? 'quizá' : 'no' };
+}
+function camaraDe(f) {
+  let tags = {}, transfer = '';
+  try {
+    const o = JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format_tags:stream_tags:stream=color_transfer', '-of', 'json', f], { timeout: 60e3, encoding: 'utf8' }));
+    for (const x of [o.format?.tags, ...(o.streams || []).map(s => s.tags)]) Object.assign(tags, x || {});
+    transfer = o.streams?.find(s => s.color_transfer)?.color_transfer || '';
+  } catch { }
+  const t = k => Object.entries(tags).find(([n]) => n.toLowerCase().endsWith(k))?.[1] || '';
+  let marca = t('.make') || t('manufacturer') || t('make') || '', modelo = t('.model') || t('model') || '';
+  let texto = ''; try { texto = textosDe(f); } catch { }
+  const todo = `${marca}\n${modelo}\n${Object.values(tags).join('\n')}\n${texto}`;
+  const perfil = (PERFILES.find(([, r]) => r.test(todo)) || [])[0] || null;
+  const nm = MARCAS.find(([, r]) => r.test(`${marca} ${modelo}`)) || MARCAS.find(([, r]) => r.test(todo));
+  marca = nm ? nm[0] : (perfil ? MARCA_DE_PERFIL[perfil] : '');
+  if (!modelo && nm?.[0] === 'DJI') modelo = (todo.match(/\b(Osmo (?:Pocket|Action|360)[ \w]{0,6}?|Mavic[ \w]{0,10}?|Mini \d(?: Pro)?|Air \d\w?|Avata ?\d?)\b/i) || [])[1] || '';
+  if (!modelo && nm?.[0] === 'Sony') modelo = (todo.match(/\b(ILCE-\w+|ZV-E\w+|FX\d+|ILME-\w+)\b/) || [])[1] || '';
+  modelo = modelo.trim().slice(0, 40);
+  const hdr = /arib-std-b67|smpte2084/.test(transfer);
+  const imagen = hdr ? null : planoDe(f);   // los HDR del móvil son otro caso (se pasan a SDR); no se miden aquí
+  return { marca: marca || null, modelo: modelo || null, perfil, plano: perfil ? 'sí' : imagen?.plano || 'no', medida: imagen ? { rango: imagen.rango, sat: imagen.sat } : null };
+}
+// LUT de cámara de «09 LUTs» para ese bruto: un LUT es «de cámara» si su nombre dice un perfil log (o «Log … to Rec.709»);
+// los de aspecto (Fuji ETERNA, Kodak 2393…) no cuentan aunque digan «Fuji». Gana el que coincide en perfil y modelo.
+function lutDeCamara(c, luts) {
+  if (!c || c.plano === 'no' || !c.marca) return null;
+  const n = s => (s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const deCam = luts.filter(l => PERFILES.some(([, r]) => r.test(l)) || /log.*(rec ?\.?709|709)/i.test(l));
+  const marcaRe = (MARCAS.find(([m]) => m === c.marca) || [])[1];
+  const puntos = l => {
+    const lp = (PERFILES.find(([, r]) => r.test(l)) || [])[0];
+    if (!(marcaRe?.test(l) || (lp && MARCA_DE_PERFIL[lp] === c.marca))) return -1;
+    let p = 1;
+    if (c.perfil && lp === c.perfil) p += 4; else if (c.perfil && lp && lp !== c.perfil) p -= 2;
+    if (c.modelo && n(c.modelo).split(' ').filter(w => w.length > 2).every(w => n(l).includes(w))) p += 2;
+    return p;
+  };
+  return deCam.map(l => [l, puntos(l)]).filter(([, p]) => p > 0).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+}
 let _filtrosHDR = null;
 function filtrosHDR() {
   if (_filtrosHDR === null) { try { const t = execFileSync('ffmpeg', ['-hide_banner', '-filters'], { encoding: 'utf8', timeout: 30e3 }); _filtrosHDR = /\szscale\s/.test(t) && /\stonemap\s/.test(t); } catch { _filtrosHDR = false; } }
@@ -409,12 +491,14 @@ async function atenderAviso(av) {
   if (av.tipo === 'estilo') { W.prepararEstilo(est); await W.sincronizar(true); }
 
   await fase('brutos', () => W.bajarBrutos(av.tipo === 'pedido')); parar();
+  await fase('camara', () => W.camarasBrutos()); parar();
   await fase('color', () => W.colorNormal(av.tipo === 'pedido')); parar();
   await fase('biblioteca', () => W.bajarBiblioteca()); parar();
+  try { W.lutsDeCamara(); } catch (e) { log('  Cámara: no he podido elegir el LUT: ' + e.message); }
   const e2 = W.estado();
   if (e2.puestoActivo === 1 && e2.puestos?.[1]?.estado === 'activo') {
-    const nHDR = Object.keys(W.marcaColor()).length;
-    e2.puestos[1] = { estado: 'hecho', linea: 'Brutos recibidos y comprobados', dato: `${W.pedido.brutos.length} ${W.pedido.brutos.length === 1 ? 'bruto' : 'brutos'} · ${W.gbBrutos()}${nHDR ? ` · ${nHDR} HDR ${nHDR === 1 ? 'pasado' : 'pasados'} a color normal` : ''}` };
+    const nHDR = Object.keys(W.marcaColor()).length; let cams = ''; try { cams = W.resumenCamaras(); } catch { }
+    e2.puestos[1] = { estado: 'hecho', linea: 'Brutos recibidos y comprobados', dato: `${W.pedido.brutos.length} ${W.pedido.brutos.length === 1 ? 'bruto' : 'brutos'} · ${W.gbBrutos()}${nHDR ? ` · ${nHDR} HDR ${nHDR === 1 ? 'pasado' : 'pasados'} a color normal` : ''}${cams ? ` · ${cams}` : ''}` };
     e2.puestoActivo = 2; e2.estado = 'En edición'; W.guardarEstado(e2); await W.sincronizar(true);
   }
 
@@ -704,6 +788,39 @@ async function prepararCarpeta(A, av, carpetaPedido, crono = null) {
     }
     return pend.length;
   }
+  // camara-brutos.json (junto a color-brutos.json; lo lee Claude en el puesto 7) = { «01 DJI_0001.MP4»: { tamano, marca,
+  // modelo, perfil, plano: sí|quizá|no, medida: { rango, sat }, lut } }. Se lee antes de colorNormal (que pierde las etiquetas).
+  const F_CAM = path.join(W, 'camara-brutos.json');
+  function marcaCamara() { try { return JSON.parse(fs.readFileSync(F_CAM, 'utf8')); } catch { return {}; } }
+  function camarasBrutos() {
+    const dir = path.join(W, 'brutos'), cam = marcaCamara(); let n = 0;
+    for (const f of fs.readdirSync(dir).filter(f => !f.startsWith('.') && fs.statSync(path.join(dir, f)).isFile())) {
+      const tam = fs.statSync(path.join(dir, f)).size;
+      if (cam[f] && (cam[f].tamano === tam || marcaColor()[f])) continue;
+      cam[f] = { tamano: tam, ...camaraDe(path.join(dir, f)) }; n++;
+      log(`  Cámara: «${f}» → ${[cam[f].marca, cam[f].modelo, cam[f].perfil].filter(Boolean).join(' · ') || 'sin datos'}${cam[f].plano !== 'no' ? ` · imagen plana: ${cam[f].plano}` : ''}`);
+    }
+    if (n) { fs.writeFileSync(F_CAM, JSON.stringify(cam, null, 2)); fs.chmodSync(F_CAM, 0o644); }
+    return n;
+  }
+  // Tras bajar la biblioteca: LUT de cámara de «09 LUTs» para cada bruto plano de marca conocida
+  function lutsDeCamara() {
+    const cam = marcaCamara(); if (!Object.keys(cam).length) return cam;
+    let luts = []; try { luts = fs.readdirSync(path.join(BIB, 'luts')).filter(f => /\.(cube|3dl)$/i.test(f)); } catch { }
+    for (const c of Object.values(cam)) c.lut = lutDeCamara(c, luts);
+    fs.writeFileSync(F_CAM, JSON.stringify(cam, null, 2)); fs.chmodSync(F_CAM, 0o644);
+    return cam;
+  }
+  // Resumen para la sala: «DJI Osmo Pocket 4 · D-Log (LUT de DJI)» o «Imagen plana, cámara desconocida (sin LUT)»
+  function resumenCamaras() {
+    const grupos = {};
+    for (const c of Object.values(marcaCamara())) {
+      const quien = [c.marca, c.modelo].filter(Boolean).join(' ') || (c.plano === 'no' ? '' : 'cámara desconocida');
+      let t = c.plano === 'no' ? quien : `${quien ? quien + ' · ' : ''}${c.perfil || (c.plano === 'sí' ? 'imagen plana (log)' : 'quizá plana')}${c.lut ? ' (con su LUT)' : ' (sin LUT: corrección a ojo)'}`;
+      if (t) grupos[t] = (grupos[t] || 0) + 1;
+    }
+    return Object.entries(grupos).map(([t, k]) => (k > 1 ? `${k} × ` : '') + t).join(' · ');
+  }
   const gbBrutos = () => { const t = fs.readdirSync(path.join(W, 'brutos')).filter(f => !f.startsWith('.')).reduce((s, f) => s + fs.statSync(path.join(W, 'brutos', f)).size, 0); return t > 1e9 ? (t / 1e9).toFixed(1).replace('.', ',') + ' GB' : Math.round(t / 1e6) + ' MB'; };
 
   async function bajarBiblioteca() {
@@ -803,7 +920,7 @@ async function prepararCarpeta(A, av, carpetaPedido, crono = null) {
   }
 
   return {
-    pedido, salidaId, estado: leerEstado, sincronizar, bajarBrutos, colorNormal, marcaColor, bajarBiblioteca, claude, gbBrutos, guardarTiempos,
+    pedido, salidaId, estado: leerEstado, sincronizar, bajarBrutos, colorNormal, marcaColor, camarasBrutos, lutsDeCamara, resumenCamaras, bajarBiblioteca, claude, gbBrutos, guardarTiempos,
     guardarEstado: e => { const f = path.join(SAL, 'estado.json'); fs.writeFileSync(f, JSON.stringify(e, null, 2)); deUsuario(f); },
     // Cambio de estilo (9-dic): la sala enseña en marcha los puestos que se rehacen (subtítulos 4, gráficos 5, sonido 6,
     // color 7) y el render; la parada vieja (muestra o revisión con el estilo anterior) deja de valer. Con el corte aún

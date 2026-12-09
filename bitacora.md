@@ -506,3 +506,16 @@
   con ffmpeg (curvas, colorbalance, eq, bloom, viñeta, grano), igual en todos los brutos (como LUT), piel natural y comprobando
   fotogramas al lado del de la película. No cambia la dirección de la luz ni añade nada: eso solo lo hace una IA generativa.
 - Probado en Chromium (escritorio 1360 y móvil 390): galería, elección, pedido.json/md, copiar prompt y cambio de opción.
+
+## 9-dic-2026 · Cámara de cada bruto e «Imagen plana (log)»
+- Motor: al recibir los brutos (antes de pasar los HDR a SDR) lee marca, modelo y perfil log de cada uno: etiquetas del
+  contenedor, textos dentro del archivo (primeros y últimos 8 MB) y, si nada lo dice, la imagen (rango de luma y
+  saturación de 5 fotogramas con `signalstats`; el D-Log de Paula da rango 44 y saturación 2,1; una imagen normal, 90–130
+  y 5–18). Lo guarda en `camara-brutos.json` del pedido y lo resume en el dato de Recepción de la sala.
+- Tras bajar la biblioteca elige para cada bruto en log el LUT de su cámara de «09 LUTs» (por marca, perfil y modelo; los
+  LUT de aspecto como Fuji ETERNA no cuentan). «Aplicar LUT» automático ya no es solo «D-Log → DJI».
+- Editor: opción nueva de Color de la imagen «Imagen plana (log), cámara desconocida»: si hay LUT de la cámara, ese; si no,
+  corrección fuerte a ojo comparando fotogramas (reglas en `motor/CLAUDE.md`, puesto 7). Un bruto plano sin LUT se trata
+  así también con «Corrección ligera» o «Look de película».
+- Pruebas: detección con vídeos de prueba (DJI Osmo Pocket 4 → su LUT; Sony S-Log3 → el suyo; plano sin marca → sin LUT;
+  imágenes normales → no planas) y Editor en Chromium a 1360 y 390.

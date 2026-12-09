@@ -23,6 +23,7 @@ cambios, el motor te vuelve a lanzar.
 | `salida/respuestas.json` · `salida/correcciones/` · `salida/cambios-estilo.json` | Lo que escribe Pascual desde la web y el Revisor | solo leer |
 | `trabajo/` | Tus archivos temporales (transcripción, recortes, gráficos, subtítulos…) | escribir |
 | `registro-claude.txt` | Lo que has ido contando en turnos anteriores | leer |
+| `color-brutos.json` · `camara-brutos.json` | Lo que el motor ha visto al recibir los brutos: HDR pasados a SDR; marca, modelo, perfil log y LUT de cada uno | leer |
 
 ## Reglas de oro
 
@@ -128,10 +129,29 @@ al terminar («23 silencios quitados · 1:12 → 0:48») y, si puedes, una `mini
 7. **Color (La Pintora)**: los brutos HDR / Dolby Vision del móvil **ya llegan en SDR Rec.709**: el motor los convierte al
    recibirlos (`color-brutos.json` del pedido dice cuáles). **No los vuelvas a convertir**, no uses `zscale`/`tonemap`/
    `colorspace` sobre ellos y no subas la saturación: la piel tiene que quedar como en el original (Pascual: «salgo colorado
-   como un cangrejo»). Con «Aplicar LUT»: si `pedido.json` trae `opciones.lut.archivo`, usa **ese** archivo de `biblioteca/luts/` y ningún otro, en todos los brutos (`lut3d=file=…:interp=tetrahedral`); si es un LUT de aspecto (no de cámara) y el bruto es D-Log, primero el de DJI y luego el elegido. Si no lo trae (automático), solo a los brutos D-Log, el de DJI de `biblioteca/luts/`. Si el archivo elegido no está en `biblioteca/luts/`, para con un error que lo diga (no lo cambies por otro). Las imágenes `*.ejemplo.jpg` son solo para la web. «Corrección ligera» = exposición y balance de
+   como un cangrejo»). Con «Aplicar LUT»: si `pedido.json` trae `opciones.lut.archivo`, usa **ese** archivo de `biblioteca/luts/` y ningún otro, en todos los brutos (`lut3d=file=…:interp=tetrahedral`); si es un LUT de aspecto (no de cámara) y el bruto está en log, primero el `lut` de su cámara (`camara-brutos.json`; si no hay, el de DJI para D-Log) y luego el elegido. Si no lo trae (automático), a cada bruto el LUT que diga `camara-brutos.json` (`lut`, ver abajo) y a los que no tengan ninguno, nada. Si el archivo elegido no está en `biblioteca/luts/`, para con un error que lo diga (no lo cambies por otro). Las imágenes `*.ejemplo.jpg` son solo para la web. «Corrección ligera» = exposición y balance de
    blancos suaves, saturación igual o menor. Si el pedido dice «No tocar», `estado: "saltado"`.
+   **Cámara de cada bruto** (`camara-brutos.json` de la carpeta del pedido; lo escribe el motor al recibirlos, como
+   `color-brutos.json`): `{ "01 …": { marca, modelo, perfil, plano: "sí"|"quizá"|"no", medida: { rango, sat }, lut } }`.
+   `perfil` = el log que dice el propio archivo (D-Log, D-Log M, S-Log3, C-Log3, V-Log, F-Log, N-Log, Apple Log…); `plano` sale
+   del perfil o, si no lo dice, de la imagen (`rango` de luma y saturación media; un log ronda rango 40–70 y sat < 4); `lut` =
+   el LUT de cámara de `biblioteca/luts/` para esa marca y perfil, o `null` si no hay. **Sirve para todas las opciones**: con
+   «Corrección ligera», «Look de película» o «Aplicar LUT» automático, un bruto con `lut` pasa primero por ese LUT (en lugar
+   del «D-Log → DJI» de siempre); uno con `plano: "sí"` y sin `lut` se trata como «Imagen plana» (abajo) antes de lo demás, y
+   dilo en `estado.md`. Si el archivo no existe (pedidos viejos), D-Log → el de DJI, como antes. Con «No tocar», nada.
+   **«Imagen plana (log), cámara desconocida»**: vídeo grabado en log sin LUT conocido. Si `camara-brutos.json` trae `lut`
+   para un bruto, úsalo y después solo retoques suaves. Si no, **corrección fuerte a ojo**, la misma para todos los brutos de
+   la misma cámara (los de otra cámara, la suya): saca 3–4 fotogramas representativos (cara de cerca, plano abierto, luz
+   distinta) y construye la cadena con `curves` (curva en S: negros abajo, luces arriba; que el rango de luma pase de ~40–70 a
+   ~150–190 sin quemar la piel ni el blanco), `eq` (saturación ×1,8–2,5 hasta que el color sea natural, no más), balance de
+   blancos con `colorbalance` o curvas por canal (lo gris tiene que verse gris y la piel cálida) y, si hace falta, `eq=gamma`.
+   Mide con `signalstats` (YLOW/YHIGH/SATAVG): objetivo parecido a una grabación normal (rango 140–190, sat 9–16). Míralos
+   al lado del original y repite hasta que la piel sea natural (ni gris ni «colorada como un cangrejo») y no haya brillos
+   quemados ni sombras empastadas. Hazlo una vez como LUT (`haldclut` → `trabajo/plana.cube` o PNG) y aplícalo igual en
+   todos. Un bruto con `plano: "no"` ya está bien: corrección ligera y dilo. En la muestra, antes y después de un fotograma en
+   `estado.md`, con la cadena usada.
    **«Look de película»** (`pedido.json` → `opciones.look`: `pelicula`, `nombre`, `grade`, `evitar` e `imagen`, el fotograma de
-   referencia en `biblioteca/looks/`): primero normaliza como siempre (D-Log → el LUT de DJI de `biblioteca/luts/`; los HDR ya
+   referencia en `biblioteca/looks/`): primero normaliza como siempre (el `lut` de `camara-brutos.json`, o la corrección de «Imagen plana»; los HDR ya
    llegan en SDR) y después imita el look **solo en color, contraste, grano y brillo**: mira el fotograma y lee `grade` (está en
    inglés; es el prompt de una IA que reilumina vídeo). Tradúcelo a ffmpeg: curvas y niveles (contraste, negros aplastados o
    lavados), `colorbalance`/`colorchannelmixer` o curvas por canal para el color de las luces y de las sombras (lo que dice
