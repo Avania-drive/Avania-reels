@@ -2,7 +2,7 @@
 import * as D from './drive.js';
 import * as K from './catalogo.js';
 import { analizar, tam, dur, esVideo } from './brutos.js';
-import { S, $, $$, esc, uid, slug, hoy, aviso, fallo, carpeta, guardarBorrador, nuevoBorrador, estilo, paleta, guardarClientes, equipos, equipo } from './estado.js';
+import { S, $, $$, esc, uid, slug, hoy, aviso, fallo, carpeta, guardarBorrador, nuevoBorrador, estilo, paleta, guardarClientes, equipos, equipo, medio } from './estado.js';
 import { ir, elegirCarpeta, avisoSinDrive } from './main.js';
 import * as PL from './plantillas.js';
 import { seguimiento } from '/js/seguimiento.js';
@@ -72,6 +72,7 @@ export async function vistaNuevo(caja) {
   <section class="col ed-card">
     <h2>Opciones de edición</h2>
     <div class="ed-opciones">${(Object.entries(K.OPCIONES).forEach(([k, o]) => { if (o.antiguos?.[b.opciones[k]]) b.opciones[k] = o.antiguos[b.opciones[k]]; }), '')}${Object.entries(K.OPCIONES).map(([k, o]) => `<div class="opc"><b>${o.titulo}</b><div class="seg">${o.valores.map(v => `<button type="button" data-o="${k}" data-val="${esc(v)}" class="${b.opciones[k] === v ? 'on' : ''}">${esc(v)}</button>`).join('')}</div></div>`).join('')}</div>
+    <div id="lutSec"></div>
     <p class="muted peq">Regla fija: los colores elegidos son de los gráficos, no de la imagen. Si eliges «No tocar», el motor no corrige la grabación.</p>
     <p class="muted peq"><b>Automático:</b> el motor no para a que apruebes el corte ni la muestra; hace el vídeo entero de una vez y luego lo revisas completo en el Revisor (las correcciones también se aplican y se generan solas).</p>
   </section>
@@ -133,7 +134,102 @@ export async function vistaNuevo(caja) {
     if (esTutorial(b) && !b.tutorial.carpeta) { b.tutorial.numero = ''; sugerirNumero(); }
   };
   $('#dGuionF').onchange = async e => { const f = e.target.files[0]; if (!f) return; d.guion = await f.text(); d.guionArchivo = f.name; $('#dGuion').value = d.guion; $('#dGuionN').textContent = f.name; guardarBorrador(); };
-  $$('[data-o]', caja).forEach(x => x.onclick = () => { b.opciones[x.dataset.o] = x.dataset.val; guardarBorrador(); $$(`[data-o="${x.dataset.o}"]`).forEach(y => y.classList.toggle('on', y === x)); });
+  $$('[data-o]', caja).forEach(x => x.onclick = () => { b.opciones[x.dataset.o] = x.dataset.val; guardarBorrador(); $$(`[data-o="${x.dataset.o}"]`).forEach(y => y.classList.toggle('on', y === x)); if (x.dataset.o === 'color') pintarLut(); });
+  pintarLut();
+}
+
+// ───────── LUT (9-dic, pedido de Pascual) ─────────
+// Con «Aplicar LUT» se elige cuál, de la carpeta «09 LUTs». Cada LUT puede tener al lado su imagen de ejemplo
+// «<nombre del LUT>.ejemplo.jpg» (el motor no la baja: solo sincroniza .cube/.3dl/.md/.txt).
+const ES_LUT = /\.(cube|3dl)$/i, ES_EJEMPLO = /\.ejemplo\.(jpe?g|png|webp)$/i;
+const baseLut = n => n.replace(/\.[^.]+$/, '');
+const SIN_LUTS = 'Aún no hay LUTs en la carpeta «09 LUTs». Impórtalos con «Importar LUT».';
+let luts = null;   // { lista: [{ id, name, ejemplo }] }
+async function cargarLuts(forzar = false) {
+  if (luts?.lista && !forzar) return luts.lista;
+  const todo = await D.listar(await carpeta('luts'));
+  const ej = Object.fromEntries(todo.filter(f => ES_EJEMPLO.test(f.name)).map(f => [f.name.replace(ES_EJEMPLO, ''), f.id]));
+  luts = { lista: todo.filter(f => ES_LUT.test(f.name)).map(f => ({ id: f.id, name: f.name, ejemplo: ej[baseLut(f.name)] || null })) };
+  return luts.lista;
+}
+function pintarLut() {
+  const sec = $('#lutSec'); if (!sec) return;
+  const b = B();
+  if (b.opciones.color !== 'Aplicar LUT') { sec.innerHTML = ''; return; }
+  const pinta = (lista, msg = '') => {
+    const sel = b.opciones.lut || null;
+    sec.innerHTML = `<div class="opc lut-cab"><b>LUT</b><div class="fila"><select id="lutSel"><option value="">Automático (D-Log → el de DJI)</option>${(lista || []).map(l => `<option value="${l.id}" ${sel?.id === l.id ? 'selected' : ''}>${esc(baseLut(l.name))}</option>`).join('')}${sel && lista && !lista.some(l => l.id === sel.id) ? `<option value="${esc(sel.id)}" selected>${esc(baseLut(sel.nombre))} (ya no está en la carpeta)</option>` : ''}</select>
+        <button type="button" class="btn ghost peq" id="lutImp">Importar LUT</button></div></div>
+      ${msg ? `<p class="muted peq">${msg}</p>` : ''}
+      ${lista?.length ? `<div class="lut-galeria">${lista.map(l => `<div class="lut ${sel?.id === l.id ? 'on' : ''}" data-lut="${l.id}" role="button" tabindex="0" title="Usar este LUT">
+          ${l.ejemplo ? `<img src="${medio(l.ejemplo)}" alt="" loading="lazy">` : `<span class="lut-sin">Sin imagen de ejemplo</span>`}
+          <span class="lut-n">${esc(baseLut(l.name))}</span>
+          <button type="button" class="btn ghost peq" data-lutej="${l.id}">${l.ejemplo ? 'Cambiar ejemplo' : 'Añadir ejemplo'}</button></div>`).join('')}</div>` : ''}
+      <p class="muted peq">Automático: el motor solo pone LUT a los brutos grabados en D-Log. Si eliges uno, lo aplica a todos los brutos del pedido.</p>`;
+    $('#lutSel', sec).onchange = e => elegir(e.target.value, lista);
+    $$('[data-lut]', sec).forEach(x => {
+      x.onclick = ev => { if (!ev.target.closest('[data-lutej]')) elegir(x.dataset.lut, lista); };
+      x.onkeydown = ev => { if (ev.key === 'Enter' && ev.target === x) elegir(x.dataset.lut, lista); };
+    });
+    $$('[data-lutej]', sec).forEach(x => x.onclick = () => dialogoLut(lista.find(l => l.id === x.dataset.lutej)));
+    $('#lutImp', sec).onclick = () => dialogoLut(null);
+  };
+  const elegir = (id, lista) => {
+    const l = (lista || []).find(y => y.id === id);
+    b.opciones.lut = l ? { id: l.id, nombre: l.name } : (id && b.opciones.lut?.id === id ? b.opciones.lut : null);
+    guardarBorrador(); pinta(lista, lista?.length ? '' : SIN_LUTS);
+  };
+  if (!S.drive) return pinta(null, 'Conecta Google Drive en Ajustes para ver tus LUTs.');
+  if (luts?.lista) return pinta(luts.lista, luts.lista.length ? '' : SIN_LUTS);
+  pinta(null, 'Cargando LUTs…');
+  cargarLuts().then(l => { if (B().opciones.color === 'Aplicar LUT') pinta(l, l.length ? '' : SIN_LUTS); })
+    .catch(e => pinta(null, `<span class="mal-txt">${esc(e.message)}</span>`));
+}
+// Imagen de ejemplo reducida a 960 px por el lado largo (JPEG), para que la galería cargue rápido.
+async function reducir(f) {
+  try {
+    const bm = await createImageBitmap(f), k = Math.min(1, 960 / Math.max(bm.width, bm.height));
+    const c = document.createElement('canvas'); c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k);
+    c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
+    const bl = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.86));
+    return bl ? new File([bl], 'ejemplo.jpg', { type: 'image/jpeg', lastModified: Date.now() }) : f;
+  } catch { return f; }
+}
+// Importar un LUT nuevo con su imagen de ejemplo, o poner o cambiar la imagen de uno que ya está.
+function dialogoLut(existente) {
+  if (!S.drive) return aviso('Conecta Google Drive en Ajustes.', 'error');
+  const dlg = $('#dlg'), form = $('#dlgForm');
+  const txtOk = existente ? 'Guardar imagen' : 'Importar';
+  form.innerHTML = `<h2>${existente ? 'Imagen de ejemplo del LUT' : 'Importar LUT'}</h2>
+    ${existente ? `<p class="muted peq">${esc(existente.name)}</p>` : `<p class="muted peq">Archivo .cube o .3dl y una imagen que enseñe cómo queda (por ejemplo, una captura de un vídeo con el LUT puesto). Se guardan en la carpeta «09 LUTs» de Drive.</p>
+    <label class="ancho">Archivo del LUT<input type="file" id="lutF" accept=".cube,.3dl"></label>`}
+    <label class="ancho">Imagen de ejemplo<input type="file" id="lutE" accept="image/jpeg,image/png,image/webp"></label>
+    <div class="lut-previa" id="lutPrev"></div>
+    <div class="dlg-pie"><button value="no" class="btn ghost">Cancelar</button><button type="button" class="btn" id="lutOk">${txtOk}</button></div>`;
+  $('#lutE', form).onchange = e => { const f = e.target.files[0]; $('#lutPrev', form).innerHTML = f ? `<img src="${URL.createObjectURL(f)}" alt="">` : ''; };
+  $('#lutOk', form).onclick = async () => {
+    const lf = existente ? null : $('#lutF', form).files[0], ef = $('#lutE', form).files[0];
+    if (!existente && !lf) return aviso('Elige el archivo del LUT (.cube o .3dl).', 'error');
+    if (lf && !ES_LUT.test(lf.name)) return aviso('El LUT tiene que ser un archivo .cube o .3dl.', 'error');
+    if (!ef) return aviso('Elige la imagen de ejemplo.', 'error');
+    const btn = $('#lutOk', form), listo = () => { btn.disabled = false; btn.textContent = txtOk; };
+    btn.disabled = true; btn.textContent = 'Subiendo…';
+    try {
+      const cid = await carpeta('luts'), lista = await cargarLuts(true);
+      let nombre = existente?.name || lf.name;
+      if (lf) {
+        if (lista.some(l => l.name === lf.name)) { listo(); return aviso(`Ya hay un LUT llamado «${lf.name}». Cámbiale el nombre al archivo o usa «Cambiar ejemplo» en el que ya está.`, 'error'); }
+        nombre = (await D.subir(lf, cid)).name;
+      }
+      const viejo = existente?.ejemplo;
+      await D.subir(await reducir(ef), cid, { nombre: baseLut(nombre) + '.ejemplo.jpg' });
+      if (viejo) await D.aPapelera(viejo).catch(() => { });
+      const nueva = await cargarLuts(true);
+      if (lf) { const l = nueva.find(x => x.name === nombre); if (l) { B().opciones.lut = { id: l.id, nombre: l.name }; guardarBorrador(); } }
+      dlg.close(); aviso(lf ? `LUT «${baseLut(nombre)}» importado y elegido para este pedido.` : 'Imagen de ejemplo guardada.', 'ok'); pintarLut();
+    } catch (e) { listo(); fallo(e); }
+  };
+  dlg.showModal();
 }
 
 // Mac elegido en «Dónde se edita»: lista de su carpeta Brutos (no se sube nada; el Mac los edita desde ahí)
@@ -506,7 +602,7 @@ export function pedidoJSON(b, rutas) {
     guion: b.datos.guion, guionArchivo: b.datos.guionArchivo, nombresDificiles: b.datos.nombresDificiles.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean), notas: b.datos.notas,
     brutos: b.brutos.map((x, i) => ({ orden: i + 1, papel: x.papel, nota: x.nota, nombre: x.nombre, driveId: x.driveId, tamano: x.tamano, ...(x.mac && !x.driveId ? { mac: x.mac, equipo: x.equipo } : {}),
       duracion: x.meta?.duracion ?? null, resolucion: x.meta?.ancho ? `${x.meta.ancho}x${x.meta.alto}` : null, orientacion: x.meta?.orientacion || null, color: x.meta?.color?.texto || null })),
-    opciones: { densidadAnimaciones: b.opciones.densidad, colorImagen: b.opciones.color, subtitulos: b.opciones.subtitulos === 'Sí', muestraAntes: b.opciones.muestra === 'Sí', automatico: b.opciones.paradas === 'Automático' },
+    opciones: { densidadAnimaciones: b.opciones.densidad, colorImagen: b.opciones.color, lut: b.opciones.color === 'Aplicar LUT' && b.opciones.lut ? { archivo: b.opciones.lut.nombre, driveId: b.opciones.lut.id } : null, subtitulos: b.opciones.subtitulos === 'Sí', muestraAntes: b.opciones.muestra === 'Sí', automatico: b.opciones.paradas === 'Automático' },
     estilo: { principal: b.estilo.principal, complementos: b.estilo.complementos, documentos: [b.estilo.principal, ...b.estilo.complementos].map(c => estilo(c)?.doc).filter(Boolean) },
     tipografias: b.letras.fuentes.slice(0, b.letras.cuantas).map(f => ({ rol: f.rol, familia: f.familia, peso: f.peso, cursiva: !!f.cursiva })),
     paleta: p ? { id: p.id, nombre: p.nombre, colores: p.colores, degradado: p.degradado || null } : null,
@@ -533,7 +629,7 @@ export function pedidoMD(p) {
   l.push('## Estilo', `- Principal: **${p.estilo.principal}**${p.estilo.complementos.length ? ` + complementos ${p.estilo.complementos.join(', ')}` : ''}`, `- Documentos: ${p.estilo.documentos.join(', ') || '—'}`, '');
   l.push('## Tipografías', ...p.tipografias.map(f => `- ${f.rol}: ${f.familia} ${f.peso}${f.cursiva ? ' cursiva' : ''}`), '');
   l.push('## Paleta', p.paleta ? `**${p.paleta.nombre}**` : '—', ...(p.paleta?.colores || []).map(c => `- ${c.nombre} (${K.ROLES_COLOR[c.rol] || c.rol}): ${c.hex}`), '', 'Los colores son de los gráficos, no de la imagen.', '');
-  l.push('## Opciones', `- Densidad de animaciones: ${p.opciones.densidadAnimaciones}`, `- Color de la imagen: ${p.opciones.colorImagen}${/No tocar/.test(p.opciones.colorImagen) ? ' → no corregir la grabación' : ''}`, `- Subtítulos: ${p.opciones.subtitulos ? 'sí' : 'no'}`, `- Muestra antes del vídeo completo: ${p.opciones.muestraAntes ? 'sí' : 'no'}`, `- Paradas para aprobar: ${p.opciones.automatico ? '**automático, sin paradas** (vídeo entero de una vez)' : 'sí (corte y muestra)'}`, '');
+  l.push('## Opciones', `- Densidad de animaciones: ${p.opciones.densidadAnimaciones}`, `- Color de la imagen: ${p.opciones.colorImagen}${/No tocar/.test(p.opciones.colorImagen) ? ' → no corregir la grabación' : ''}${p.opciones.colorImagen === 'Aplicar LUT' ? (p.opciones.lut ? ` → LUT **${p.opciones.lut.archivo}** (en biblioteca/luts/), a todos los brutos` : ' → automático: el de DJI solo en los brutos D-Log') : ''}`, `- Subtítulos: ${p.opciones.subtitulos ? 'sí' : 'no'}`, `- Muestra antes del vídeo completo: ${p.opciones.muestraAntes ? 'sí' : 'no'}`, `- Paradas para aprobar: ${p.opciones.automatico ? '**automático, sin paradas** (vídeo entero de una vez)' : 'sí (corte y muestra)'}`, '');
   l.push('## Iconos', `- Modelo: ${p.iconos.modelo || 'el del estilo'}`, ...(p.iconos.obligatorios.length ? [`- Obligatorios: ${p.iconos.obligatorios.join(', ')}`] : []), ...(p.iconos.pedirNuevos ? [`- Generar nuevos (con el modelo elegido, nunca logos de otras marcas): ${p.iconos.pedirNuevos}`] : []), '');
   l.push('## Música y sonido', p.musica.sinMusica ? '- Sin música' : `- Pista: ${p.musica.pista}, desde el segundo ${p.musica.empiezaEnSegundo}, nivel ${p.musica.nivel}. Volumen final −14 LUFS.`, `- Efectos de sonido: ${p.efectosSonido.cantidad}${p.efectosSonido.tipos.length ? ' (' + p.efectosSonido.tipos.join(', ') + ')' : ''}`, '');
   if (p.tutorial) l.push('## Tutorial', `- Tutorial nº ${p.tutorial.numero} · carpeta «${p.tutorial.carpetaNombre}»`, '', `## Capturas y recursos (${p.recursos.length}, en el orden en que salen)`, ...p.recursos.map(r => `${r.orden}. ${r.nombre} (${r.tipo})${r.nota ? ` — ${r.nota}` : ''}`), '');
@@ -574,7 +670,7 @@ async function enviar() {
       + fila('Colores', p.paleta ? `<span class="inv-pal">${sw}</span> ${esc(p.paleta.nombre)}` : 'los del estilo')
       + fila('Iconos', esc([p.iconos.modelo || 'los del estilo', p.iconos.obligatorios.length ? `obligatorios: ${p.iconos.obligatorios.join(', ')}` : '', p.iconos.pedirNuevos ? `nuevos: ${p.iconos.pedirNuevos}` : ''].filter(Boolean).join(' · '))))}
     ${bloque('Música y sonido', fila('Música', esc(p.musica.sinMusica ? 'Sin música' : `${p.musica.pista} · desde el segundo ${p.musica.empiezaEnSegundo} · nivel ${p.musica.nivel}`)) + fila('Efectos de sonido', esc(`${p.efectosSonido.cantidad}${p.efectosSonido.tipos.length ? ' (' + p.efectosSonido.tipos.join(', ') + ')' : ''}`)))}
-    ${bloque('Opciones', fila('Animaciones', esc(o.densidadAnimaciones)) + fila('Color de la imagen', esc(o.colorImagen)) + fila('Subtítulos', o.subtitulos ? 'Sí' : 'No') + fila('Muestra antes del vídeo completo', o.automatico ? 'No (automático)' : o.muestraAntes ? 'Sí' : 'No'))}
+    ${bloque('Opciones', fila('Animaciones', esc(o.densidadAnimaciones)) + fila('Color de la imagen', esc(o.colorImagen + (o.colorImagen === 'Aplicar LUT' ? ' · ' + (o.lut ? o.lut.archivo.replace(/\.[^.]+$/, '') : 'automático (D-Log → DJI)') : ''))) + fila('Subtítulos', o.subtitulos ? 'Sí' : 'No') + fila('Muestra antes del vídeo completo', o.automatico ? 'No (automático)' : o.muestraAntes ? 'Sí' : 'No'))}
     ${bloque('Textos', fila('Guion o pauta', palabras ? `${palabras} palabras${p.guionArchivo ? ` (${esc(p.guionArchivo)})` : ''}` : 'sin guion') + fila('Nombres difíciles', esc(p.nombresDificiles.join(', '))) + fila('Notas', esc(p.notas || '')) + fila('Analizar y crear recurso', esc((p.analizarYCrearRecurso || []).join(', '))))}
     <div class="dlg-pie"><button value="no" class="btn ghost">Volver y cambiar</button><button type="button" class="btn" id="invEnviar">Sí, ${textoEnviar(b).toLowerCase()}</button></div>`;
   $('#invEnviar', form).onclick = () => { dlg.close(); enviarYa(); };
@@ -677,7 +773,7 @@ function nuevoDesde(p) {
   return {
     ...base,
     datos: { cliente: p.cliente, nombre: p.nombre + ' (copia)', destino: p.destino, formato: p.formato, duracion: p.duracionObjetivo || '', cta: p.llamadaAccion?.tipo || '', ctaTexto: p.llamadaAccion?.texto || '', guion: p.guion || '', guionArchivo: p.guionArchivo || '', nombresDificiles: (p.nombresDificiles || []).join(', '), notas: p.notas || '' },
-    opciones: { densidad: p.opciones.densidadAnimaciones, color: p.opciones.colorImagen, subtitulos: p.opciones.subtitulos ? 'Sí' : 'No', muestra: p.opciones.muestraAntes ? 'Sí' : 'No', paradas: p.opciones.automatico ? 'Automático' : 'Con paradas' },
+    opciones: { densidad: p.opciones.densidadAnimaciones, color: p.opciones.colorImagen, lut: p.opciones.lut ? { id: p.opciones.lut.driveId, nombre: p.opciones.lut.archivo } : null, subtitulos: p.opciones.subtitulos ? 'Sí' : 'No', muestra: p.opciones.muestraAntes ? 'Sí' : 'No', paradas: p.opciones.automatico ? 'Automático' : 'Con paradas' },
     estilo: { principal: p.estilo.principal, complementos: p.estilo.complementos || [] },
     letras: { cuantas: p.tipografias.length, fuentes: p.tipografias.map(f => ({ ...f })), pareja: null },
     colores: { paleta: p.paleta?.id || null },

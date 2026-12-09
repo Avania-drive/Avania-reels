@@ -85,6 +85,9 @@ vídeo y la web enseña la «sala de edición» (10 puestos; el 10, «Actualizar
   `12 Definitivos/<cliente>/<nombre>.mp4` (ruta `definitivos` de Ajustes) y escribe `aprobado.json` en la salida; aprobar otra
   versión manda la copia anterior a la papelera. El Revisor, al aprobar o al guardar correcciones, pasa a la sala
   `/editor/#pedido/<salidaId>` (la sala acepta id o carpeta de salida); ya no abre el panel de seguimiento.
+- **LUT del pedido** (9-dic): con «Aplicar LUT», fila «LUT» en Opciones de edición (`pintarLut()`/`dialogoLut()` en `pedido.js`):
+  desplegable + galería de la carpeta `luts` («09 LUTs»); imagen de ejemplo al lado de cada LUT como `<nombre>.ejemplo.jpg`
+  (960 px). «Importar LUT» pide .cube/.3dl **y** imagen. `b.opciones.lut { id, nombre }` → `pedido.json` `opciones.lut { archivo, driveId }`.
 - **Velocidad** (7-dic): caché del navegador `cache` (`estado.js`, `editor-cache-v1`): raíz, ajustes, índice, estados
   resumidos (`_resumen`), ids por ruta de salida y últimas salas. Pintar primero con la caché y refrescar por detrás; toda
   vista nueva que lea Drive debería hacer lo mismo. El estado se considera igual si no cambia `modifiedTime` de Drive.

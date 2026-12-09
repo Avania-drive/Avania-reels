@@ -103,7 +103,7 @@ al terminar («23 silencios quitados · 1:12 → 0:48») y, si puedes, una `mini
 7. **Color (La Pintora)**: los brutos HDR / Dolby Vision del móvil **ya llegan en SDR Rec.709**: el motor los convierte al
    recibirlos (`color-brutos.json` del pedido dice cuáles). **No los vuelvas a convertir**, no uses `zscale`/`tonemap`/
    `colorspace` sobre ellos y no subas la saturación: la piel tiene que quedar como en el original (Pascual: «salgo colorado
-   como un cangrejo»). Si el bruto es D-Log, el LUT de `biblioteca/luts/`. «Corrección ligera» = exposición y balance de
+   como un cangrejo»). Con «Aplicar LUT»: si `pedido.json` trae `opciones.lut.archivo`, usa **ese** archivo de `biblioteca/luts/` y ningún otro, en todos los brutos (`lut3d=file=…:interp=tetrahedral`); si es un LUT de aspecto (no de cámara) y el bruto es D-Log, primero el de DJI y luego el elegido. Si no lo trae (automático), solo a los brutos D-Log, el de DJI de `biblioteca/luts/`. Si el archivo elegido no está en `biblioteca/luts/`, para con un error que lo diga (no lo cambies por otro). Las imágenes `*.ejemplo.jpg` son solo para la web. «Corrección ligera» = exposición y balance de
    blancos suaves, saturación igual o menor. Si el pedido dice «No tocar», `estado: "saltado"`. Al renderizar, etiqueta
    siempre la salida como BT.709 (`-colorspace bt709 -color_primaries bt709 -color_trc bt709`).
 8. **Render (El Horno)**: H.264 High, `yuv420p`, AAC 48 kHz, `+faststart`, a la medida del formato (9:16 → 1080×1920,

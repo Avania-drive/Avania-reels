@@ -434,3 +434,17 @@
 - Revisor en móvil: el título va arriba y los botones debajo (con «✓ Aprobar» no cabían).
 - Probado en Chromium 1360 y 390 con Drive de mentira y una copia del servidor (25/25) y la prueba de guardar correcciones (14/14).
   Falta probarlo contra el Drive de verdad.
+
+## 9-dic-2026 · Elegir el LUT en el pedido, con imagen de ejemplo
+- Pedido nuevo › Opciones de edición: con «Color de la imagen: Aplicar LUT» sale la fila **LUT**, con un desplegable
+  («Automático (D-Log → el de DJI)» o uno de la carpeta «09 LUTs») y una galería con la imagen de ejemplo de cada LUT;
+  clic en la tarjeta = elegirlo. Con otra opción de color se esconde y la elección se conserva.
+- «Importar LUT»: archivo .cube o .3dl + imagen de ejemplo (las dos obligatorias); se suben a «09 LUTs» y el LUT queda
+  elegido. La imagen se reduce a 960 px (JPEG) y se guarda como «<nombre del LUT>.ejemplo.jpg» (el motor no la baja).
+  «Añadir ejemplo» / «Cambiar ejemplo» en cada tarjeta (la imagen anterior va a la papelera). Mismo nombre: no se duplica.
+- `pedido.json` → `opciones.lut { archivo, driveId }` (o `null` = automático); `pedido.md` e inventario lo dicen;
+  copiar pedido y plantillas lo conservan. Motor (`motor/CLAUDE.md`, color): usa exactamente ese archivo en todos los brutos
+  (si es de aspecto y el bruto es D-Log, antes el de DJI); si no está en `biblioteca/luts/`, para con error.
+- Probado en Chromium con Drive de mentira (`lut-e2e.mjs` del scratchpad): 25 comprobaciones, escritorio 1360, móvil 390 y oscuro.
+- Visto en la prueba (ya pasaba antes): si se escribe en un campo de «Datos del pedido» y se pulsa «Enviar a edición»
+  sin salir del campo, el primer clic no hace nada (la barra de abajo se repinta al salir del campo).
