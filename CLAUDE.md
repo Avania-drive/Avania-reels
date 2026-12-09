@@ -56,8 +56,9 @@ vídeo y la web enseña la «sala de edición» (10 puestos; el 10, «Actualizar
   trabajando, el automático se apunta en `respuestas.json` y el motor aprueba solo la siguiente parada
   (`seguirEnAutomatico`). Eliminar un pedido sin cancelar lo cancela primero.
 - **Brutos del Mac** (6-dic): si se edita en un Mac, los brutos se eligen de su carpeta `~/AvaniaReels/Brutos` (no se
-  suben; `mac` + `equipo` en `pedido.json`); el motor los clona a la carpeta del pedido y, con la versión lista, los copia a
-  Drive en segundo plano (`copias-drive.json`). Código: `pintarMac()` en `pedido.js`, `traerDelMac`/`copiarADrive` en `motor.mjs`.
+  suben; `mac` + `equipo` en `pedido.json`); el motor los clona a la carpeta del pedido. **Desde el 9-dic no se copian
+  nunca a Drive** (Pascual: ralentiza muchísimo); a Drive va todo lo demás. Por eso un pedido con brutos del Mac no se puede
+  pasar al servidor (la sala lo impide). Código: `pintarMac()` en `pedido.js`, `traerDelMac` en `motor.mjs`.
 - **Inventario antes de enviar** (6-dic): «Enviar a edición» abre un resumen de todo el pedido; solo «Sí, enviar a edición»
   (`enviarYa()`) lo manda.
 - **Plantillas** (6-dic): Librerías › Plantillas (`plantillas.js`), varias por cliente y una predeterminada (★) que se

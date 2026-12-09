@@ -251,7 +251,7 @@ async function pintarMac(refrescar = false) {
   caja.innerHTML = `<div class="mac-brutos">
     <div class="mb-cab"><div><b>Carpeta Brutos de «${esc(e.nombre)}»</b><code>${esc(d.carpeta || '~/AvaniaReels/Brutos')}</code></div>
       <button type="button" class="btn ghost" id="mbAct">Actualizar lista</button></div>
-    <p class="muted peq">Deja los vídeos en esa carpeta del Mac y márcalos aquí. <b>No se suben</b>: el Mac los edita desde ahí y, cuando está la versión 1, los copia a Drive él solo.</p>
+    <p class="muted peq">Deja los vídeos en esa carpeta del Mac y márcalos aquí. <b>No se suben a Drive</b> (ni antes ni después): el Mac los edita desde ahí y a Drive solo va lo demás (pedido, versiones, correcciones), para que vaya rápido.</p>
     ${!d.conectado && !lista.length ? `<p class="mb-aviso peq">«${esc(e.nombre)}» no está conectado: enciéndelo para ver su carpeta.</p>`
       : !d.lista ? '<p class="muted peq">El Mac todavía no ha mandado la lista. Pulsa «Actualizar lista».</p>'
       : !lista.length ? '<p class="muted peq">La carpeta está vacía. Copia ahí los vídeos (desde la cámara, AirDrop, una tarjeta…) y pulsa «Actualizar lista».</p>'

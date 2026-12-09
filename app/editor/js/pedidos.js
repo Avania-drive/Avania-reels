@@ -376,9 +376,9 @@ export async function vistaDetalle(caja, id) {
     const volver = () => { ev.target.value = ahora; };
     if (otro === ahora) return;
     if (enMarcha(e)) { volver(); return aviso(`Ahora mismo lo está editando ${nombreMotor(ahora)}. Espera a la siguiente parada (cuando te toque aprobar o esté lista la versión).`, 'error', 8000); }
-    if (p.brutosMac && otro !== p.brutosMac) {   // brutos de la carpeta de un Mac: hasta que estén copiados en Drive, solo allí
+    if (p.brutosMac && otro !== p.brutosMac) {   // brutos de la carpeta de un Mac: no se suben a Drive (9-dic), solo allí
       const pj = await D.hijo(p.salidaId, 'pedido.json').then(f => f && D.leerJSON(f.id)).catch(() => null);
-      if (!pj || (pj.brutos || []).some(x => x.mac && !x.driveId)) { volver(); return aviso(`Los brutos de este pedido están en la carpeta Brutos de ${nombreMotor(p.brutosMac)} y todavía no se han copiado a Drive (se copian solos al terminar la versión 1). Hasta entonces solo se puede editar allí.`, 'error', 10000); }
+      if (!pj || (pj.brutos || []).some(x => x.mac && !x.driveId)) { volver(); return aviso(`Los brutos de este pedido están en la carpeta Brutos de ${nombreMotor(p.brutosMac)} y no se suben a Drive (para que el trabajo vaya rápido), así que solo se puede editar allí.`, 'error', 10000); }
     }
     if (!confirm(`¿Pasar este pedido a ${nombreMotor(otro)}? Seguirá desde lo último que hay en Drive (puede repetir la transcripción).`)) return volver();
     try {

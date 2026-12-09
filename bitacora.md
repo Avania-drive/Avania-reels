@@ -454,3 +454,10 @@
   bruto (con uno solo, 0 % hasta el final). Ahora `bajar()` avisa por cada trozo y `bajarBrutos()` pone en la sala, cada 5 s
   como mucho, «Recibiendo los brutos… 37 % (1,2 de 3,4 GB)». Probado con la función real y un Drive lento de mentira.
   La prueba antigua `motor-e2e.mjs` está desfasada (no conoce el resumen de «Enviar a edición» del 6-dic).
+
+## 9-dic-2026 · Los brutos del Mac ya no se suben a Drive
+- Pascual: los brutos no hace falta subirlos a Drive (solo ellos; el resto sí), porque ralentiza muchísimo el trabajo.
+  Fuera la copia en segundo plano tras la versión 1 (`encolarCopia`/`copiarADrive`/`copiarUno`, `copias-drive.json`).
+  A Drive sigue yendo todo lo demás. Un pedido con brutos del Mac solo se puede editar en ese Mac (la sala no deja pasarlo
+  al servidor). Textos del pedido y de la sala cambiados. Prueba del Mac (`brutosmac-sincopia.mjs`): 32/33; el fallo es de
+  la propia prueba (cambia el tamaño del original a mitad), no del cambio.
