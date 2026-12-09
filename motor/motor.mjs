@@ -219,13 +219,13 @@ async function asegurarCarpeta(padre, nombre) { return (await hijo(padre, nombre
 const mover = (id, de, a) => api(`/drive/v3/files/${id}?addParents=${a}&removeParents=${de}&fields=id&supportsAllDrives=true`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{}' });
 const aPapelera = id => api(`/drive/v3/files/${id}?fields=id&supportsAllDrives=true`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) });
 async function leerJSON(id) { const r = await api(`/drive/v3/files/${id}?alt=media&supportsAllDrives=true`, {}, { crudo: true }); return JSON.parse(await r.text()); }
-async function bajar(f, destino) {
+async function bajar(f, destino, alTrozo = null) {
   const tmp = destino + '.bajando';
   const r = f.mimeType?.startsWith('application/vnd.google-apps.')
     ? await api(`/drive/v3/files/${f.id}/export?mimeType=text/plain`, {}, { crudo: true })
     : await api(`/drive/v3/files/${f.id}?alt=media&supportsAllDrives=true`, {}, { crudo: true });
   const out = fs.createWriteStream(tmp);
-  for await (const trozo of r.body) if (!out.write(trozo)) await new Promise(ok => out.once('drain', ok));
+  for await (const trozo of r.body) { if (!out.write(trozo)) await new Promise(ok => out.once('drain', ok)); if (alTrozo) await alTrozo(trozo.length); }
   await new Promise((ok, ko) => out.end(e => e ? ko(e) : ok()));
   fs.renameSync(tmp, destino);
 }
@@ -659,6 +659,17 @@ async function prepararCarpeta(A, av, carpetaPedido, crono = null) {
     const dir = path.join(W, 'brutos');
     const total = pedido.brutos.reduce((s, b) => s + (+b.tamano || 0), 0) || 1;
     let hecho = 0, ultimo = 0;
+    const gb = n => (n / 1e9).toLocaleString('es-ES', { maximumFractionDigits: 1, minimumFractionDigits: 1 });
+    // Pone en la sala «Recibiendo los brutos… 37 % (1,2 de 3,4 GB)» como mucho cada 5 s (9-dic, pedido de Pascual)
+    const avisar = async (bytes, forzar = false) => {
+      if (!avisarProgreso || (!forzar && Date.now() - ultimo < 5000)) return;
+      ultimo = Date.now(); const e = leerEstado();
+      if (e.puestos?.[1]?.estado !== 'activo') return;
+      const pct = Math.min(100, Math.round(bytes / total * 100));
+      e.puestos[1].porcentaje = pct;
+      e.puestos[1].linea = `Recibiendo los brutos… ${pct} %${total > 1 ? ` (${gb(bytes)} de ${gb(total)} GB)` : ''}`;
+      fs.writeFileSync(path.join(SAL, 'estado.json'), JSON.stringify(e, null, 2)); await sincronizar(true);
+    };
     for (const b of pedido.brutos) {
       const nombre = `${String(b.orden).padStart(2, '0')} ${seguro(b.nombre)}`, destino = path.join(dir, nombre);
       if (fs.existsSync(destino) && (!b.tamano || fs.statSync(destino).size === +b.tamano || +marcaColor()[nombre]?.tamano === +b.tamano)) { hecho += +b.tamano || 0; if (crono) crono.bajada.yaEstaban++; continue; }
@@ -668,14 +679,12 @@ async function prepararCarpeta(A, av, carpetaPedido, crono = null) {
       if (!meta) throw new Fallo(`No encuentro el bruto «${b.nombre}» en Drive.`, 'Comprueba que no lo has movido o borrado en «01 Brutos» y pulsa Reintentar.');
       fs.rmSync(destino, { force: true });
       const tB = Date.now();
-      await bajar(meta, destino);
+      let parcial = 0;
+      await bajar(meta, destino, n => { parcial += n; return avisar(hecho + Math.min(parcial, +b.tamano || parcial)); });
       if (crono) { crono.bajada.ms += Date.now() - tB; crono.bajada.bytes += fs.statSync(destino).size; crono.bajada.archivos++; }
       fs.chmodSync(destino, 0o444);                    // solo lectura: Claude no lo puede cambiar
       hecho += +b.tamano || 0;
-      if (avisarProgreso && Date.now() - ultimo > 5000) {
-        ultimo = Date.now(); const e = leerEstado();
-        if (e.puestos?.[1]?.estado === 'activo') { e.puestos[1].porcentaje = Math.round(hecho / total * 100); e.puestos[1].linea = `Recibiendo los brutos… ${e.puestos[1].porcentaje} %`; fs.writeFileSync(path.join(SAL, 'estado.json'), JSON.stringify(e, null, 2)); await sincronizar(true); }
-      }
+      await avisar(hecho);
     }
     // Tutoriales (R11): capturas, grabaciones de pantalla y documentos, numerados en el orden en que salen (solo lectura)
     const dirR = path.join(W, 'recursos');

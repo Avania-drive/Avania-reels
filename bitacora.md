@@ -448,3 +448,9 @@
 - Probado en Chromium con Drive de mentira (`lut-e2e.mjs` del scratchpad): 25 comprobaciones, escritorio 1360, móvil 390 y oscuro.
 - Visto en la prueba (ya pasaba antes): si se escribe en un campo de «Datos del pedido» y se pulsa «Enviar a edición»
   sin salir del campo, el primer clic no hace nada (la barra de abajo se repinta al salir del campo).
+
+## 9-dic-2026 · Porcentaje al recibir los brutos
+- Pascual: al recibir los brutos, que se actualice el tanto por ciento. Antes el motor solo lo cambiaba al terminar cada
+  bruto (con uno solo, 0 % hasta el final). Ahora `bajar()` avisa por cada trozo y `bajarBrutos()` pone en la sala, cada 5 s
+  como mucho, «Recibiendo los brutos… 37 % (1,2 de 3,4 GB)». Probado con la función real y un Drive lento de mentira.
+  La prueba antigua `motor-e2e.mjs` está desfasada (no conoce el resumen de «Enviar a edición» del 6-dic).
