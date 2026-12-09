@@ -461,3 +461,8 @@
   A Drive sigue yendo todo lo demás. Un pedido con brutos del Mac solo se puede editar en ese Mac (la sala no deja pasarlo
   al servidor). Textos del pedido y de la sala cambiados. Prueba del Mac (`brutosmac-sincopia.mjs`): 32/33; el fallo es de
   la propia prueba (cambia el tamaño del original a mitad), no del cambio.
+
+## 9-dic-2026 · Plantillas en cuadrícula
+- Pascual: las plantillas salían una encima de otra (una tarjeta por cliente). Ahora todas van en una sola cuadrícula
+  (3 columnas en escritorio, 1 en móvil), con el cliente encima del nombre y un filtro «Cliente» si hay más de uno.
+  Probado en Chromium (escritorio, móvil y oscuro; `pl-grid-e2e.mjs` 15/15) y la prueba antigua de plantillas (18/18).

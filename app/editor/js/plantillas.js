@@ -83,11 +83,13 @@ export async function vistaPlantillas(caja) {
   const { ir } = await import('./main.js');
   const { pintarSeleccion } = await import('./pedido.js');
   const b = S.borrador;
+  let filtro = '__todos';   // 9-dic: todas en una cuadrícula (antes una tarjeta por cliente, una encima de otra) y filtro por cliente
   const pintar = () => {
-    const l = lista(), grupos = new Map();
-    for (const p of [...l].sort((a, z) => (a.cliente || '~').localeCompare(z.cliente || '~') || (z.predeterminada - a.predeterminada) || a.nombre.localeCompare(z.nombre))) {
-      const k = p.cliente || ''; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(p);
-    }
+    const l = lista();
+    const orden = [...l].sort((a, z) => (a.cliente || '~').localeCompare(z.cliente || '~') || (z.predeterminada - a.predeterminada) || a.nombre.localeCompare(z.nombre));
+    const clientes = [...new Set(orden.map(p => p.cliente || ''))];
+    if (filtro !== '__todos' && !clientes.includes(filtro)) filtro = '__todos';
+    const vis = orden.filter(p => filtro === '__todos' || (p.cliente || '') === filtro);
     const actual = plantilla(b.plantilla);
     caja.innerHTML = `
     <div class="ed-cab"><h1>Plantillas</h1><p class="muted">Todo lo de las librerías junto (estilo, tipografías, colores, iconos, música y opciones), para que los vídeos de cada cliente salgan siempre iguales. La que tiene <b>★</b> es la predeterminada del cliente: se pone sola al elegir ese cliente en un pedido nuevo.</p></div>
@@ -95,9 +97,11 @@ export async function vistaPlantillas(caja) {
       <div><b>Pedido que estás preparando</b><span class="muted peq">${actual ? `Con la plantilla «${esc(actual.nombre)}»${conCambios(b, actual) ? ' · <span class="pe-aviso">con cambios</span>' : ''}` : 'Sin plantilla'} · <span class="inv-pal">${resumen(foto(b)).colores}</span>${esc(resumen(foto(b)).texto)}</span></div>
       <div class="fila">${actual && conCambios(b, actual) ? `<button type="button" class="btn ghost" id="plAct">Guardar los cambios en «${esc(actual.nombre)}»</button>` : ''}<button type="button" class="btn" id="plNueva">Guardar como plantilla nueva</button></div>
     </section>
-    ${l.length ? [...grupos].map(([cli, ps]) => `<section class="col ed-card"><h2>${esc(cli || 'Para cualquier cliente')}</h2><div class="pl-lista">${ps.map(p => {
+    ${l.length ? `<section class="col ed-card"><div class="pl-filtro"><h2>${vis.length} plantilla${vis.length === 1 ? '' : 's'}</h2>${clientes.length > 1 ? `<label>Cliente<select id="plFiltro"><option value="__todos">Todos (${l.length})</option>${clientes.map(c => `<option value="${esc(c)}" ${filtro === c ? 'selected' : ''}>${esc(c || 'Para cualquier cliente')} (${l.filter(p => (p.cliente || '') === c).length})</option>`).join('')}</select></label>` : ''}</div>
+      <div class="pl-lista">${vis.map(p => {
       const r = resumen(p.datos), uso = p.id === b.plantilla;
       return `<article class="pl-item ${p.predeterminada ? 'def' : ''} ${uso ? 'uso' : ''}" data-id="${esc(p.id)}">
+        <div class="pl-cli peq">${esc(p.cliente || 'Para cualquier cliente')}</div>
         <div class="pl-cab"><b>${p.predeterminada ? '<span class="pl-estrella" title="Predeterminada">★</span> ' : ''}${esc(p.nombre)}</b>${uso ? '<span class="chip">En el pedido</span>' : ''}</div>
         <div class="pl-res"><span class="inv-pal">${r.colores}</span><span class="muted peq">${esc(r.texto)}</span></div>
         <div class="pl-acc">
@@ -105,9 +109,10 @@ export async function vistaPlantillas(caja) {
           ${p.cliente ? `<button type="button" class="btn ghost" data-a="def">${p.predeterminada ? 'Quitar ★' : '★ Predeterminada'}</button>` : ''}
           <button type="button" class="btn ghost" data-a="nombre">Cambiar nombre</button>
           <button type="button" class="btn ghost peligro" data-a="borrar">Borrar</button>
-        </div></article>`; }).join('')}</div></section>`).join('')
+        </div></article>`; }).join('')}</div></section>`
       : '<section class="col ed-card"><p class="muted">Todavía no hay plantillas. Prepara un pedido con su estilo, tipografías, colores, iconos y música, y pulsa «Guardar como plantilla nueva».</p></section>'}`;
     $('#plNueva').onclick = () => dialogoGuardar(b, pintar);
+    if ($('#plFiltro')) $('#plFiltro').onchange = e => { filtro = e.target.value; pintar(); };
     if ($('#plAct')) $('#plAct').onclick = async () => { try { await actualizarCon(b, b.plantilla); pintar(); } catch (e) { fallo(e); } };
     $$('.pl-item [data-a]', caja).forEach(bt => bt.onclick = async () => {
       const id = bt.closest('.pl-item').dataset.id, pl = plantilla(id); if (!pl) return;

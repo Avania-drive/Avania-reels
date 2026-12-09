@@ -412,7 +412,13 @@ html.ed-sencillo .icono3d *, html.ed-sencillo .mIC2 > span { animation: none !im
 .pl-actual > div:first-child { display: grid; gap: 4px; min-width: 0; flex: 1 1 320px; }
 .pl-actual > .fila { flex: 0 1 auto; }
 .pl-cab .chip { white-space: nowrap; flex: none; }
-.pl-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
+.pl-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 12px; align-items: stretch; }
+.pl-item { align-content: start; grid-template-rows: auto auto 1fr auto; }
+.pl-cli { color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; font-size: 11px; }
+.pl-filtro { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; justify-content: space-between; }
+.pl-filtro h2 { margin: 0; }
+.pl-filtro label { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.pl-filtro select { min-width: 0; max-width: 260px; }
 .pl-item { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: grid; gap: 8px; background: var(--bg); }
 .pl-item.def { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
 .pl-item.uso { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
