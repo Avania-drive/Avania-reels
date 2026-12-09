@@ -2,10 +2,11 @@
 import * as D from './drive.js';
 import * as K from './catalogo.js';
 import { analizar, tam, dur, esVideo } from './brutos.js';
-import { S, $, $$, esc, uid, slug, hoy, aviso, fallo, carpeta, guardarBorrador, nuevoBorrador, estilo, paleta, guardarClientes, equipos, equipo, medio } from './estado.js';
+import { S, $, B, $$, esc, uid, slug, hoy, aviso, fallo, carpeta, guardarBorrador, nuevoBorrador, estilo, paleta, guardarClientes, equipos, equipo, medio } from './estado.js';
 import { ir, elegirCarpeta, avisoSinDrive } from './main.js';
 import * as PL from './plantillas.js';
 import { seguimiento } from '/js/seguimiento.js';
+import { barraCambio } from './cambio.js';
 
 const RT = new Map();   // uid → { file, estado, cargado, total, vel, ctrl }   (brutos y recursos del tutorial)
 // ¿Es un tutorial? (estilo R11 como principal o complemento)
@@ -13,7 +14,6 @@ export const esTutorial = b => [b.estilo?.principal, ...(b.estilo?.complementos 
 const dos = n => String(n).padStart(2, '0');
 const limpio = s => String(s || '').trim().replace(/[\\/:*?"<>|]/g, '-');
 const nombreCarpetaTutorial = b => `${dos(+b.tutorial.numero || 0)} ${limpio(b.datos.nombre) || 'Tutorial'}`;
-const B = () => S.borrador;
 // Lote (7-dic, Pascual: «enviarte archivos por lotes y dejarte trabajando»): un pedido por bruto con la misma configuración
 const enLote = (b = B()) => !!b.lote && !esTutorial(b);
 const maxBrutos = (b = B()) => enLote(b) ? K.MAX_LOTE : K.MAX_BRUTOS;
@@ -152,7 +152,7 @@ async function cargarLuts(forzar = false) {
   luts = { lista: todo.filter(f => ES_LUT.test(f.name)).map(f => ({ id: f.id, name: f.name, ejemplo: ej[baseLut(f.name)] || null })) };
   return luts.lista;
 }
-function pintarLut() {
+export function pintarLut() {
   const sec = $('#lutSec'); if (!sec) return;
   const b = B();
   if (b.opciones.color !== 'Aplicar LUT') { sec.innerHTML = ''; return; }
@@ -554,6 +554,7 @@ export function pintarSeleccion() {
 }
 export function pintarBarra(ver) {
   const bar = $('#barraPedido'); bar.hidden = !ver; $('#main').classList.toggle('con-barra', ver); if (!ver) return;
+  if (S.enCambio) return barraCambio(bar);
   const b = B(), faltan = queFalta();
   const subiendo = b.brutos.filter(x => !x.driveId && !x.mac).length;
   bar.innerHTML = `<div class="resumen">
@@ -768,7 +769,7 @@ export function duplicar(p) {
   if (B().brutos.length && !confirm('Tienes un pedido a medias. ¿Lo sustituyo por la copia? (Sus brutos ya subidos se quedan en Drive.)')) return;
   nuevoBorrador(nuevoDesde(p)); RT.clear(); ir('nuevo');
 }
-function nuevoDesde(p) {
+export function nuevoDesde(p) {
   const base = { id: null, creado: Date.now(), brutos: [], carpetaBrutos: null, analizarNuevo: [], motor: p.motor || null, tutorial: { numero: '', carpeta: null, carpetaNombre: '', brutos: null, capturas: null }, recursos: [] };
   return {
     ...base,

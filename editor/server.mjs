@@ -389,7 +389,7 @@ http.createServer(async (req, res) => {
     if (p === '/aviso' && req.method === 'POST') {
       const a = await cuerpo(req, 8192);
       const tipo = String(a.tipo || ''), pedido = String(a.pedido || '');
-      if (!['pedido', 'aprobacion', 'correcciones', 'reintentar'].includes(tipo) || !/^[\w .\-áéíóúñÁÉÍÓÚÑ]{1,140}$/.test(pedido)) return json(res, 400, { ok: false });
+      if (!['pedido', 'aprobacion', 'correcciones', 'estilo', 'reintentar'].includes(tipo) || !/^[\w .\-áéíóúñÁÉÍÓÚÑ]{1,140}$/.test(pedido)) return json(res, 400, { ok: false });
       const carpetaSalida = String(a.carpetaSalida || '').slice(0, 100);
       if (canceladoP(pedido, carpetaSalida)) return json(res, 409, { ok: false, error: 'Este pedido está cancelado. Para retomarlo, usa «Duplicar pedido».' });
       if (esMotor(a.motor)) fijarDestino(pedido, carpetaSalida, a.motor);   // el pedido nuevo dice dónde se edita

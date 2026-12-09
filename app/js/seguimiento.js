@@ -138,7 +138,7 @@ function actualizar(s, d) {
   if (nuevo && e.versiones > s.base.versiones) return terminar(s, 'ok', `Versión ${e.versiones} lista. Ábrela en el Revisor desde el Editor.`);
   const k = claveParada(e.esperaAprobacion);
   if (nuevo && e.esperaAprobacion && k !== s.base.parada && k !== claveParada(s.parada)) return terminar(s, 'ok', QUE[e.esperaAprobacion.tipo] || 'Listo: te toca a ti en el Editor.');
-  if (nuevo && !d.esEste && /lista/i.test(e.estado || '') && !e.esperaAprobacion && d.donde === 'recogido' && s.tipo !== 'correcciones' && Date.now() - s.inicio > 15000) return terminar(s, 'ok', e.estado);
+  if (nuevo && !d.esEste && /lista/i.test(e.estado || '') && !e.esperaAprobacion && d.donde === 'recogido' && !['correcciones', 'estilo'].includes(s.tipo) && Date.now() - s.inicio > 15000) return terminar(s, 'ok', e.estado);
 }
 function terminar(s, fin, texto) {
   s.fin = fin; s.resultado = texto;

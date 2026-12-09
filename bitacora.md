@@ -466,3 +466,18 @@
 - Pascual: las plantillas salían una encima de otra (una tarjeta por cliente). Ahora todas van en una sola cuadrícula
   (3 columnas en escritorio, 1 en móvil), con el cliente encima del nombre y un filtro «Cliente» si hay más de uno.
   Probado en Chromium (escritorio, móvil y oscuro; `pl-grid-e2e.mjs` 15/15) y la prueba antigua de plantillas (18/18).
+
+## 9-dic-2026 · Cambiar el estilo de un pedido ya en edición
+- Pascual: una vez metido en edición, ¿cómo cambiar estilos, tipografías, colores, iconos, música y LUTs? (el estilo que le
+  había dado no le gustaba). Antes solo se podía con «Pedir cambios» escribiendo a mano o con «Duplicar pedido» (empezaba de cero).
+- Botón **«Cambiar estilo»** en la sala → pantalla de resumen con cada cosa «antes → ahora» y «Cambiar», que lleva a los
+  mismos menús del pedido nuevo (con un aviso arriba y «‹ Volver al resumen»); también densidad de animaciones, color de
+  la imagen con su LUT y subtítulos, y «Usa una plantilla». El pedido nuevo que hubiera a medias no se toca. Barra de abajo:
+  «N cambios» + «Salir sin cambiar» / «Rehacer con este estilo».
+- Al rehacer: `pedido.json` (las dos copias) y `pedido.md` con lo nuevo, historial en `cambios-estilo.json` de la salida,
+  estilo en el tablero y aviso `estilo` al motor. El motor conserva el corte y rehace solo lo afectado (subtítulos,
+  gráficos, sonido o color), con muestra para aprobar si el pedido tiene paradas, y saca una **versión nueva**; las
+  anteriores se quedan. Si aún no ha llegado a los gráficos, solo se guarda (los hará ya con el estilo nuevo).
+- Probado en Chromium con Drive de mentira (`cambio-e2e.mjs` del scratchpad, 31/31: escritorio, móvil 390 y oscuro) y la
+  función del motor con casos simulados (6/6). Pruebas del LUT y de plantillas repetidas sin fallos.
+

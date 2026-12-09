@@ -34,6 +34,11 @@ async function guardarIndice(l) {
 }
 // Estado recién creado (pedido nuevo): el tablero lo pinta en su columna sin esperar a leer Drive
 export function apuntarEstado(id, est) { S.estados[id] = { ...est }; }
+// Cambio de estilo (9-dic): el tablero y la sala enseñan el estilo nuevo
+export async function ponerEstiloEnIndice(id, estilo) {
+  const l = await leerIndice(), x = l.find(y => y.id === id); if (!x || x.estilo === estilo) return;
+  x.estilo = estilo; await guardarIndice(l);
+}
 export async function anotarPedido(p) {
   const l = (await leerIndice()).filter(x => x.id !== p.id); l.unshift(p);
   await guardarIndice(l);
@@ -60,7 +65,7 @@ async function leerEstados(pedidos, { resumido = false } = {}) {
     }));
   }
 }
-const enMarcha = e => !!e && !e.esperaAprobacion && !e.error && !/lista/i.test(e.estado || '') && !!e.estado && e.estado !== 'Pendiente' && e.estado !== 'En espera';
+export const enMarcha = e => !!e && !e.esperaAprobacion && !e.error && !/lista/i.test(e.estado || '') && !!e.estado && e.estado !== 'Pendiente' && e.estado !== 'En espera';
 const tarda = (p, e) => e && e.estado === 'Pendiente' && Date.now() - new Date(e.actualizado || p.enviado).getTime() > SIN_RESPUESTA_MS && !(equipo(motorPedido(p)) && !equipo(motorPedido(p)).conectado);   // Mac apagado: espera, no es un fallo
 const claseEstado = e => !e ? '' : e.estado === 'Cancelado' ? 'cancelado' : e.error ? 'error' : e.esperaAprobacion ? 'espera' : /lista/.test(e.estado) ? 'listo' : e.estado === 'Pendiente' ? 'pendiente' : e.estado === 'En espera' ? 'en-espera' : 'va';
 // Dónde se edita un pedido (lo decide el servidor: destinos.json)
@@ -277,7 +282,7 @@ export async function vistaDetalle(caja, id) {
       <div class="sala-tit"><h1 id="tNombre">${esc(p.nombre)}</h1><button type="button" class="btn ghost peq" id="bNombre" title="Cambiar el nombre del pedido">✎ Cambiar nombre</button></div><p class="muted">${esc(p.cliente)} · ${esc(p.estilo || '')} · enviado ${new Date(p.enviado).toLocaleString('es-ES')}</p>
       <p class="sala-motor" id="tMotor"></p>
       <div class="sala-tiempos"><span>Tiempo: <b id="tTrans">—</b></span><span>Falta (estimado): <b id="tFalta">—</b></span><span class="pe-est" id="tEstado">—</span><span class="muted peq" id="tRetraso"></span></div>
-      <div class="fila"><button type="button" class="btn ghost" id="bDup">Duplicar pedido</button><button type="button" class="btn" id="bProc" hidden>▶ Procesar ahora</button><button type="button" class="btn ghost" id="bReint" hidden>Reintentar</button><label class="sel-motor" id="lMotor" hidden>Editar en <select id="sMotor"></select></label><button type="button" class="btn ghost peligro" id="bCancelar" hidden>Cancelar pedido</button><button type="button" class="btn ghost" id="bAuto" hidden title="El motor sigue hasta el vídeo terminado sin pararse a preguntarte">Pasar a automático</button><button type="button" class="btn ghost peligro" id="bEliminar">Eliminar pedido</button><a class="btn ghost" id="bCarpeta" target="_blank" rel="noopener" href="https://drive.google.com/drive/folders/${esc(p.carpetaTutorial || p.salidaId)}">Abrir la carpeta en Drive</a></div>
+      <div class="fila"><button type="button" class="btn ghost" id="bEstilo" hidden title="Cambia estilo, tipografías, colores, iconos, música o LUT: el motor conserva el corte y rehace solo eso">Cambiar estilo</button><button type="button" class="btn ghost" id="bDup">Duplicar pedido</button><button type="button" class="btn" id="bProc" hidden>▶ Procesar ahora</button><button type="button" class="btn ghost" id="bReint" hidden>Reintentar</button><label class="sel-motor" id="lMotor" hidden>Editar en <select id="sMotor"></select></label><button type="button" class="btn ghost peligro" id="bCancelar" hidden>Cancelar pedido</button><button type="button" class="btn ghost" id="bAuto" hidden title="El motor sigue hasta el vídeo terminado sin pararse a preguntarte">Pasar a automático</button><button type="button" class="btn ghost peligro" id="bEliminar">Eliminar pedido</button><a class="btn ghost" id="bCarpeta" target="_blank" rel="noopener" href="https://drive.google.com/drive/folders/${esc(p.carpetaTutorial || p.salidaId)}">Abrir la carpeta en Drive</a></div>
     </div>
     <div id="tuTurno"></div>
     <div class="sala" id="sala"></div>
@@ -352,6 +357,14 @@ export async function vistaDetalle(caja, id) {
       sg.terminar('ok', `Ahora se llama «${nuevo}».`);
     } catch (er) { sg.terminar('mal', er.message); throw er; }
   }
+  // Cambiar estilo (9-dic): resumen y menús del pedido nuevo para este pedido; el motor conserva el corte
+  $('#bEstilo').onclick = ev => ocupado(ev.currentTarget, 'Abriendo…', async () => {
+    try {
+      const f = await D.hijo(p.pedidoCarpetaId || p.salidaId, 'pedido.json') || await D.hijo(p.salidaId, 'pedido.json');
+      if (!f) throw new Error('No encuentro la ficha de este pedido (pedido.json) en Drive.');
+      const { empezarCambio } = await import('./cambio.js'); empezarCambio(p, await D.leerJSON(f.id));
+    } catch (e) { fallo(e); }
+  });
   $('#bDup').onclick = ev => ocupado(ev.currentTarget, 'Copiando el pedido…', async () => { try { const f = await D.hijo(p.salidaId, 'pedido.json'); duplicar(await D.leerJSON(f.id)); } catch (e) { fallo(e); } });
   $('#bReint').onclick = ev => ocupado(ev.currentTarget, 'Avisando…', async () => {
     const sg = seguimiento({ titulo: `Reintentar «${p.nombre}»`, pasos: [], enlace: enlaceSala() });
@@ -401,6 +414,7 @@ export async function vistaDetalle(caja, id) {
     $('#tMotor').innerHTML = cancel ? '<span class="muted">Pedido cancelado. Para retomarlo, «Duplicar pedido».</span>' : !hay && !eq ? '' : !eq ? 'Se edita en el <b>servidor</b>.'
       : `Se edita en <b>${esc(eq.nombre)}</b> <span class="punto ${eq.conectado ? 'on' : ''}"></span> ${eq.conectado ? (eq.trabajando === p.id ? 'trabajando en este pedido' : 'conectado') : '<span class="pe-aviso">no está conectado: el pedido espera a que se encienda (o pásalo a otro equipo)</span>'}`;
     $('#bCancelar').hidden = cancel;
+    $('#bEstilo').hidden = cancel || !e;
     { const bp = $('#bProc'), est = e?.estado; bp.hidden = !(est === 'En espera' || est === 'Pendiente'); bp.textContent = est === 'En espera' ? '▶ Procesar ahora' : 'Dejar en espera'; bp.className = est === 'En espera' ? 'btn' : 'btn ghost'; }
     const ba = $('#bAuto'); ba.hidden = cancel;
     ba.disabled = !!e?.automatico; ba.textContent = e?.automatico ? 'En automático ✓' : 'Pasar a automático';

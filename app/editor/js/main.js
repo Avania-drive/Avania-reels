@@ -1,15 +1,16 @@
 // Avania Reels · Editor · núcleo: menú, vistas, Ajustes, conexión con Google Drive.
 import * as D from './drive.js';
 import * as K from './catalogo.js';
-import { S, $, $$, esc, aviso, fallo, cargarAjustes, guardarAjustes, cargarLibs, cargarBorrador, AJUSTES_BASE, guardarClientes, cache, aplicarAjustes } from './estado.js';
+import { S, $, $$, esc, aviso, fallo, cargarAjustes, guardarAjustes, cargarLibs, cargarBorrador, ponerCambio, AJUSTES_BASE, guardarClientes, cache, aplicarAjustes } from './estado.js';
 import * as P from './pedido.js';
 import * as L from './librerias.js';
 import * as Pd from './pedidos.js';
 import { reanudar, ocupado } from '/js/seguimiento.js';
 import { vistaPlantillas } from './plantillas.js';
+import { vistaCambio, VISTAS_CAMBIO, avisoCambio } from './cambio.js';
 
 const VISTAS = {
-  pedidos: Pd.vistaPedidos, pedido: Pd.vistaDetalle, nuevo: P.vistaNuevo,
+  pedidos: Pd.vistaPedidos, pedido: Pd.vistaDetalle, nuevo: P.vistaNuevo, cambiar: vistaCambio,
   plantillas: vistaPlantillas, estilos: L.vistaEstilos, letras: L.vistaLetras, colores: L.vistaColores, iconos: L.vistaIconos, musica: L.vistaMusica,
   ajustes: vistaAjustes,
 };
@@ -22,6 +23,10 @@ async function pintar() {
   const [v, arg] = (location.hash.slice(1) || 'pedidos').split('/');
   const nombre = VISTAS[v.split('?')[0]] ? v.split('?')[0] : 'pedidos';
   vistaActual?.salir?.();
+  // Cambiar el estilo de un pedido enviado (9-dic): solo dentro de su resumen y de los menús; al salir de ahí, se deja
+  if (S.cambio && !VISTAS_CAMBIO.includes(nombre)) ponerCambio(null);
+  S.enCambio = !!S.cambio && VISTAS_CAMBIO.includes(nombre);
+  document.body.classList.toggle('en-cambio', S.enCambio);
   $$('#menu [data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === nombre || (nombre === 'pedido' && b.dataset.v === 'pedidos')));
   const caja = $('#vista'); caja.scrollTop = 0;
   document.body.classList.remove('sideopen');
@@ -29,7 +34,8 @@ async function pintar() {
   if (!['pedidos', 'pedido'].includes(nombre)) await libsListas;
   try { vistaActual = (await VISTAS[nombre](caja, decodeURIComponent(arg || ''))) || null; }
   catch (e) { fallo(e); }
-  P.pintarBarra(['nuevo', 'plantillas', 'estilos', 'letras', 'colores', 'iconos', 'musica'].includes(nombre));
+  avisoCambio(S.enCambio && nombre !== 'cambiar');
+  P.pintarBarra(['nuevo', 'cambiar', 'plantillas', 'estilos', 'letras', 'colores', 'iconos', 'musica'].includes(nombre));
   P.pintarSeleccion();
 }
 export { pintar };

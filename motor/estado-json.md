@@ -31,6 +31,7 @@ La web (sala de edición y panel de pedidos) lee este archivo cada 15–20 s. Es
   "restanteSeg": 900,                                 // tu estimación de lo que falta
   "versiones": [ { "v": 1, "archivo": "finales/reel-implantes_v1.mp4" } ],
   "correccionesAplicadas": [ "Correcciones - … - v1 (2026-12-04 12-30).md" ],
+  "estilosAplicados": [ 1 ],
   "respuestas": [ … ], "ultimaRespuesta": { … },      // los escribe la web: consérvalos tal cual
   "muestraAntes": true, "automatico": false, "colorOriginal": false, "brutos": 2   // los pone la web al enviar: no los cambies
   // automatico: true = sin paradas (ni corte, ni muestra, ni revisión): hasta la versión lista de una vez. La web lo puede

@@ -552,3 +552,19 @@ html.ed-sencillo .icono3d *, html.ed-sencillo .mIC2 > span { animation: none !im
 .lut .btn { justify-self: start; }
 .lut-previa img { max-width: 100%; max-height: 240px; border-radius: 8px; display: block; }
 .lut-cab { display: grid; gap: 6px; }
+
+/* Cambiar el estilo de un pedido enviado (9-dic) */
+.cb-nota { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 12px 20px 0; flex-shrink: 0; }
+.cb-nota[hidden] { display: none; }
+@media (max-width: 640px) { .cb-nota { margin: 10px 12px 0; } }
+.cb-nota > span { flex: 1 1 260px; min-width: 0; }
+.cb-lista { display: grid; gap: 8px; }
+.cb-lista:empty { display: none; }
+.cb-fila { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 6px 14px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.cb-fila.cambiado { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); background: color-mix(in srgb, var(--accent) 7%, var(--panel)); }
+.cb-val { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; min-width: 0; overflow-wrap: anywhere; }
+.cb-antes { color: var(--muted); text-decoration: line-through; }
+.cb-flecha { color: var(--muted); }
+.cb-ahora { font-weight: 600; }
+#cbOpcCambios { margin-top: 12px; }
+@media (max-width: 640px) { .cb-fila { grid-template-columns: minmax(0, 1fr) auto; } .cb-fila .cb-val { grid-column: 1 / -1; grid-row: 2; } }

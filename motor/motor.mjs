@@ -338,7 +338,7 @@ async function atender() {
       }
       const min = Math.max(1, Math.round((Date.now() - t0) / 60e3));
       const resumen = cronoTurno ? ' · ' + resumenCrono(cronoTurno) : ''; cronoTurno = null;
-      const linea = `${hora()} · ${av?.pedido || nombre} · ${({ pedido: 'pedido nuevo', aprobacion: 'aprobación', correcciones: 'correcciones', reintentar: 'reintento', revisar: 'revisión de pendientes', cancelar: 'cancelado: limpieza', eliminar: 'eliminado: rastros borrados' })[av?.tipo] || av?.tipo} · ${bien ? 'bien' : 'MAL'} (${min} min)${texto ? ' · ' + texto : ''}${resumen}`;
+      const linea = `${hora()} · ${av?.pedido || nombre} · ${({ pedido: 'pedido nuevo', aprobacion: 'aprobación', correcciones: 'correcciones', reintentar: 'reintento', estilo: 'cambio de estilo', revisar: 'revisión de pendientes', cancelar: 'cancelado: limpieza', eliminar: 'eliminado: rastros borrados' })[av?.tipo] || av?.tipo} · ${bien ? 'bien' : 'MAL'} (${min} min)${texto ? ' · ' + texto : ''}${resumen}`;
       await registrar(linea);
       escribir(F_ULTIMO, { cuando: ahora(), pedido: av?.pedido || null, tipo: av?.tipo || null, bien, texto });
       if (!EQUIPO) fs.rmSync(path.join(DATOS, 'motor-trabajando.json'), { force: true });
@@ -365,6 +365,7 @@ const ORDENES = {
   pedido: 'Procesa el pedido nuevo de esta carpeta desde el principio.',
   aprobacion: 'Ha llegado una respuesta de Pascual en salida/respuestas.json. Sigue el pedido desde donde se quedó.',
   correcciones: 'Han llegado correcciones del Revisor en salida/correcciones/. Puesto 10 «Actualizar la revisión»: aplícalas al montaje y para en esperaAprobacion tipo «revision» (sin render final: eso va cuando Pascual pulse Generar). En modo automático no pares: genera la versión siguiente.',
+  estilo: 'Pascual ha cambiado el estilo del pedido (pedido.json ya trae lo nuevo; qué ha cambiado, en salida/cambios-estilo.json). Sigue el apartado «Cambio de estilo» de CLAUDE.md: conserva el corte y rehaz solo lo afectado.',
   reintentar: 'El último intento falló (mira el error en salida/estado.json y registro-claude.txt). Arréglalo y sigue desde ese puesto.',
 };
 
@@ -405,6 +406,7 @@ async function atenderAviso(av) {
     W.guardarEstado(est); await W.sincronizar(true);
   }
   if (av.tipo === 'reintentar') { est.error = null; W.guardarEstado(est); await W.sincronizar(true); }
+  if (av.tipo === 'estilo') { W.prepararEstilo(est); await W.sincronizar(true); }
 
   await fase('brutos', () => W.bajarBrutos(av.tipo === 'pedido')); parar();
   await fase('color', () => W.colorNormal(av.tipo === 'pedido')); parar();
@@ -543,7 +545,7 @@ async function prepararCarpeta(A, av, carpetaPedido, crono = null) {
   if (!pedido) throw new Fallo('El pedido no tiene pedido.json.', 'Vuelve a enviarlo desde la web («Duplicar pedido»).');
   const salidaId = av.carpetaSalida || pedido.rutas?.salidaId;
   // Lo que ha escrito la web en la carpeta de salida (estado, respuestas, correcciones) manda sobre la copia local
-  for (const n of ['estado.json', 'respuestas.json', 'estado.md']) { const f = await hijo(salidaId, n); if (f) await bajar(f, path.join(SAL, n)); }
+  for (const n of ['estado.json', 'respuestas.json', 'cambios-estilo.json', 'estado.md']) { const f = await hijo(salidaId, n); if (f) await bajar(f, path.join(SAL, n)); }
   const corr = await hijo(salidaId, 'correcciones', true);
   if (corr) for (const f of await listar(corr.id)) if (!fs.existsSync(path.join(SAL, 'correcciones', seguro(f.name)))) await bajar(f, path.join(SAL, 'correcciones', seguro(f.name)));
   deUsuario(SAL); deUsuario(path.join(W, 'trabajo'));   // la carpeta del pedido sigue siendo de root: Claude no puede tocar sus permisos ni los brutos
@@ -769,7 +771,7 @@ async function prepararCarpeta(A, av, carpetaPedido, crono = null) {
       // Mientras trabaja: cada cambio en salida/ se sube a Drive (la sala de edición lo enseña en directo)
       let espera = null;
       const vigia = fs.watch(SAL, { recursive: true }, (_, f) => {
-        if (!f || /^(respuestas\.json|correcciones)/.test(f) || /\.(tmp|part)$/.test(f)) return;
+        if (!f || /^(respuestas\.json|cambios-estilo\.json|correcciones)/.test(f) || /\.(tmp|part)$/.test(f)) return;
         clearTimeout(espera); espera = setTimeout(() => sincronizar(false).catch(e => log('  subida:', e.message)), 2500);
       });
       // Matar a Claude y a todo lo que haya lanzado (ffmpeg, python…): van en su propio grupo de procesos
@@ -796,6 +798,22 @@ async function prepararCarpeta(A, av, carpetaPedido, crono = null) {
   return {
     pedido, salidaId, estado: leerEstado, sincronizar, bajarBrutos, colorNormal, marcaColor, bajarBiblioteca, claude, gbBrutos, guardarTiempos,
     guardarEstado: e => { const f = path.join(SAL, 'estado.json'); fs.writeFileSync(f, JSON.stringify(e, null, 2)); deUsuario(f); },
+    // Cambio de estilo (9-dic): la sala enseña en marcha los puestos que se rehacen (subtítulos 4, gráficos 5, sonido 6,
+    // color 7) y el render; la parada vieja (muestra o revisión con el estilo anterior) deja de valer. Con el corte aún
+    // sin aprobar no se toca nada: los gráficos todavía no existen y saldrán ya con el estilo nuevo.
+    prepararEstilo: e => {
+      const hechos = new Set(e.estilosAplicados || []);
+      const nuevos = (leer(path.join(SAL, 'cambios-estilo.json'), {}).cambios || []).filter(c => !hechos.has(c.n));
+      if (!nuevos.length || e.esperaAprobacion?.tipo === 'corte' || !e.puestoActivo || e.puestoActivo < 4 && !(e.versiones || []).length) return;
+      const P = { subtitulos: 4, graficos: 5, sonido: 6, color: 7 };
+      const rehacer = [...new Set(nuevos.flatMap(c => c.rehacer || []))].map(x => P[x]).filter(Boolean);
+      const puestos = { ...(e.puestos || {}) };
+      for (const n of [...rehacer, 8, 9]) puestos[n] = { ...(puestos[n] || {}), estado: 'pendiente', linea: 'Con el estilo nuevo', dato: null };
+      const primero = Math.min(...rehacer, 8);
+      puestos[primero] = { ...puestos[primero], estado: 'activo', linea: 'Aplicando el estilo nuevo…' };
+      Object.assign(e, { estado: 'En edición', puestoActivo: primero, puestos, esperaAprobacion: null, error: null, actualizado: ahora() });
+      fs.writeFileSync(path.join(SAL, 'estado.json'), JSON.stringify(e, null, 2)); deUsuario(path.join(SAL, 'estado.json'));
+    },
   };
 }
 

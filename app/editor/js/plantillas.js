@@ -3,7 +3,7 @@
 // sola al elegir ese cliente en un pedido nuevo. Se guardan en el servidor (ajuste «plantillas»): iguales en todos los
 // ordenadores. Nada de brutos, nombre, guion, notas ni llamada a la acción: eso es de cada vídeo.
 import * as db from '/js/db.js';
-import { S, $, $$, esc, uid, aviso, fallo, guardarBorrador, paleta } from './estado.js';
+import { S, B, $, $$, esc, uid, aviso, fallo, guardarBorrador, paleta } from './estado.js';
 
 const clon = o => JSON.parse(JSON.stringify(o ?? null));
 // JSON con las claves ordenadas: para saber si el pedido sigue igual que su plantilla
@@ -82,7 +82,7 @@ export async function actualizarCon(b, id) {
 export async function vistaPlantillas(caja) {
   const { ir } = await import('./main.js');
   const { pintarSeleccion } = await import('./pedido.js');
-  const b = S.borrador;
+  const b = B();
   let filtro = '__todos';   // 9-dic: todas en una cuadrícula (antes una tarjeta por cliente, una encima de otra) y filtro por cliente
   const pintar = () => {
     const l = lista();
@@ -94,7 +94,7 @@ export async function vistaPlantillas(caja) {
     caja.innerHTML = `
     <div class="ed-cab"><h1>Plantillas</h1><p class="muted">Todo lo de las librerías junto (estilo, tipografías, colores, iconos, música y opciones), para que los vídeos de cada cliente salgan siempre iguales. La que tiene <b>★</b> es la predeterminada del cliente: se pone sola al elegir ese cliente en un pedido nuevo.</p></div>
     <section class="col ed-card pl-actual">
-      <div><b>Pedido que estás preparando</b><span class="muted peq">${actual ? `Con la plantilla «${esc(actual.nombre)}»${conCambios(b, actual) ? ' · <span class="pe-aviso">con cambios</span>' : ''}` : 'Sin plantilla'} · <span class="inv-pal">${resumen(foto(b)).colores}</span>${esc(resumen(foto(b)).texto)}</span></div>
+      <div><b>${S.enCambio ? `Estilo nuevo de «${esc(S.cambio.pedido.nombre)}»` : 'Pedido que estás preparando'}</b><span class="muted peq">${actual ? `Con la plantilla «${esc(actual.nombre)}»${conCambios(b, actual) ? ' · <span class="pe-aviso">con cambios</span>' : ''}` : 'Sin plantilla'} · <span class="inv-pal">${resumen(foto(b)).colores}</span>${esc(resumen(foto(b)).texto)}</span></div>
       <div class="fila">${actual && conCambios(b, actual) ? `<button type="button" class="btn ghost" id="plAct">Guardar los cambios en «${esc(actual.nombre)}»</button>` : ''}<button type="button" class="btn" id="plNueva">Guardar como plantilla nueva</button></div>
     </section>
     ${l.length ? `<section class="col ed-card"><div class="pl-filtro"><h2>${vis.length} plantilla${vis.length === 1 ? '' : 's'}</h2>${clientes.length > 1 ? `<label>Cliente<select id="plFiltro"><option value="__todos">Todos (${l.length})</option>${clientes.map(c => `<option value="${esc(c)}" ${filtro === c ? 'selected' : ''}>${esc(c || 'Para cualquier cliente')} (${l.filter(p => (p.cliente || '') === c).length})</option>`).join('')}</select></label>` : ''}</div>
@@ -117,7 +117,7 @@ export async function vistaPlantillas(caja) {
     $$('.pl-item [data-a]', caja).forEach(bt => bt.onclick = async () => {
       const id = bt.closest('.pl-item').dataset.id, pl = plantilla(id); if (!pl) return;
       try {
-        if (bt.dataset.a === 'usar') { aplicar(b, pl); if (pl.cliente && !b.datos.cliente) { b.datos.cliente = pl.cliente; guardarBorrador(); } aviso(`Plantilla «${pl.nombre}» puesta en el pedido.`, 'ok'); pintarSeleccion(); return ir('nuevo'); }
+        if (bt.dataset.a === 'usar') { aplicar(b, pl); if (pl.cliente && !b.datos.cliente) { b.datos.cliente = pl.cliente; guardarBorrador(); } aviso(`Plantilla «${pl.nombre}» puesta en el pedido.`, 'ok'); pintarSeleccion(); return ir(S.enCambio ? 'cambiar' : 'nuevo'); }
         if (bt.dataset.a === 'def') await guardar(lista().map(p => p.id === id ? { ...p, predeterminada: !pl.predeterminada } : p.cliente === pl.cliente && !pl.predeterminada ? { ...p, predeterminada: false } : p));
         if (bt.dataset.a === 'nombre') {
           const n = (prompt('Nombre de la plantilla', pl.nombre) || '').trim(); if (!n || n === pl.nombre) return;

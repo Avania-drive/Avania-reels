@@ -89,6 +89,13 @@ vídeo y la web enseña la «sala de edición» (10 puestos; el 10, «Actualizar
 - **LUT del pedido** (9-dic): con «Aplicar LUT», fila «LUT» en Opciones de edición (`pintarLut()`/`dialogoLut()` en `pedido.js`):
   desplegable + galería de la carpeta `luts` («09 LUTs»); imagen de ejemplo al lado de cada LUT como `<nombre>.ejemplo.jpg`
   (960 px). «Importar LUT» pide .cube/.3dl **y** imagen. `b.opciones.lut { id, nombre }` → `pedido.json` `opciones.lut { archivo, driveId }`.
+- **Cambiar estilo** (9-dic): botón de la sala → `#cambiar` (`app/editor/js/cambio.js`): resumen antes → ahora y los mismos menús
+  (Estilos, Tipografías, Colores, Iconos, Música, Plantillas) más densidad, color/LUT y subtítulos. Mientras dura, `B()`
+  (`estado.js`) devuelve `S.cambio.b` en vez del borrador del pedido nuevo (no se toca); `localStorage` `editor-cambio`;
+  salir a otra vista lo abandona. «Rehacer con este estilo» → `pedido.json` ×2 + `pedido.md` + `salida/cambios-estilo.json`
+  (`{ n, cambios, rehacer }`) + índice y aviso `estilo` al motor (no se avisa si está en espera, pendiente o con el corte
+  sin aprobar). Motor: `prepararEstilo()` pone en marcha solo los puestos de `rehacer` y quita la parada vieja; reglas en
+  `motor/CLAUDE.md` («Cambio de estilo»): conserva el corte, muestra si hay paradas, versión N+1, `estilosAplicados`.
 - **Velocidad** (7-dic): caché del navegador `cache` (`estado.js`, `editor-cache-v1`): raíz, ajustes, índice, estados
   resumidos (`_resumen`), ids por ruta de salida y últimas salas. Pintar primero con la caché y refrescar por detrás; toda
   vista nueva que lea Drive debería hacer lo mismo. El estado se considera igual si no cambia `modifiedTime` de Drive.

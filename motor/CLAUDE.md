@@ -20,7 +20,7 @@ cambios, el motor te vuelve a lanzar.
 | `biblioteca/recursos/` | Documentos del proyecto Avania Reels: CELULAR-CLAUDE.md, guía del editor, R01–R10, estilos aprobados, pautas | leer |
 | `biblioteca/tipografias/` · `iconos/<ICx>/` · `musica/` · `efectos de sonido/` · `luts/` · `marcas/<cliente>/` | Recursos del pedido | leer |
 | `salida/` | Lo que ve Pascual: `estado.json`, `estado.md`, `intermedias/`, `finales/` | escribir |
-| `salida/respuestas.json` · `salida/correcciones/` | Lo que escribe Pascual desde la web y el Revisor | solo leer |
+| `salida/respuestas.json` · `salida/correcciones/` · `salida/cambios-estilo.json` | Lo que escribe Pascual desde la web y el Revisor | solo leer |
 | `trabajo/` | Tus archivos temporales (transcripción, recortes, gráficos, subtítulos…) | escribir |
 | `registro-claude.txt` | Lo que has ido contando en turnos anteriores | leer |
 
@@ -56,7 +56,7 @@ cambios, el motor te vuelve a lanzar.
 
 ## Dónde estás: qué hacer en este turno
 
-Al empezar, lee `salida/estado.json`, `salida/respuestas.json` (si existe) y `salida/correcciones/`.
+Al empezar, lee `salida/estado.json`, `salida/respuestas.json` (si existe), `salida/cambios-estilo.json` (si existe) y `salida/correcciones/`.
 
 **Modo automático** (`automatico: true` en `estado.json`, en `pedido.json` → `opciones.automatico`, o una respuesta con
 `automatico: true`): Pascual no quiere esperar a aprobar. **No pongas ninguna `esperaAprobacion`**: haz corte, puestos
@@ -75,10 +75,35 @@ Revisor (puesto 10), aplícalas y genera directamente la versión siguiente (ren
 | Correcciones nuevas en `salida/correcciones/` (no apuntadas en `correccionesAplicadas`) | **Puesto 10 «Actualizar la revisión»**: `puestoActivo: 10`, puestos 8 y 9 a `pendiente`. Aplica cada punto (tiempos y textos del Revisor) al montaje (corte, subtítulos, gráficos, sonido) **sin render final**. **Siempre** una previa rápida con todo aplicado en `intermedias/revision_v<n+1>.mp4` (calidad baja): Pascual comprueba cada corrección en ella. Apunta el archivo en `correccionesAplicadas` | `esperaAprobacion: { tipo: "revision", version: n+1, archivo: "intermedias/revision_v<n+1>.mp4", nota, puntos: [{ tiempo: "0:12.4", tiempoPrevia: "0:10.9", texto, hecho: true\|false, nota? }] }` (un punto por corrección; `tiempo` = el del Revisor, en la versión revisada; `tiempoPrevia` = dónde se ve ese arreglo en la previa nueva, que con los cortes puede haber cambiado; `hecho: false` + `nota` si no has podido) |
 | Revisión `cambios` | Aplica el texto de Pascual al montaje | otra vez `revision` |
 | Revisión `aprobado` (Pascual ha pulsado **Generar**) | Render (8) y control de calidad (9) → `salida/finales/<nombre-del-video>_v<n+1>.mp4`, puesto 10 `hecho` con `dato` («8 correcciones aplicadas») | ninguna: `estado: "Versión N+1 lista"`, añade a `versiones` |
+| Cambio de estilo nuevo en `salida/cambios-estilo.json` (un `n` no apuntado en `estilosAplicados`) | Ver «Cambio de estilo», abajo | la que diga ese apartado |
 | `error` y te piden reintentar | Lee el error y `registro-claude.txt`, arréglalo y sigue desde ese puesto (quita `error`) | la que toque |
 
 Al aprobar algo, quita `esperaAprobacion` y apunta en `salida/estado.md` lo que se ha decidido (estilo, colores,
 textos, cambios pedidos y aplicados), con fecha. Pascual lo lee para saber qué se aprobó.
+
+## Cambio de estilo (botón «Cambiar estilo» de la sala)
+
+Pascual puede cambiar el estilo, las tipografías, la paleta, los iconos, la música, la densidad de animaciones, el color
+de la imagen (LUT) o los subtítulos de un pedido ya empezado. La web ya ha puesto lo nuevo en `pedido.json` (manda siempre
+`pedido.json`, nunca lo que recuerdes de turnos anteriores ni `trabajo/`) y apunta cada cambio en
+`salida/cambios-estilo.json`: `{ cambios: [{ n, cuando, cambios: [{ que, antes, ahora }], rehacer: ["subtitulos", "graficos", "sonido", "color"] }] }`.
+`rehacer` dice qué puestos hay que volver a hacer (4 subtítulos, 5 gráficos, 6 sonido, 7 color); el motor ya los ha
+puesto en `pendiente` (el primero en `activo`) antes de llamarte.
+
+- **El corte no se toca nunca** (puestos 2 y 3, ni la transcripción): el estilo no cambia qué se dice ni el orden.
+- Si aún no has hecho los puestos 4 a 7 (pedido sin empezar o corte esperando aprobación): no hay nada que rehacer; apunta
+  los `n` en `estilosAplicados` y deja la parada como estaba.
+- Si no: rehaz **solo** los puestos de `rehacer` con lo que dice ahora `pedido.json`, reutilizando todo lo demás de
+  `trabajo/` (subtítulos, gráficos, mezcla o color que no cambian). Si había correcciones del Revisor ya aplicadas
+  (`correccionesAplicadas`), se conservan: el vídeo nuevo las lleva todas.
+  - **Con paradas** (no automático): muestra de 10–15 s con el estilo nuevo → `intermedias/muestra_v<n+1>.mp4`
+    (`n` = la última muestra), `esperaAprobacion: { tipo: "muestra", archivo, nota }` con una `nota` que diga qué ha
+    cambiado («Estilo nuevo: tipografía Montserrat, paleta Arena»). Al aprobarla, render (8) y control de calidad (9).
+  - **Automático**: directamente render (8) y control de calidad (9).
+  - El vídeo es siempre una **versión nueva**: `finales/<nombre-del-video>_v<N+1>.mp4` (N = versiones que ya hay),
+    `estado: "Versión N+1 lista"`, añade a `versiones`. Las versiones anteriores no se tocan ni se borran.
+- Apunta cada `n` aplicado en `estilosAplicados` de `estado.json` y en `estado.md` qué cambió (antes → ahora), con fecha.
+- Si un recurso nuevo no está (tipografía, pista o LUT que falta en `biblioteca/`), para con `error` que lo diga.
 
 ## Los 10 puestos (los personajes de la sala)
 

@@ -140,11 +140,16 @@ export const BORRADOR_BASE = () => ({
   plantilla: null,   // id de la plantilla puesta (Librerías › Plantillas)
 });
 export function cargarBorrador() {
+  try { S.cambio = JSON.parse(localStorage.getItem('editor-cambio')) || null; } catch { S.cambio = null; }
   try { const b = JSON.parse(localStorage.getItem('editor-borrador')); if (b) { const base = BORRADOR_BASE(); S.borrador = { ...base, ...b, opciones: { ...base.opciones, ...(b.opciones || {}) } }; return; } } catch { }
   S.borrador = BORRADOR_BASE();
 }
 let tB;
-export function guardarBorrador() { clearTimeout(tB); tB = setTimeout(() => { try { localStorage.setItem('editor-borrador', JSON.stringify(S.borrador)); } catch { } }, 200); }
+export function guardarBorrador() { clearTimeout(tB); tB = setTimeout(() => { try { localStorage.setItem('editor-borrador', JSON.stringify(S.borrador)); if (S.cambio) localStorage.setItem('editor-cambio', JSON.stringify(S.cambio)); } catch { } }, 200); }
+// Cambiar el estilo de un pedido ya enviado (9-dic): los menús (Estilos, Letras, Colores, Iconos, Música, Plantillas)
+// trabajan sobre S.cambio.b en vez de sobre el borrador del pedido nuevo, que no se toca.
+export const B = () => (S.enCambio && S.cambio ? S.cambio.b : S.borrador);
+export function ponerCambio(c) { S.cambio = c; try { c ? localStorage.setItem('editor-cambio', JSON.stringify(c)) : localStorage.removeItem('editor-cambio'); } catch { } }
 export function nuevoBorrador(base = null) { S.borrador = base || BORRADOR_BASE(); localStorage.setItem('editor-borrador', JSON.stringify(S.borrador)); }
 
 // ───────── Contraste (WCAG) ─────────

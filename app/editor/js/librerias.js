@@ -1,11 +1,10 @@
 // Librerías del pedido: estilos, tipografías, colores, iconos y música.
 import * as D from './drive.js';
 import * as K from './catalogo.js';
-import { S, $, $$, esc, uid, aviso, fallo, carpeta, guardarBorrador, guardarAjustes, guardarLibs, estilos, estilo, paletas, paleta, contraste, medio } from './estado.js';
+import { S, $, B, $$, esc, uid, aviso, fallo, carpeta, guardarBorrador, guardarAjustes, guardarLibs, estilos, estilo, paletas, paleta, contraste, medio } from './estado.js';
 import { avisoSinDrive } from './main.js';
 import { pintarSeleccion } from './pedido.js';
 
-const B = () => S.borrador;
 const cambio = () => { guardarBorrador(); pintarSeleccion(); };
 const css = f => `font-family:'${f.familia}';font-weight:${f.peso};font-style:${f.cursiva ? 'italic' : 'normal'}`;
 
