@@ -177,6 +177,11 @@ al terminar («23 silencios quitados · 1:12 → 0:48») y, si puedes, una `mini
 10. **Actualizar la revisión (La Correctora)**: solo cuando llegan correcciones del Revisor (ver la tabla de arriba).
    `linea` mientras trabaja («Aplicando correcciones: 3 de 8»). No renderiza el final: espera a que Pascual pulse Generar.
    Si un pedido no tiene correcciones, no lo toques (la web lo enseña «Espera tus correcciones del Revisor»).
+   **«Aplicar corrección de color»** (cambios generales › Color y filtros; 9-dic): corrige el color de **todo** el vídeo
+   aunque el pedido dijera «No tocar»: exposición, balance de blancos, contraste y saturación natural, igual en todos los
+   brutos de la misma cámara. Si `camara-brutos.json` dice que un bruto es plano (log), su `lut` o, sin LUT, la corrección
+   fuerte de «Imagen plana» (puesto 7). Los HDR ya llegan en SDR: no los conviertas otra vez. Pon el antes y el después de
+   un fotograma en `estado.md`. Si va junto a «Más cálido», «Más contraste»…, esos ajustes van encima de la corrección.
    **Insertar archivos** (tipo «Insertar archivos»): la corrección trae diapositivas, capturas, PDF o vídeos en
    `salida/correcciones/` con el nombre que dice la lista («Insertar 03-1 …»; también en el `.json`, `archivos`). Úsalos
    en ese orden y como diga la acción (pantalla completa, encima del vídeo sin tapar la cara, sustituir el tramo

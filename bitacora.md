@@ -519,3 +519,8 @@
   así también con «Corrección ligera» o «Look de película».
 - Pruebas: detección con vídeos de prueba (DJI Osmo Pocket 4 → su LUT; Sony S-Log3 → el suyo; plano sin marca → sin LUT;
   imágenes normales → no planas) y Editor en Chromium a 1360 y 390.
+
+## 9-dic-2026 · Revisor: «Aplicar corrección de color»
+- Cambios generales › Color y filtros: opción nueva «Aplicar corrección de color» (pedido de Pascual). El motor corrige el
+  color de todo el vídeo aunque el pedido dijera «No tocar» (con el LUT de la cámara o la corrección fuerte si el bruto es
+  log); los demás ajustes de color van encima. Regla en `motor/CLAUDE.md`, puesto 10. Probado en Chromium a 1360 y 390.

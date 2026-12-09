@@ -146,7 +146,7 @@ export const accion = (tipoId, accId) => (ACCIONES[tipoId] || []).find(a => a.id
 export const GENERALES = [
   { id: 'voz', nombre: 'Volumen de la voz', opciones: ['Subir', 'Bajar', 'Igualar en todo el vídeo'] },
   { id: 'musica', nombre: 'Volumen de la música', opciones: ['Subir', 'Bajar', 'Cambiar de pista'] },
-  { id: 'color', nombre: 'Color y filtros', opciones: ['Más cálido', 'Más frío', 'Más contraste', 'Menos contraste', 'Más luminoso', 'Más oscuro', 'Más saturado', 'Menos saturado'] },
+  { id: 'color', nombre: 'Color y filtros', opciones: ['Aplicar corrección de color', 'Más cálido', 'Más frío', 'Más contraste', 'Menos contraste', 'Más luminoso', 'Más oscuro', 'Más saturado', 'Menos saturado'] },
   { id: 'subtitulos', nombre: 'Subtítulos en general', opciones: ['Más grandes', 'Más pequeños', 'Cambiar color', 'Cambiar posición', 'Cambiar tipo de letra', 'Cambiar estilo', 'Quitar todos'] },
   { id: 'estilo', nombre: 'Estilo general', lib: 'estilos' },
   { id: 'ritmo', nombre: 'Ritmo general', opciones: ['Más rápido', 'Más lento', 'Quitar más pausas', 'Más cortes', 'Menos cortes'] },
