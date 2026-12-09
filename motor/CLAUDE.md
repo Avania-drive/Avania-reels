@@ -129,7 +129,24 @@ al terminar («23 silencios quitados · 1:12 → 0:48») y, si puedes, una `mini
    recibirlos (`color-brutos.json` del pedido dice cuáles). **No los vuelvas a convertir**, no uses `zscale`/`tonemap`/
    `colorspace` sobre ellos y no subas la saturación: la piel tiene que quedar como en el original (Pascual: «salgo colorado
    como un cangrejo»). Con «Aplicar LUT»: si `pedido.json` trae `opciones.lut.archivo`, usa **ese** archivo de `biblioteca/luts/` y ningún otro, en todos los brutos (`lut3d=file=…:interp=tetrahedral`); si es un LUT de aspecto (no de cámara) y el bruto es D-Log, primero el de DJI y luego el elegido. Si no lo trae (automático), solo a los brutos D-Log, el de DJI de `biblioteca/luts/`. Si el archivo elegido no está en `biblioteca/luts/`, para con un error que lo diga (no lo cambies por otro). Las imágenes `*.ejemplo.jpg` son solo para la web. «Corrección ligera» = exposición y balance de
-   blancos suaves, saturación igual o menor. Si el pedido dice «No tocar», `estado: "saltado"`. Al renderizar, etiqueta
+   blancos suaves, saturación igual o menor. Si el pedido dice «No tocar», `estado: "saltado"`.
+   **«Look de película»** (`pedido.json` → `opciones.look`: `pelicula`, `nombre`, `grade`, `evitar` e `imagen`, el fotograma de
+   referencia en `biblioteca/looks/`): primero normaliza como siempre (D-Log → el LUT de DJI de `biblioteca/luts/`; los HDR ya
+   llegan en SDR) y después imita el look **solo en color, contraste, grano y brillo**: mira el fotograma y lee `grade` (está en
+   inglés; es el prompt de una IA que reilumina vídeo). Tradúcelo a ffmpeg: curvas y niveles (contraste, negros aplastados o
+   lavados), `colorbalance`/`colorchannelmixer` o curvas por canal para el color de las luces y de las sombras (lo que dice
+   «where the light lands» va a las luces; «everything the light doesn't reach», a las sombras), `eq` para la saturación,
+   brillo suave en las luces (copia desenfocada en modo `screen` con poca opacidad) para bloom o halación, `vignette` suave y
+   grano (`noise=alls=…:allf=t+u`, más o menos según diga fine/heavy/gritty). **No** intentes cambiar de dónde viene la luz,
+   siluetas, rayos, lamas ni nada que añada o quite cosas (`evitar` y el final de la guía lo prohíben): eso solo lo hace una IA
+   generativa y cambiaría la imagen. Reglas: la piel conserva un rastro de su color natural (el look fuerte va al fondo y a las
+   sombras; nada de «colorado como un cangrejo»), la cara se lee en las sombras y el look es **igual en todos los brutos**:
+   hazlo una vez como LUT (aplica la cadena a una imagen `haldclut` identidad → `trabajo/look.cube` o el PNG) y úsalo en todos.
+   Antes de aplicarlo a todo, sácalo en 2–3 fotogramas y **míralos al lado del de la película**: si tira a un color que la
+   película no tiene (p. ej. magenta en vez de azul acero) o la piel se va, corrige y repite. Una sala clara de día no se
+   vuelve oscura ni nocturna solo con color: en ese caso quédate en una versión suave y dilo en `estado.md`.
+   En la muestra o en la previa, pon en `estado.md` el antes y después de un fotograma junto al de la película. Si `look` falta
+   o no reconoces la película, haz una corrección ligera y dilo en `estado.md`. Al renderizar, etiqueta
    siempre la salida como BT.709 (`-colorspace bt709 -color_primaries bt709 -color_trc bt709`).
 8. **Render (El Horno)**: H.264 High, `yuv420p`, AAC 48 kHz, `+faststart`, a la medida del formato (9:16 → 1080×1920,
    16:9 → 1920×1080, 4:5 → 1080×1350, 1:1 → 1080×1080). Pon `porcentaje` mientras renderiza (lee `-progress`).

@@ -155,6 +155,7 @@ async function cargarLuts(forzar = false) {
 export function pintarLut() {
   const sec = $('#lutSec'); if (!sec) return;
   const b = B();
+  if (b.opciones.color === 'Look de película') return pintarLook(sec, b);
   if (b.opciones.color !== 'Aplicar LUT') { sec.innerHTML = ''; return; }
   const pinta = (lista, msg = '') => {
     const sel = b.opciones.lut || null;
@@ -184,6 +185,32 @@ export function pintarLut() {
   pinta(null, 'Cargando LUTs…');
   cargarLuts().then(l => { if (B().opciones.color === 'Aplicar LUT') pinta(l, l.length ? '' : SIN_LUTS); })
     .catch(e => pinta(null, `<span class="mal-txt">${esc(e.message)}</span>`));
+}
+// Lo que va en pedido.json → opciones.look: el motor copia el fotograma a biblioteca/looks/ y usa grade/evitar como receta.
+const lookJSON = b => { const l = b.opciones.color === 'Look de película' && K.lookPorId(b.opciones.look); return l ? { id: l.id, pelicula: l.pelicula, nombre: l.nombre, original: l.original, imagen: 'looks/' + l.imagen, grade: l.grade, evitar: l.evitar } : null; };
+// «Look de película» (9-dic): galería de los 10 looks de la guía con su fotograma, nombre y paleta. Antes del look el motor pasa
+// siempre los brutos D-Log por el LUT de DJI (si no, el look sale lavado). «Copiar prompt» = el prompt de la guía para Higgsfield.
+const urlLook = l => '/editor/looks/' + encodeURIComponent(l.imagen);
+function pintarLook(sec, b) {
+  const sel = b.opciones.look || '';
+  sec.innerHTML = `<div class="opc lut-cab"><b>Look</b><div class="fila"><select id="lookSel"><option value="">Elige una película…</option>${K.LOOKS.map(l => `<option value="${l.id}" ${sel === l.id ? 'selected' : ''}>${esc(l.pelicula)} · ${esc(l.nombre)}</option>`).join('')}</select></div></div>
+    <div class="lut-galeria look-galeria">${K.LOOKS.map(l => `<div class="lut look ${sel === l.id ? 'on' : ''}" data-look="${l.id}" role="button" tabindex="0" title="Usar el look de ${esc(l.pelicula)}">
+        <img src="${urlLook(l)}" alt="Fotograma de ${esc(l.pelicula)}" loading="lazy">
+        <span class="look-pal">${l.paleta.map(c => `<i style="background:${c}"></i>`).join('')}</span>
+        <span class="lut-n">${esc(l.pelicula)}</span><span class="look-es">${esc(l.nombre)}</span>
+        <span class="look-txt">${esc(l.es)}</span>
+        <button type="button" class="btn ghost peq" data-lookp="${l.id}" title="Copia el prompt de la guía (en inglés) para pegarlo en una herramienta de IA que reilumina vídeo, como Higgsfield Relight">Copiar prompt</button></div>`).join('')}</div>
+    <p class="muted peq">El motor imita el color, el contraste, el grano y el brillo de la película (no cambia de dónde viene la luz ni añade nada). Los brutos en D-Log pasan antes por el LUT de DJI. La piel se mantiene natural.</p>`;
+  const elegir = id => { b.opciones.look = K.lookPorId(id) ? id : null; guardarBorrador(); pintarLook(sec, b); };
+  $('#lookSel', sec).onchange = e => elegir(e.target.value);
+  $$('[data-look]', sec).forEach(x => {
+    x.onclick = ev => { if (!ev.target.closest('[data-lookp]')) elegir(x.dataset.look); };
+    x.onkeydown = ev => { if (ev.key === 'Enter' && ev.target === x) elegir(x.dataset.look); };
+  });
+  $$('[data-lookp]', sec).forEach(x => x.onclick = async () => {
+    try { await navigator.clipboard.writeText(K.promptLook(K.lookPorId(x.dataset.lookp))); aviso('Prompt copiado.', 'ok'); }
+    catch { aviso('No se ha podido copiar: el navegador no lo permite.', 'error'); }
+  });
 }
 // Imagen de ejemplo reducida a 960 px por el lado largo (JPEG), para que la galería cargue rápido.
 async function reducir(f) {
@@ -603,7 +630,7 @@ export function pedidoJSON(b, rutas) {
     guion: b.datos.guion, guionArchivo: b.datos.guionArchivo, nombresDificiles: b.datos.nombresDificiles.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean), notas: b.datos.notas,
     brutos: b.brutos.map((x, i) => ({ orden: i + 1, papel: x.papel, nota: x.nota, nombre: x.nombre, driveId: x.driveId, tamano: x.tamano, ...(x.mac && !x.driveId ? { mac: x.mac, equipo: x.equipo } : {}),
       duracion: x.meta?.duracion ?? null, resolucion: x.meta?.ancho ? `${x.meta.ancho}x${x.meta.alto}` : null, orientacion: x.meta?.orientacion || null, color: x.meta?.color?.texto || null })),
-    opciones: { densidadAnimaciones: b.opciones.densidad, colorImagen: b.opciones.color, lut: b.opciones.color === 'Aplicar LUT' && b.opciones.lut ? { archivo: b.opciones.lut.nombre, driveId: b.opciones.lut.id } : null, subtitulos: b.opciones.subtitulos === 'Sí', muestraAntes: b.opciones.muestra === 'Sí', automatico: b.opciones.paradas === 'Automático' },
+    opciones: { densidadAnimaciones: b.opciones.densidad, colorImagen: b.opciones.color, lut: b.opciones.color === 'Aplicar LUT' && b.opciones.lut ? { archivo: b.opciones.lut.nombre, driveId: b.opciones.lut.id } : null, look: lookJSON(b), subtitulos: b.opciones.subtitulos === 'Sí', muestraAntes: b.opciones.muestra === 'Sí', automatico: b.opciones.paradas === 'Automático' },
     estilo: { principal: b.estilo.principal, complementos: b.estilo.complementos, documentos: [b.estilo.principal, ...b.estilo.complementos].map(c => estilo(c)?.doc).filter(Boolean) },
     tipografias: b.letras.fuentes.slice(0, b.letras.cuantas).map(f => ({ rol: f.rol, familia: f.familia, peso: f.peso, cursiva: !!f.cursiva })),
     paleta: p ? { id: p.id, nombre: p.nombre, colores: p.colores, degradado: p.degradado || null } : null,
@@ -630,7 +657,7 @@ export function pedidoMD(p) {
   l.push('## Estilo', `- Principal: **${p.estilo.principal}**${p.estilo.complementos.length ? ` + complementos ${p.estilo.complementos.join(', ')}` : ''}`, `- Documentos: ${p.estilo.documentos.join(', ') || '—'}`, '');
   l.push('## Tipografías', ...p.tipografias.map(f => `- ${f.rol}: ${f.familia} ${f.peso}${f.cursiva ? ' cursiva' : ''}`), '');
   l.push('## Paleta', p.paleta ? `**${p.paleta.nombre}**` : '—', ...(p.paleta?.colores || []).map(c => `- ${c.nombre} (${K.ROLES_COLOR[c.rol] || c.rol}): ${c.hex}`), '', 'Los colores son de los gráficos, no de la imagen.', '');
-  l.push('## Opciones', `- Densidad de animaciones: ${p.opciones.densidadAnimaciones}`, `- Color de la imagen: ${p.opciones.colorImagen}${/No tocar/.test(p.opciones.colorImagen) ? ' → no corregir la grabación' : ''}${p.opciones.colorImagen === 'Aplicar LUT' ? (p.opciones.lut ? ` → LUT **${p.opciones.lut.archivo}** (en biblioteca/luts/), a todos los brutos` : ' → automático: el de DJI solo en los brutos D-Log') : ''}`, `- Subtítulos: ${p.opciones.subtitulos ? 'sí' : 'no'}`, `- Muestra antes del vídeo completo: ${p.opciones.muestraAntes ? 'sí' : 'no'}`, `- Paradas para aprobar: ${p.opciones.automatico ? '**automático, sin paradas** (vídeo entero de una vez)' : 'sí (corte y muestra)'}`, '');
+  l.push('## Opciones', `- Densidad de animaciones: ${p.opciones.densidadAnimaciones}`, `- Color de la imagen: ${p.opciones.colorImagen}${/No tocar/.test(p.opciones.colorImagen) ? ' → no corregir la grabación' : ''}${p.opciones.colorImagen === 'Aplicar LUT' ? (p.opciones.lut ? ` → LUT **${p.opciones.lut.archivo}** (en biblioteca/luts/), a todos los brutos` : ' → automático: el de DJI solo en los brutos D-Log') : ''}${p.opciones.colorImagen === 'Look de película' ? (p.opciones.look ? ` → look de **${p.opciones.look.pelicula}** («${p.opciones.look.nombre}»; fotograma en biblioteca/${p.opciones.look.imagen}). Receta (grade): ${p.opciones.look.grade} Evitar: ${p.opciones.look.evitar}` : ' → **sin look elegido**: corrección ligera') : ''}`, `- Subtítulos: ${p.opciones.subtitulos ? 'sí' : 'no'}`, `- Muestra antes del vídeo completo: ${p.opciones.muestraAntes ? 'sí' : 'no'}`, `- Paradas para aprobar: ${p.opciones.automatico ? '**automático, sin paradas** (vídeo entero de una vez)' : 'sí (corte y muestra)'}`, '');
   l.push('## Iconos', `- Modelo: ${p.iconos.modelo || 'el del estilo'}`, ...(p.iconos.obligatorios.length ? [`- Obligatorios: ${p.iconos.obligatorios.join(', ')}`] : []), ...(p.iconos.pedirNuevos ? [`- Generar nuevos (con el modelo elegido, nunca logos de otras marcas): ${p.iconos.pedirNuevos}`] : []), '');
   l.push('## Música y sonido', p.musica.sinMusica ? '- Sin música' : `- Pista: ${p.musica.pista}, desde el segundo ${p.musica.empiezaEnSegundo}, nivel ${p.musica.nivel}. Volumen final −14 LUFS.`, `- Efectos de sonido: ${p.efectosSonido.cantidad}${p.efectosSonido.tipos.length ? ' (' + p.efectosSonido.tipos.join(', ') + ')' : ''}`, '');
   if (p.tutorial) l.push('## Tutorial', `- Tutorial nº ${p.tutorial.numero} · carpeta «${p.tutorial.carpetaNombre}»`, '', `## Capturas y recursos (${p.recursos.length}, en el orden en que salen)`, ...p.recursos.map(r => `${r.orden}. ${r.nombre} (${r.tipo})${r.nota ? ` — ${r.nota}` : ''}`), '');
@@ -671,7 +698,7 @@ async function enviar() {
       + fila('Colores', p.paleta ? `<span class="inv-pal">${sw}</span> ${esc(p.paleta.nombre)}` : 'los del estilo')
       + fila('Iconos', esc([p.iconos.modelo || 'los del estilo', p.iconos.obligatorios.length ? `obligatorios: ${p.iconos.obligatorios.join(', ')}` : '', p.iconos.pedirNuevos ? `nuevos: ${p.iconos.pedirNuevos}` : ''].filter(Boolean).join(' · '))))}
     ${bloque('Música y sonido', fila('Música', esc(p.musica.sinMusica ? 'Sin música' : `${p.musica.pista} · desde el segundo ${p.musica.empiezaEnSegundo} · nivel ${p.musica.nivel}`)) + fila('Efectos de sonido', esc(`${p.efectosSonido.cantidad}${p.efectosSonido.tipos.length ? ' (' + p.efectosSonido.tipos.join(', ') + ')' : ''}`)))}
-    ${bloque('Opciones', fila('Animaciones', esc(o.densidadAnimaciones)) + fila('Color de la imagen', esc(o.colorImagen + (o.colorImagen === 'Aplicar LUT' ? ' · ' + (o.lut ? o.lut.archivo.replace(/\.[^.]+$/, '') : 'automático (D-Log → DJI)') : ''))) + fila('Subtítulos', o.subtitulos ? 'Sí' : 'No') + fila('Muestra antes del vídeo completo', o.automatico ? 'No (automático)' : o.muestraAntes ? 'Sí' : 'No'))}
+    ${bloque('Opciones', fila('Animaciones', esc(o.densidadAnimaciones)) + fila('Color de la imagen', esc(o.colorImagen + (o.colorImagen === 'Look de película' ? ' · ' + (o.look ? `${o.look.pelicula} (${o.look.nombre})` : 'sin elegir') : '') + (o.colorImagen === 'Aplicar LUT' ? ' · ' + (o.lut ? o.lut.archivo.replace(/\.[^.]+$/, '') : 'automático (D-Log → DJI)') : ''))) + fila('Subtítulos', o.subtitulos ? 'Sí' : 'No') + fila('Muestra antes del vídeo completo', o.automatico ? 'No (automático)' : o.muestraAntes ? 'Sí' : 'No'))}
     ${bloque('Textos', fila('Guion o pauta', palabras ? `${palabras} palabras${p.guionArchivo ? ` (${esc(p.guionArchivo)})` : ''}` : 'sin guion') + fila('Nombres difíciles', esc(p.nombresDificiles.join(', '))) + fila('Notas', esc(p.notas || '')) + fila('Analizar y crear recurso', esc((p.analizarYCrearRecurso || []).join(', '))))}
     <div class="dlg-pie"><button value="no" class="btn ghost">Volver y cambiar</button><button type="button" class="btn" id="invEnviar">Sí, ${textoEnviar(b).toLowerCase()}</button></div>`;
   $('#invEnviar', form).onclick = () => { dlg.close(); enviarYa(); };
@@ -774,7 +801,7 @@ export function nuevoDesde(p) {
   return {
     ...base,
     datos: { cliente: p.cliente, nombre: p.nombre + ' (copia)', destino: p.destino, formato: p.formato, duracion: p.duracionObjetivo || '', cta: p.llamadaAccion?.tipo || '', ctaTexto: p.llamadaAccion?.texto || '', guion: p.guion || '', guionArchivo: p.guionArchivo || '', nombresDificiles: (p.nombresDificiles || []).join(', '), notas: p.notas || '' },
-    opciones: { densidad: p.opciones.densidadAnimaciones, color: p.opciones.colorImagen, lut: p.opciones.lut ? { id: p.opciones.lut.driveId, nombre: p.opciones.lut.archivo } : null, subtitulos: p.opciones.subtitulos ? 'Sí' : 'No', muestra: p.opciones.muestraAntes ? 'Sí' : 'No', paradas: p.opciones.automatico ? 'Automático' : 'Con paradas' },
+    opciones: { densidad: p.opciones.densidadAnimaciones, color: p.opciones.colorImagen, lut: p.opciones.lut ? { id: p.opciones.lut.driveId, nombre: p.opciones.lut.archivo } : null, look: p.opciones.look?.id || null, subtitulos: p.opciones.subtitulos ? 'Sí' : 'No', muestra: p.opciones.muestraAntes ? 'Sí' : 'No', paradas: p.opciones.automatico ? 'Automático' : 'Con paradas' },
     estilo: { principal: p.estilo.principal, complementos: p.estilo.complementos || [] },
     letras: { cuantas: p.tipografias.length, fuentes: p.tipografias.map(f => ({ ...f })), pareja: null },
     colores: { paleta: p.paleta?.id || null },

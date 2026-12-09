@@ -491,3 +491,18 @@
   puede deshacer). Si solo se quiere el vídeo de antes, la versión anterior sigue en «Versiones».
 - Probado en Chromium (`cambio-e2e.mjs`, 44/44 con lo anterior: escritorio, móvil y oscuro).
 
+## 9-dic · «Look de película» en Color de la imagen
+
+- Pedido de Pascual: el vídeo de Paula sale lavado (grabado en D-Log) y quiere poder darle el aspecto de una película. Fuente: guía
+  «Hollywood Lighting · Part 3 · 10 Film Looks» (Vision Lab HQ), PDF compartido en Drive.
+- Nueva opción **«Look de película»** en Color de la imagen (pedido nuevo y «Cambiar estilo»): galería con los 10 looks (Saw VI, 300,
+  Alien, American Psycho, Basic Instinct, Black Panther, Furiosa, Hellboy, Iron Man 2, The Taking of Pelham 123), cada uno con su
+  fotograma, paleta, nombre en español y una línea de qué hace. Los fotogramas, sacados del PDF tal cual (1000 px), están en
+  `app/editor/looks/<NN> <película>.jpg`. Catálogo y prompts originales (en inglés, sin tocar) en `LOOKS` de `app/editor/js/catalogo.js`.
+- «Copiar prompt» copia el prompt completo de la guía (inicio + grade + avoid + final) para Higgsfield Relight u otra IA que reilumine.
+- `pedido.json` → `opciones.look { id, pelicula, nombre, original, imagen, grade, evitar }`; `pedido.md` lo explica. El motor copia el
+  fotograma a `biblioteca/looks/` (`bajarBiblioteca`, desde el repositorio: vale también en los Mac).
+- Motor (`motor/CLAUDE.md`, puesto 7): primero D-Log → LUT de DJI y después el look **solo en color, contraste, grano y brillo**
+  con ffmpeg (curvas, colorbalance, eq, bloom, viñeta, grano), igual en todos los brutos (como LUT), piel natural y comprobando
+  fotogramas al lado del de la película. No cambia la dirección de la luz ni añade nada: eso solo lo hace una IA generativa.
+- Probado en Chromium (escritorio 1360 y móvil 390): galería, elección, pedido.json/md, copiar prompt y cambio de opción.

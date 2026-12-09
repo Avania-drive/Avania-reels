@@ -26,7 +26,7 @@ function foto(p) {
     iconos: { modelo: p.iconos?.modelo || null, obligatorios: p.iconos?.obligatorios || [] },
     musica: p.musica?.sinMusica ? { sin: true } : { pista: p.musica?.pista || '', id: p.musica?.driveId || null, desde: +p.musica?.empiezaEnSegundo || 0, nivel: p.musica?.nivel || '', efectos: p.efectosSonido?.cantidad || '', tipos: p.efectosSonido?.tipos || [] },
     densidad: o.densidadAnimaciones || '',
-    color: { imagen: o.colorImagen || '', lut: o.colorImagen === 'Aplicar LUT' ? (o.lut?.driveId || null) : null, lutNombre: o.colorImagen === 'Aplicar LUT' ? (o.lut?.archivo || null) : null },
+    color: { imagen: o.colorImagen || '', lut: o.colorImagen === 'Aplicar LUT' ? (o.lut?.driveId || null) : null, lutNombre: o.colorImagen === 'Aplicar LUT' ? (o.lut?.archivo || null) : null, look: o.colorImagen === 'Look de película' ? (o.look?.id || null) : null, lookNombre: o.colorImagen === 'Look de película' ? (o.look ? `${o.look.pelicula} (${o.look.nombre})` : null) : null },
     subtitulos: !!o.subtitulos,
   };
 }
@@ -42,7 +42,7 @@ const FILAS = [
   { k: 'musica', que: 'Música y sonido', menu: 'musica', rehace: ['sonido'],
     txt: f => f.musica.sin ? 'Sin música' : `${sinExt(f.musica.pista) || '—'} · desde el segundo ${f.musica.desde} · nivel ${f.musica.nivel} · efectos: ${f.musica.efectos}${f.musica.tipos.length ? ' (' + f.musica.tipos.join(', ') + ')' : ''}` },
   { k: 'densidad', que: 'Animaciones', rehace: ['graficos'], txt: f => f.densidad },
-  { k: 'color', que: 'Color de la imagen', rehace: ['color'], txt: f => f.color.imagen === 'Aplicar LUT' ? `Aplicar LUT · ${f.color.lutNombre ? sinExt(f.color.lutNombre) : 'automático (D-Log → DJI)'}` : f.color.imagen },
+  { k: 'color', que: 'Color de la imagen', rehace: ['color'], txt: f => f.color.imagen === 'Aplicar LUT' ? `Aplicar LUT · ${f.color.lutNombre ? sinExt(f.color.lutNombre) : 'automático (D-Log → DJI)'}` : f.color.imagen === 'Look de película' ? `Look de película · ${f.color.lookNombre || 'sin elegir'}` : f.color.imagen },
   { k: 'subtitulos', que: 'Subtítulos', rehace: ['subtitulos'], txt: f => f.subtitulos ? 'Sí' : 'No' },
 ];
 const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -84,7 +84,7 @@ const clon = o => JSON.parse(JSON.stringify(o ?? null));
 function estiloDe(d) {
   const o = d.opciones || {};
   return clon({ estilo: d.estilo, tipografias: d.tipografias, paleta: d.paleta, iconos: d.iconos, musica: d.musica, efectosSonido: d.efectosSonido, plantilla: d.plantilla || null,
-    opciones: { densidadAnimaciones: o.densidadAnimaciones, colorImagen: o.colorImagen, lut: o.lut || null, subtitulos: o.subtitulos } });
+    opciones: { densidadAnimaciones: o.densidadAnimaciones, colorImagen: o.colorImagen, lut: o.lut || null, look: o.look || null, subtitulos: o.subtitulos } });
 }
 const conEstilo = (pj, est) => ({ ...clon(pj), ...clon(est), opciones: { ...pj.opciones, ...clon(est.opciones) } });
 // Deshacer una fila: vuelve a lo que lleva ahora el pedido
@@ -96,7 +96,7 @@ function deshacer(k) {
   if (k === 'iconos') b.iconos = o.iconos;
   if (k === 'musica') b.musica = o.musica;
   if (k === 'densidad') b.opciones.densidad = o.opciones.densidad;
-  if (k === 'color') { b.opciones.color = o.opciones.color; b.opciones.lut = o.opciones.lut; }
+  if (k === 'color') { b.opciones.color = o.opciones.color; b.opciones.lut = o.opciones.lut; b.opciones.look = o.opciones.look; }
   if (k === 'subtitulos') b.opciones.subtitulos = o.opciones.subtitulos;
   if (!cambios().length) b.plantilla = o.plantilla;
   guardarBorrador();
@@ -231,7 +231,7 @@ async function enviarCambio() {
       if (padre === p.pedidoCarpetaId) previo = estiloDe(d);
       Object.assign(d, { estilo: n.estilo, tipografias: n.tipografias, paleta: n.paleta, iconos: n.iconos, musica: n.musica, efectosSonido: n.efectosSonido, plantilla: n.plantilla,
         estiloCambiado: cuando });
-      d.opciones = { ...d.opciones, densidadAnimaciones: n.opciones.densidadAnimaciones, colorImagen: n.opciones.colorImagen, lut: n.opciones.lut, subtitulos: n.opciones.subtitulos };
+      d.opciones = { ...d.opciones, densidadAnimaciones: n.opciones.densidadAnimaciones, colorImagen: n.opciones.colorImagen, lut: n.opciones.lut, look: n.opciones.look || null, subtitulos: n.opciones.subtitulos };
       await D.guardarArchivo(padre, 'pedido.json', d, 'application/json', f.id);
       if (padre === p.pedidoCarpetaId) { const md = await D.hijo(padre, 'pedido.md').catch(() => null); await D.guardarArchivo(padre, 'pedido.md', pedidoMD(d), 'text/markdown', md?.id || null).catch(() => {}); hecho = true; }
     }

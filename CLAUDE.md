@@ -89,6 +89,9 @@ vídeo y la web enseña la «sala de edición» (10 puestos; el 10, «Actualizar
 - **LUT del pedido** (9-dic): con «Aplicar LUT», fila «LUT» en Opciones de edición (`pintarLut()`/`dialogoLut()` en `pedido.js`):
   desplegable + galería de la carpeta `luts` («09 LUTs»); imagen de ejemplo al lado de cada LUT como `<nombre>.ejemplo.jpg`
   (960 px). «Importar LUT» pide .cube/.3dl **y** imagen. `b.opciones.lut { id, nombre }` → `pedido.json` `opciones.lut { archivo, driveId }`.
+- **Look de película** (9-dic): opción de Color de la imagen con 10 looks de la guía «10 Film Looks» (`LOOKS` en `catalogo.js`,
+  fotogramas en `app/editor/looks/`, `pintarLook()` en `pedido.js`). `opciones.look` en `pedido.json`; el motor copia el fotograma a
+  `biblioteca/looks/` e imita solo color, contraste, grano y brillo (D-Log antes por el LUT de DJI). «Copiar prompt» = prompt de la guía para Higgsfield.
 - **Cambiar estilo** (9-dic): botón de la sala → `#cambiar` (`app/editor/js/cambio.js`): resumen antes → ahora y los mismos menús
   (Estilos, Tipografías, Colores, Iconos, Música, Plantillas) más densidad, color/LUT y subtítulos. Mientras dura, `B()`
   (`estado.js`) devuelve `S.cambio.b` en vez del borrador del pedido nuevo (no se toca); `localStorage` `editor-cambio`;

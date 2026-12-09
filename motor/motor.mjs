@@ -734,6 +734,13 @@ async function prepararCarpeta(A, av, carpetaPedido, crono = null) {
         if (url) fs.writeFileSync(archivo, Buffer.from(await (await fetch(url)).arrayBuffer()));
       } catch (e) { log('  tipografía', t.familia, e.message); }
     }
+    // Look de película (9-dic): el fotograma de referencia va en el repositorio (app/editor/looks/), no en Drive: se copia a biblioteca/looks/.
+    const look = pedido.opciones?.look;
+    if (look?.imagen && /^looks\/[^/]+\.jpg$/.test(look.imagen)) {
+      const orig = path.join(AQUI, '..', 'app', 'editor', look.imagen), dest = path.join(BIB, look.imagen);
+      try { fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.copyFileSync(orig, dest); fs.chmodSync(dest, 0o644); }
+      catch (e) { log('  look de película: no se pudo copiar el fotograma', look.imagen, e.message); }
+    }
     if (pedido.musica?.driveId) {
       const d = path.join(BIB, 'musica'); fs.mkdirSync(d, { recursive: true });
       const meta = await api(`/drive/v3/files/${pedido.musica.driveId}?fields=${CAMPOS}&supportsAllDrives=true`).catch(() => null);
