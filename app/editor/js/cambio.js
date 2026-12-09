@@ -66,13 +66,42 @@ const DONDE = { subtitulos: 'subtítulos', graficos: 'gráficos', sonido: 'sonid
 const rehaceTxt = cam => { const r = [...new Set(cam.flatMap(x => x.rehace))].sort((x, y) => PUESTO[x] - PUESTO[y]); return r.map(x => DONDE[x]).join(', ').replace(/, ([^,]*)$/, ' y $1'); };
 
 /** Botón «Cambiar estilo» de la sala: prepara el cambio con lo que lleva ahora el pedido y abre el resumen. */
-export function empezarCambio(p, pj) {
-  const b = nuevoDesde(pj);
-  b.id = pj.id; b.datos.nombre = pj.nombre; b.plantilla = pj.plantilla?.id || null;
+export function empezarCambio(p, pj, volverA = null) {
   // «antes» pasa por la misma conversión que «ahora», para que solo salga lo que de verdad cambia
-  ponerCambio({ pedido: { id: p.id, salidaId: p.salidaId, pedidoCarpetaId: p.pedidoCarpetaId, nombre: p.nombre, cliente: p.cliente }, b, antes: foto(pedidoJSON(nuevoDesde(pj), null)) });
+  ponerCambio({ pedido: { id: p.id, salidaId: p.salidaId, pedidoCarpetaId: p.pedidoCarpetaId, nombre: p.nombre, cliente: p.cliente }, pj, b: borradorDe(pj), antes: foto(pedidoJSON(nuevoDesde(pj), null)) });
+  if (volverA) S.cambio.b = borradorDe(conEstilo(pj, volverA));
+  ponerCambio(S.cambio);
   ir('cambiar');
 }
+// Borrador (el de los menús) sacado de un pedido.json
+function borradorDe(pj) {
+  const b = nuevoDesde(pj);
+  b.id = pj.id; b.datos.nombre = pj.nombre; b.plantilla = pj.plantilla?.id || null;
+  return b;
+}
+const clon = o => JSON.parse(JSON.stringify(o ?? null));
+// Lo de estilo de un pedido.json (se guarda en el historial para poder volver a él)
+function estiloDe(d) {
+  const o = d.opciones || {};
+  return clon({ estilo: d.estilo, tipografias: d.tipografias, paleta: d.paleta, iconos: d.iconos, musica: d.musica, efectosSonido: d.efectosSonido, plantilla: d.plantilla || null,
+    opciones: { densidadAnimaciones: o.densidadAnimaciones, colorImagen: o.colorImagen, lut: o.lut || null, subtitulos: o.subtitulos } });
+}
+const conEstilo = (pj, est) => ({ ...clon(pj), ...clon(est), opciones: { ...pj.opciones, ...clon(est.opciones) } });
+// Deshacer una fila: vuelve a lo que lleva ahora el pedido
+function deshacer(k) {
+  const c = S.cambio, o = borradorDe(c.pj), b = c.b;
+  if (k === 'estilo') b.estilo = o.estilo;
+  if (k === 'tipografias') b.letras = o.letras;
+  if (k === 'paleta') b.colores = o.colores;
+  if (k === 'iconos') b.iconos = o.iconos;
+  if (k === 'musica') b.musica = o.musica;
+  if (k === 'densidad') b.opciones.densidad = o.opciones.densidad;
+  if (k === 'color') { b.opciones.color = o.opciones.color; b.opciones.lut = o.opciones.lut; }
+  if (k === 'subtitulos') b.opciones.subtitulos = o.opciones.subtitulos;
+  if (!cambios().length) b.plantilla = o.plantilla;
+  guardarBorrador();
+}
+function deshacerTodo() { S.cambio.b = borradorDe(S.cambio.pj); ponerCambio(S.cambio); }
 
 /** Aviso fijo arriba de los menús mientras se cambia el estilo de un pedido enviado (fuera de #vista: los menús se repintan). */
 export function avisoCambio(ver) {
@@ -83,9 +112,10 @@ export function avisoCambio(ver) {
 
 // ───────── Resumen: antes → ahora, y las opciones de estilo ─────────
 export async function vistaCambio(caja) {
+  if (S.cambio && !S.cambio.pj) ponerCambio(null);   // a medias con la versión de antes (sin el pedido de partida)
   const c = S.cambio;
   if (!c) { caja.innerHTML = '<div class="empty"><b>No estás cambiando el estilo de ningún pedido</b><span class="muted">Entra en un pedido y pulsa «Cambiar estilo».</span><a href="#pedidos">Ir a Pedidos</a></div>'; return; }
-  const b = c.b;
+  const b = () => c.b;
   // Estado del pedido (para explicar qué hará el motor); tras recargar la página no está en memoria: se lee de Drive
   let e = S.estados[c.pedido.id];
   if (!e) { try { const f = await D.hijo(c.pedido.salidaId, 'estado.json'); e = f ? await D.leerJSON(f.id) : {}; S.estados[c.pedido.id] = e; } catch { e = {}; } }
@@ -95,10 +125,11 @@ export async function vistaCambio(caja) {
       const cam = !igual(a[f.k], n[f.k]);
       return `<div class="cb-fila ${cam ? 'cambiado' : ''}"><b>${f.que}</b>
         <div class="cb-val">${cam ? `<span class="cb-antes">${esc(f.txt(a))}</span><span class="cb-flecha" aria-hidden="true">→</span><span class="cb-ahora">${esc(f.txt(n))}</span>` : `<span>${esc(f.txt(n))}</span>`}</div>
-        <a class="btn ghost peq" href="#${f.menu}">Cambiar</a></div>`;
+        <div class="cb-acc">${cam ? `<button type="button" class="btn ghost peq" data-deshacer="${f.k}" title="Volver a lo que lleva ahora el pedido">↶ Deshacer</button>` : ''}<a class="btn ghost peq" href="#${f.menu}">Cambiar</a></div></div>`;
     }).join('');
     const op = FILAS.filter(f => !f.menu && !igual(a[f.k], n[f.k]));
-    $('#cbOpcCambios').innerHTML = op.length ? op.map(f => `<div class="cb-fila cambiado"><b>${f.que}</b><div class="cb-val"><span class="cb-antes">${esc(f.txt(a))}</span><span class="cb-flecha" aria-hidden="true">→</span><span class="cb-ahora">${esc(f.txt(n))}</span></div></div>`).join('') : '';
+    $('#cbOpcCambios').innerHTML = op.length ? op.map(f => `<div class="cb-fila cambiado"><b>${f.que}</b><div class="cb-val"><span class="cb-antes">${esc(f.txt(a))}</span><span class="cb-flecha" aria-hidden="true">→</span><span class="cb-ahora">${esc(f.txt(n))}</span></div><div class="cb-acc"><button type="button" class="btn ghost peq" data-deshacer="${f.k}" title="Volver a lo que lleva ahora el pedido">↶ Deshacer</button></div></div>`).join('') : '';
+    $$('[data-deshacer]', caja).forEach(x => x.onclick = () => { deshacer(x.dataset.deshacer); repintar(); });
     pintarSeleccion();
   };
   const nV = (e.versiones || []).length;
@@ -114,12 +145,18 @@ export async function vistaCambio(caja) {
     <p class="muted peq">¿Prefieres poner todo de una vez? <a href="#plantillas">Usa una plantilla</a>.</p>
   </section>
   <section class="col ed-card"><h2>Opciones de estilo</h2>
-    <div class="ed-opciones">${OPCIONES.map(k => { const o = K.OPCIONES[k]; return `<div class="opc"><b>${o.titulo}</b><div class="seg">${o.valores.map(v => `<button type="button" data-o="${k}" data-val="${esc(v)}" class="${b.opciones[k] === v ? 'on' : ''}">${esc(v)}</button>`).join('')}</div></div>`; }).join('')}</div>
+    <div class="ed-opciones">${OPCIONES.map(k => { const o = K.OPCIONES[k]; return `<div class="opc"><b>${o.titulo}</b><div class="seg">${o.valores.map(v => `<button type="button" data-o="${k}" data-val="${esc(v)}" class="${b().opciones[k] === v ? 'on' : ''}">${esc(v)}</button>`).join('')}</div></div>`; }).join('')}</div>
     <div id="lutSec"></div>
     <div class="cb-lista" id="cbOpcCambios"></div>
-  </section>`;
+  </section>
+  <section class="col ed-card" id="cbHist" hidden></section>`;
+  const repintar = () => {
+    $$('[data-o]', caja).forEach(y => y.classList.toggle('on', c.b.opciones[y.dataset.o] === y.dataset.val));
+    pintarLut(); pintar();
+  };
+  vistaCambio.repintar = repintar;
   $$('[data-o]', caja).forEach(x => x.onclick = () => {
-    b.opciones[x.dataset.o] = x.dataset.val; guardarBorrador();
+    b().opciones[x.dataset.o] = x.dataset.val; guardarBorrador();
     $$(`[data-o="${x.dataset.o}"]`, caja).forEach(y => y.classList.toggle('on', y === x));
     if (x.dataset.o === 'color') pintarLut();
     pintar();
@@ -129,6 +166,32 @@ export async function vistaCambio(caja) {
   $('#lutSec').addEventListener('change', () => setTimeout(pintar, 0));
   pintarLut();
   pintar();
+  pintarHistorial(caja, repintar);
+}
+
+// Estilos anteriores (9-dic, Pascual: «tienes que ver en el vídeo el cambio, pero no me permite deshacerlo»): cada
+// cambio guarda cómo era el estilo justo antes (estiloAntes); «Volver a este estilo» lo pone para rehacerlo.
+export async function historialEstilos(salidaId) {
+  try { const f = await D.hijo(salidaId, 'cambios-estilo.json'); return f ? ((await D.leerJSON(f.id)).cambios || []).filter(x => x.estiloAntes) : []; } catch { return []; }
+}
+async function pintarHistorial(caja, repintar) {
+  const c = S.cambio, sec = $('#cbHist', caja); if (!sec) return;
+  const l = (await historialEstilos(c.pedido.salidaId)).reverse();
+  if (!l.length || !sec.isConnected) return;
+  const fecha = t => new Date(t).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  sec.hidden = false;
+  sec.innerHTML = `<h2>Volver a un estilo anterior</h2>
+    <p class="muted peq">Si el estilo nuevo no te convence al verlo, vuelve al de antes: pulsa «Volver a este estilo» y luego «Rehacer con este estilo». Si solo quieres el vídeo de antes tal cual, la versión anterior sigue en «Versiones» del pedido.</p>
+    <div class="cb-lista">${l.map((x, i) => `<div class="cb-fila cb-hist"><b>${i === 0 ? 'Antes del último cambio' : 'Antes del cambio ' + x.n}</b>
+      <div class="cb-val"><span>${esc(fecha(x.cuando))} · se cambió ${esc((x.cambios || []).map(y => y.que.toLowerCase()).join(', '))}</span>
+        <span class="muted peq">${(x.cambios || []).map(y => `${esc(y.que)}: ${esc(y.antes)}`).join(' · ')}</span></div>
+      <div class="cb-acc"><button type="button" class="btn ghost peq" data-volver="${x.n}">↶ Volver a este estilo</button></div></div>`).join('')}</div>`;
+  $$('[data-volver]', sec).forEach(bt => bt.onclick = () => {
+    const x = l.find(y => String(y.n) === bt.dataset.volver);
+    c.b = borradorDe(conEstilo(c.pj, x.estiloAntes)); ponerCambio(c);
+    repintar(); $('#vista').scrollTop = 0;
+    aviso(cambios().length ? 'Puesto el estilo anterior. Revisa el resumen y pulsa «Rehacer con este estilo».' : 'El pedido ya lleva ese estilo.', 'ok', 6000);
+  });
 }
 
 // ───────── Barra de abajo mientras se cambia ─────────
@@ -139,10 +202,16 @@ export function barraCambio(bar) {
       <span class="muted">${cam.length ? `${cam.length} cambio${cam.length === 1 ? '' : 's'}: ${esc(cam.map(x => x.que).join(', '))}` : 'Aún no has cambiado nada'}</span>
     </div>
     ${f.length ? `<span class="faltan" title="${esc(f.join('\n'))}">Falta: ${esc(f[0])}</span>` : ''}
+    ${cam.length ? '<button type="button" class="btn ghost" id="cbDeshacer" title="Quita todos los cambios: vuelve a lo que lleva ahora el pedido">↶ Deshacer todo</button>' : ''}
     <button type="button" class="btn ghost" id="cbSalir">Salir sin cambiar</button>
     <button type="button" class="btn" id="cbOk" ${cam.length && !f.length ? '' : 'disabled'}>Rehacer con este estilo</button>`;
   $('#cbSalir').onclick = () => { const id = c.pedido.id; ponerCambio(null); ir('pedido/' + encodeURIComponent(id)); };
   $('#cbOk').onclick = () => enviarCambio();
+  if ($('#cbDeshacer')) $('#cbDeshacer').onclick = () => {
+    deshacerTodo();
+    if (location.hash === '#cambiar' && vistaCambio.repintar) vistaCambio.repintar(); else ir('cambiar');
+    aviso('Cambios deshechos: el estilo vuelve a ser el que lleva el pedido.', 'ok');
+  };
 }
 
 async function enviarCambio() {
@@ -155,10 +224,11 @@ async function enviarCambio() {
   try {
     const n = pedidoJSON(c.b, null), cuando = new Date().toISOString();
     // 1) pedido.json: la copia de la carpeta del pedido (la que lee el motor en cada turno) y la de la salida; y su ficha
-    let hecho = false;
+    let hecho = false, previo = null;
     for (const padre of [p.pedidoCarpetaId, p.salidaId].filter(Boolean)) {
       const f = await D.hijo(padre, 'pedido.json').catch(() => null); if (!f) continue;
       const d = await D.leerJSON(f.id);
+      if (padre === p.pedidoCarpetaId) previo = estiloDe(d);
       Object.assign(d, { estilo: n.estilo, tipografias: n.tipografias, paleta: n.paleta, iconos: n.iconos, musica: n.musica, efectosSonido: n.efectosSonido, plantilla: n.plantilla,
         estiloCambiado: cuando });
       d.opciones = { ...d.opciones, densidadAnimaciones: n.opciones.densidadAnimaciones, colorImagen: n.opciones.colorImagen, lut: n.opciones.lut, subtitulos: n.opciones.subtitulos };
@@ -170,7 +240,7 @@ async function enviarCambio() {
     const fc = await D.hijo(p.salidaId, 'cambios-estilo.json').catch(() => null);
     const hist = fc ? await D.leerJSON(fc.id).catch(() => ({ cambios: [] })) : { cambios: [] };
     hist.cambios = [...(hist.cambios || []), { n: (hist.cambios || []).length + 1, cuando, quien: S.servidor?.usuario || '',
-      cambios: cam.map(({ que, antes, ahora }) => ({ que, antes, ahora })), rehacer: [...new Set(cam.flatMap(x => x.rehace))].sort((x, y) => PUESTO[x] - PUESTO[y]) }];
+      cambios: cam.map(({ que, antes, ahora }) => ({ que, antes, ahora })), rehacer: [...new Set(cam.flatMap(x => x.rehace))].sort((x, y) => PUESTO[x] - PUESTO[y]), estiloAntes: previo }];
     await D.guardarArchivo(p.salidaId, 'cambios-estilo.json', hist, 'application/json', fc?.id || null);
     await ponerEstiloEnIndice(p.id, [n.estilo.principal, ...n.estilo.complementos].join(' + ')).catch(() => {});
     sg.paso(0, 'ok');

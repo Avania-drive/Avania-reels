@@ -566,5 +566,7 @@ html.ed-sencillo .icono3d *, html.ed-sencillo .mIC2 > span { animation: none !im
 .cb-antes { color: var(--muted); text-decoration: line-through; }
 .cb-flecha { color: var(--muted); }
 .cb-ahora { font-weight: 600; }
+.cb-acc { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.cb-hist .cb-val { flex-direction: column; align-items: flex-start; }
 #cbOpcCambios { margin-top: 12px; }
 @media (max-width: 640px) { .cb-fila { grid-template-columns: minmax(0, 1fr) auto; } .cb-fila .cb-val { grid-column: 1 / -1; grid-row: 2; } }

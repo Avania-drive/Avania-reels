@@ -481,3 +481,13 @@
 - Probado en Chromium con Drive de mentira (`cambio-e2e.mjs` del scratchpad, 31/31: escritorio, móvil 390 y oscuro) y la
   función del motor con casos simulados (6/6). Pruebas del LUT y de plantillas repetidas sin fallos.
 
+## 9-dic-2026 · Deshacer cambios de estilo
+- Pascual: no había manera de deshacer los cambios (ni antes de rehacer ni después de verlos en el vídeo).
+- En el resumen de «Cambiar estilo», cada fila cambiada tiene «↶ Deshacer» y la barra de abajo «↶ Deshacer todo» (también
+  desde los menús): vuelven a lo que lleva el pedido ahora.
+- Cada cambio guarda cómo era el estilo justo antes (`estiloAntes` en `cambios-estilo.json`). En el resumen sale «Volver a un
+  estilo anterior» con todos los cambios hechos, y en la sala el botón «↶ Volver al estilo anterior», que abre el resumen
+  con el estilo de antes del último cambio: se revisa y se pulsa «Rehacer con este estilo» (sale otra versión; también se
+  puede deshacer). Si solo se quiere el vídeo de antes, la versión anterior sigue en «Versiones».
+- Probado en Chromium (`cambio-e2e.mjs`, 44/44 con lo anterior: escritorio, móvil y oscuro).
+

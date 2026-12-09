@@ -96,6 +96,9 @@ vídeo y la web enseña la «sala de edición» (10 puestos; el 10, «Actualizar
   (`{ n, cambios, rehacer }`) + índice y aviso `estilo` al motor (no se avisa si está en espera, pendiente o con el corte
   sin aprobar). Motor: `prepararEstilo()` pone en marcha solo los puestos de `rehacer` y quita la parada vieja; reglas en
   `motor/CLAUDE.md` («Cambio de estilo»): conserva el corte, muestra si hay paradas, versión N+1, `estilosAplicados`.
+  Deshacer (9-dic): «↶ Deshacer» por fila y «↶ Deshacer todo» en la barra (vuelven a lo que lleva el pedido, `S.cambio.pj`);
+  cada cambio guarda `estiloAntes` en `cambios-estilo.json` → sección «Volver a un estilo anterior» del resumen y botón
+  «↶ Volver al estilo anterior» de la sala (abre el resumen con el estilo de antes del último cambio, para rehacerlo).
 - **Velocidad** (7-dic): caché del navegador `cache` (`estado.js`, `editor-cache-v1`): raíz, ajustes, índice, estados
   resumidos (`_resumen`), ids por ruta de salida y últimas salas. Pintar primero con la caché y refrescar por detrás; toda
   vista nueva que lea Drive debería hacer lo mismo. El estado se considera igual si no cambia `modifiedTime` de Drive.
