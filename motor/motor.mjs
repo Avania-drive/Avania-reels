@@ -616,12 +616,37 @@ async function marcarError(av, e) {
 const MIME = { '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.json': 'application/json', '.md': 'text/markdown; charset=UTF-8', '.txt': 'text/plain; charset=UTF-8', '.srt': 'text/plain; charset=UTF-8', '.wav': 'audio/wav', '.mp3': 'audio/mpeg' };
 const deUsuario = p => { if (USUARIO) execFileSync('chown', ['-R', `${USUARIO}:${USUARIO}`, p]); };
 
+// Modelo «small» de faster-whisper (10-dic): en los Mac Claude trabaja dentro del sandbox, sin internet, y si el modelo no está en
+// ~/.cache/huggingface no puede transcribir. El motor (fuera del sandbox) lo comprueba antes de cada pedido y, si falta, lo baja.
+let whisperListo = false;
+const probarWhisper = offline => new Promise(ok => {
+  const py = path.join(TRABAJO, '.venv', 'bin', 'python');
+  if (!fs.existsSync(py)) return ok({ bien: false, txt: 'no está ' + py });
+  let txt = '';
+  const h = spawn(py, ['-c', "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8'); print('ok')"],
+    { env: { PATH: process.env.PATH, HOME, ...(offline ? { HF_HUB_OFFLINE: '1' } : {}), HF_HUB_DISABLE_TELEMETRY: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  h.stdout.on('data', d => txt += d); h.stderr.on('data', d => txt += d);
+  const t = setTimeout(() => h.kill('SIGKILL'), 20 * 60e3);
+  h.on('error', e => { clearTimeout(t); ok({ bien: false, txt: e.message }); });
+  h.on('close', c => { clearTimeout(t); ok({ bien: c === 0 && /ok/.test(txt), txt: txt.trim().split('\n').slice(-3).join(' · ') }); });
+});
+async function modeloWhisper() {
+  if (!EQUIPO || whisperListo) return;
+  if ((await probarWhisper(true)).bien) { whisperListo = true; return; }
+  log('  El modelo «small» de faster-whisper no está en este equipo: lo bajo (unos 500 MB, una sola vez)…');
+  const r = await probarWhisper(false);
+  if (r.bien && (await probarWhisper(true)).bien) { whisperListo = true; log('  ✓ Modelo de transcripción bajado.'); return; }
+  throw new Fallo('No he podido bajar el modelo de transcripción (faster-whisper «small») a este Mac: ' + (r.txt || 'sin detalle') + '.',
+    'Comprueba que el Mac tiene internet y pulsa Reintentar. Si sigue, abre el Terminal y ejecuta: ~/AvaniaReels/.venv/bin/python -c "from faster_whisper import WhisperModel; WhisperModel(\'small\')"');
+}
+
 async function prepararCarpeta(A, av, carpetaPedido, crono = null) {
   const W = path.join(PEDIDOS, seguro(av.pedido));
   const SAL = path.join(W, 'salida');
   for (const d of [W, path.join(W, 'brutos'), path.join(W, 'recursos'), SAL, path.join(W, 'trabajo'), ...['intermedias', 'finales', 'correcciones'].map(s => path.join(SAL, s))]) fs.mkdirSync(d, { recursive: true });
   // Instrucciones para Claude Code (las del repositorio mandan; se copian en cada trabajo, con las rutas de este equipo)
   instrucciones(W);
+  await modeloWhisper();
   try { fs.symlinkSync('../../biblioteca', path.join(W, 'biblioteca')); } catch { }
   // Pedido
   for (const n of ['pedido.json', 'pedido.md']) { const f = await hijo(carpetaPedido.id, n); if (f) await bajar(f, path.join(W, n)); }
@@ -887,7 +912,7 @@ async function prepararCarpeta(A, av, carpetaPedido, crono = null) {
       const salidaLog = fs.openSync(F_REG, 'a');
       fs.writeSync(salidaLog, `\n──── ${hora()} · ${orden}\n`);
       let hijoProc;
-      try { hijoProc = spawn(cmd, [...pre, ...args], { cwd: W, detached: true, stdio: ['ignore', salidaLog, salidaLog], env: { PATH: process.env.PATH, LANG: 'es_ES.UTF-8', ...(USUARIO ? {} : { HOME, USER: process.env.USER || '' }) } }); }
+      try { hijoProc = spawn(cmd, [...pre, ...args], { cwd: W, detached: true, stdio: ['ignore', salidaLog, salidaLog], env: { PATH: process.env.PATH, LANG: 'es_ES.UTF-8', ...(USUARIO ? {} : { HOME, USER: process.env.USER || '' }), ...(EQUIPO ? { HF_HUB_OFFLINE: '1', HF_HUB_DISABLE_TELEMETRY: '1' } : {}) } }); }
       catch (e) { return ko(new Fallo('No he podido arrancar Claude Code en el motor.', 'Hay que instalar o iniciar sesión en Claude Code del motor (README, apartado «Motor»).')); }
       log('  Claude Code trabajando…');
       // En el Mac: que no se duerma mientras edita (caffeinate se va solo cuando Claude termina)

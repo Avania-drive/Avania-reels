@@ -528,3 +528,6 @@
 ## 10-dic · Librerías › Looks
 - Nueva página «Looks» en el menú de Librerías: looks de película y LUTs juntos; elegir uno cambia «Color de la imagen» del pedido o del cambio de estilo; botón «Quitar».
 - Importar LUT ya no obliga a poner imagen de ejemplo (sale «Sin imagen de ejemplo» y se añade luego con «Añadir ejemplo»).
+
+## 10-dic · Mac: modelo de transcripción
+- En el Mac, Claude trabaja sin internet (sandbox) y faster-whisper no encontraba el modelo «small» en la caché. Ahora el motor, fuera del sandbox, comprueba el modelo antes de cada pedido y lo baja si falta (`modeloWhisper()` en `motor.mjs`); Claude trabaja con `HF_HUB_OFFLINE=1` para que use la copia local sin intentar conectarse.

@@ -170,6 +170,8 @@ vídeo y la web enseña la «sala de edición» (10 puestos; el 10, «Actualizar
 - Aislamiento en el Mac (Claude trabaja con el usuario de Pascual): reglas `Read` prohibidas (Documentos, Escritorio,
   Library, `.ssh`, la carpeta del motor…), `Bash(security:*)` prohibido (la llave va en el Llavero) y sandbox de
   Claude Code (Seatbelt) con `denyRead` y red cerrada. `MOTOR_SIN_SANDBOX=1` lo quita si diera problemas.
+- Modelo de transcripción (10-dic): antes de cada pedido, `modeloWhisper()` comprueba (fuera del sandbox) que faster-whisper «small» está en
+  `~/.cache/huggingface` y lo baja si falta; Claude corre con `HF_HUB_OFFLINE=1`.
 - Instalador: `deploy/instalar-mac.sh` (Homebrew, venv, YuNet, Whisper, Claude Code, emparejar, launchd, `pmset` opcional).
 - Prueba: `mac-e2e.mjs` del scratchpad (47 comprobaciones: emparejar, pedido en el Mac, reconexión, correcciones al Mac,
   Mac apagado → «Pasar al servidor», actualización, quitar el Mac). **El sandbox de macOS no se ha podido probar aquí.**
