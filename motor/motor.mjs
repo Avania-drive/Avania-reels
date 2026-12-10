@@ -1174,7 +1174,11 @@ if (orden === 'atender') {
   //   avania-reels-motor drive registro-motor-macbook-pro-de-pascual.txt [líneas]   ·   avania-reels-motor drive pedido <trozo del nombre>
   const A = await ajustes(), q = process.argv[3] || '';
   const texto = async id => (await api(`/drive/v3/files/${id}?alt=media&supportsAllDrives=true`, {}, { crudo: true })).text();
-  if (q === 'quitar') {
+  if (q === 'avisos') {   // copias de los avisos de la web en «02 Pedidos/avisos» que contienen un trozo de texto
+    const ped = await A.carpeta('pedidos'), av = ped && await hijo(ped, 'avisos', true);
+    const l = av ? await listar(av.id) : [];
+    for (const f of l.filter(f => f.name.toLowerCase().includes((process.argv[4] || '').toLowerCase()))) console.log(f.name, f.modifiedTime || '');
+  } else if (q === 'quitar') {
     // Quitar del tablero un pedido ya cancelado y eliminado en el servidor: su salida y su carpeta de «02 Pedidos» a la papelera de
     // Drive (se pueden recuperar 30 días) y fuera de pedidos.json. avania-reels-motor drive quitar <id del pedido>
     const id = process.argv[4] || '', idx = await hijo(A.raiz, 'pedidos.json'), lista = idx ? await leerJSON(idx.id) : [];
