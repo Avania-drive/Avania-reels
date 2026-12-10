@@ -1174,12 +1174,23 @@ if (orden === 'atender') {
   //   avania-reels-motor drive registro-motor-macbook-pro-de-pascual.txt [líneas]   ·   avania-reels-motor drive pedido <trozo del nombre>
   const A = await ajustes(), q = process.argv[3] || '';
   const texto = async id => (await api(`/drive/v3/files/${id}?alt=media&supportsAllDrives=true`, {}, { crudo: true })).text();
-  if (q === 'pedido') {
+  if (q === 'quitar') {
+    // Quitar del tablero un pedido ya cancelado y eliminado en el servidor: su salida y su carpeta de «02 Pedidos» a la papelera de
+    // Drive (se pueden recuperar 30 días) y fuera de pedidos.json. avania-reels-motor drive quitar <id del pedido>
+    const id = process.argv[4] || '', idx = await hijo(A.raiz, 'pedidos.json'), lista = idx ? await leerJSON(idx.id) : [];
+    const arr = Array.isArray(lista) ? lista : lista.pedidos || [], x = arr.find(y => y.id === id);
+    if (!x) { console.log('No está en pedidos.json: ' + id); process.exit(1); }
+    for (const c of [x.salidaId, x.pedidoCarpetaId]) if (c) { await aPapelera(c); console.log('papelera: ' + c); }
+    const resto = arr.filter(y => y.id !== id), tmp = path.join(os.tmpdir(), 'pedidos-' + Date.now() + '.json');
+    fs.writeFileSync(tmp, JSON.stringify(Array.isArray(lista) ? resto : { ...lista, pedidos: resto }, null, 1));
+    await subir(A.raiz, 'pedidos.json', tmp, 'application/json', idx.id); fs.rmSync(tmp);
+    console.log(`Quitado de pedidos.json (quedan ${resto.length}).`);
+  } else if (q === 'pedido') {
     const trozo = (process.argv[4] || '').toLowerCase();
     const idx = await hijo(A.raiz, 'pedidos.json'), lista = idx ? await leerJSON(idx.id) : [];
     const ps = (Array.isArray(lista) ? lista : lista.pedidos || []).filter(x => JSON.stringify(x).toLowerCase().includes(trozo));
     if (process.argv[5] === 'resumen') {   // una línea por pedido: estado y puesto
-      for (const x of ps) { const sid = x.salidaId || x.rutas?.salidaId, f = sid && await hijo(sid, 'estado.json'); const e = f ? await leerJSON(f.id).catch(() => ({})) : {}; console.log(`${x.nombre} · ${e.estado || 'sin estado'} · puesto ${e.puestoActivo ?? '-'} · ${f?.modifiedTime || ''}`); }
+      for (const x of ps) { const sid = x.salidaId || x.rutas?.salidaId, f = sid && await hijo(sid, 'estado.json'); const e = f ? await leerJSON(f.id).catch(() => ({})) : {}; const pj = x.pedidoCarpetaId && await hijo(x.pedidoCarpetaId, 'pedido.json'); const bj = pj ? await leerJSON(pj.id).catch(() => ({})) : {}; console.log(`${x.id} · ${(bj.brutos || []).map(b => (b.nombre || b.name) + ' ' + (b.tamano || b.size || '')).join(', ')} · ${x.nombre} · ${e.estado || 'sin estado'} · puesto ${e.puestoActivo ?? '-'} · ${f?.modifiedTime || ''}`); }
       process.exit(0);
     }
     for (const x of ps.slice(0, 3)) {

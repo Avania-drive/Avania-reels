@@ -537,3 +537,5 @@
 - En los Mac, Claude y ffmpeg trabajan con prioridad baja (nice 15) para que el Mac siga respondiendo mientras se revisa en él.
 - Velocidad comprobada: el servidor sirve los vídeos de Drive a ~16 MB/s (≈1 s hasta el primer dato) y los finales tienen el índice al principio; la lentitud venía del MacBook al 100 % con el lote.
 - Nueva orden de diagnóstico: `avania-reels-motor drive <archivo de la raíz> [líneas]` y `avania-reels-motor drive pedido <trozo> [resumen]`.
+- Eliminados (a petición de Pascual) 3 pedidos repetidos del lote, enviados dos veces con el mismo bruto: copias de las 9:04-9:05 de PRISAS 01 MAD, PRISAS 01 MAD 2 y PRISAS 05 PROF. Cancelados y eliminados en el servidor (colas y Mac), su salida y su carpeta de pedido a la papelera de Drive y fuera del tablero. Se quedan las copias de las 9:02. PRISAS 05 MAD(1) no es copia (otro archivo).
+- Nueva orden `avania-reels-motor drive quitar <id>` (salida y carpeta del pedido a la papelera de Drive y fuera de pedidos.json).
