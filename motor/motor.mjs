@@ -389,7 +389,9 @@ async function atender() {
       }
       const lista = enCola(COLA);
       if (!lista.length) return;
-      const nombre = lista[0], ruta = path.join(COLA, nombre);
+      // Prioridad (10-dic): lo que Pascual pide a mano (reintentar, aprobar, correcciones, cambio de estilo, cancelar…) pasa
+      // delante de los pedidos nuevos; si no, con un lote de 20 vídeos un «Reintentar» esperaba horas.
+      const nombre = lista.find(f => leer(path.join(COLA, f), {}).tipo !== 'pedido') || lista[0], ruta = path.join(COLA, nombre);
       const av = leer(ruta, null);
       // Avisos repetidos del mismo pedido y tipo (doble clic): se atienden de una vez
       const iguales = lista.filter(f => { const o = leer(path.join(COLA, f), {}); return av && o.pedido === av.pedido && o.tipo === av.tipo; });
@@ -906,7 +908,7 @@ async function prepararCarpeta(A, av, carpetaPedido, crono = null) {
       const texto = `${orden}\n\nSigue CLAUDE.md de esta carpeta (procesa los pedidos pendientes y las aprobaciones nuevas). Trabaja solo dentro de esta carpeta.`;
       const args = ['-p', texto, '--output-format', 'text', '--permission-mode', 'acceptEdits', '--add-dir', BIB];
       const cmd = USUARIO ? (fs.existsSync('/usr/sbin/runuser') ? '/usr/sbin/runuser' : 'runuser') : 'nice';
-      const pre = USUARIO ? ['-u', USUARIO, '--', 'env', `HOME=${path.join(TRABAJO, 'casa')}`, 'nice', '-n', '10', CLAUDE] : ['-n', EQUIPO ? '5' : '10', CLAUDE];
+      const pre = USUARIO ? ['-u', USUARIO, '--', 'env', `HOME=${path.join(TRABAJO, 'casa')}`, 'nice', '-n', '10', CLAUDE] : ['-n', EQUIPO ? '15' : '10', CLAUDE]   // en el Mac, prioridad baja: Pascual lo usa a la vez (revisar vídeos, navegador);
       const F_REG = path.join(W, 'registro-claude.txt');
       const desde = fs.existsSync(F_REG) ? fs.statSync(F_REG).size : 0;   // para leer solo lo de este turno
       const salidaLog = fs.openSync(F_REG, 'a');
@@ -1166,6 +1168,29 @@ if (orden === 'atender') {
     const meta = await api(`/drive/v3/files/${id}?fields=name,trashed,parents&supportsAllDrives=true`).catch(() => null);
     const l = await listar(id);
     console.log(`${l.length ? '✓' : '✘'} ${k}: «${meta?.name}»${meta?.trashed ? ' (EN LA PAPELERA)' : ''} · ruta en ajustes: ${r.ruta || '(por defecto)'}${r.id ? ' (elegida por id)' : ''} · ${l.length} elemento(s)${l.length ? ': ' + l.slice(0, 8).map(f => f.name + (f.mimeType === CARPETA ? '/' : '')).join(', ') : ''}`);
+  }
+} else if (orden === 'drive') {
+  // Diagnóstico (10-dic): leer un texto de la raíz «Avania Reels» de Drive (p. ej. el registro de un Mac) o el estado de un pedido.
+  //   avania-reels-motor drive registro-motor-macbook-pro-de-pascual.txt [líneas]   ·   avania-reels-motor drive pedido <trozo del nombre>
+  const A = await ajustes(), q = process.argv[3] || '';
+  const texto = async id => (await api(`/drive/v3/files/${id}?alt=media&supportsAllDrives=true`, {}, { crudo: true })).text();
+  if (q === 'pedido') {
+    const trozo = (process.argv[4] || '').toLowerCase();
+    const idx = await hijo(A.raiz, 'pedidos.json'), lista = idx ? await leerJSON(idx.id) : [];
+    const ps = (Array.isArray(lista) ? lista : lista.pedidos || []).filter(x => JSON.stringify(x).toLowerCase().includes(trozo));
+    if (process.argv[5] === 'resumen') {   // una línea por pedido: estado y puesto
+      for (const x of ps) { const sid = x.salidaId || x.rutas?.salidaId, f = sid && await hijo(sid, 'estado.json'); const e = f ? await leerJSON(f.id).catch(() => ({})) : {}; console.log(`${x.nombre} · ${e.estado || 'sin estado'} · puesto ${e.puestoActivo ?? '-'} · ${f?.modifiedTime || ''}`); }
+      process.exit(0);
+    }
+    for (const x of ps.slice(0, 3)) {
+      console.log(JSON.stringify(x, null, 1).slice(0, 1500));
+      const sid = x.salidaId || x.rutas?.salidaId;
+      if (sid) for (const n of ['estado.json', 'tiempos.json', 'estado.md']) { const f = await hijo(sid, n); if (f) console.log(`── ${n} (${f.modifiedTime || ''})\n` + (await texto(f.id)).slice(-5000)); }
+    }
+    if (!ps.length) console.log('No encuentro ese pedido en pedidos.json.');
+  } else {
+    const f = await hijo(A.raiz, q); if (!f) { console.log('No está «' + q + '» en la raíz.'); process.exit(1); }
+    console.log((await texto(f.id)).trim().split('\n').slice(-(+process.argv[4] || 80)).join('\n'));
   }
 } else if (orden === 'tiempos') {
   // Comparar: últimos turnos y medias por equipo de cada fase (avania-reels-motor tiempos [n])

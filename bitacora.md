@@ -531,3 +531,9 @@
 
 ## 10-dic · Mac: modelo de transcripción
 - En el Mac, Claude trabaja sin internet (sandbox) y faster-whisper no encontraba el modelo «small» en la caché. Ahora el motor, fuera del sandbox, comprueba el modelo antes de cada pedido y lo baja si falta (`modeloWhisper()` en `motor.mjs`); Claude trabaja con `HF_HUB_OFFLINE=1` para que use la copia local sin intentar conectarse.
+
+## 10-dic · Cola del motor y velocidad
+- «Reintentar» de MAD-015 no arrancaba: el aviso estaba en la cola del MacBook detrás de 9 pedidos nuevos del lote (21 vídeos, uno a uno, 10-15 min cada uno). Ahora los avisos que se piden a mano (reintentar, aprobar, correcciones, cambio de estilo, cancelar…) pasan delante de los pedidos nuevos.
+- En los Mac, Claude y ffmpeg trabajan con prioridad baja (nice 15) para que el Mac siga respondiendo mientras se revisa en él.
+- Velocidad comprobada: el servidor sirve los vídeos de Drive a ~16 MB/s (≈1 s hasta el primer dato) y los finales tienen el índice al principio; la lentitud venía del MacBook al 100 % con el lote.
+- Nueva orden de diagnóstico: `avania-reels-motor drive <archivo de la raíz> [líneas]` y `avania-reels-motor drive pedido <trozo> [resumen]`.
