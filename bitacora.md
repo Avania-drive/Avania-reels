@@ -524,3 +524,7 @@
 - Cambios generales › Color y filtros: opción nueva «Aplicar corrección de color» (pedido de Pascual). El motor corrige el
   color de todo el vídeo aunque el pedido dijera «No tocar» (con el LUT de la cámara o la corrección fuerte si el bruto es
   log); los demás ajustes de color van encima. Regla en `motor/CLAUDE.md`, puesto 10. Probado en Chromium a 1360 y 390.
+
+## 10-dic · Librerías › Looks
+- Nueva página «Looks» en el menú de Librerías: looks de película y LUTs juntos; elegir uno cambia «Color de la imagen» del pedido o del cambio de estilo; botón «Quitar».
+- Importar LUT ya no obliga a poner imagen de ejemplo (sale «Sin imagen de ejemplo» y se añade luego con «Añadir ejemplo»).

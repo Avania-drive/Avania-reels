@@ -88,7 +88,10 @@ vídeo y la web enseña la «sala de edición» (10 puestos; el 10, «Actualizar
   `/editor/#pedido/<salidaId>` (la sala acepta id o carpeta de salida); ya no abre el panel de seguimiento.
 - **LUT del pedido** (9-dic): con «Aplicar LUT», fila «LUT» en Opciones de edición (`pintarLut()`/`dialogoLut()` en `pedido.js`):
   desplegable + galería de la carpeta `luts` («09 LUTs»); imagen de ejemplo al lado de cada LUT como `<nombre>.ejemplo.jpg`
-  (960 px). «Importar LUT» pide .cube/.3dl **y** imagen. `b.opciones.lut { id, nombre }` → `pedido.json` `opciones.lut { archivo, driveId }`.
+  (960 px). «Importar LUT» pide .cube/.3dl; la imagen es opcional desde el 10-dic. `b.opciones.lut { id, nombre }` → `pedido.json` `opciones.lut { archivo, driveId }`.
+- **Librerías › Looks** (10-dic, Pascual): página `#looks` del menú (`vistaLooks()` en `pedido.js`) con los looks de película y los LUTs
+  de «09 LUTs»; elegir uno pone `opciones.color` en «Look de película» o «Aplicar LUT» del pedido (o del cambio de estilo: está en
+  `VISTAS_CAMBIO`). «Quitar» vuelve a «No tocar». La imagen de ejemplo al importar un LUT es **opcional** (se puede añadir después).
 - **Look de película** (9-dic): opción de Color de la imagen con 10 looks de la guía «10 Film Looks» (`LOOKS` en `catalogo.js`,
   fotogramas en `app/editor/looks/`, `pintarLook()` en `pedido.js`). `opciones.look` en `pedido.json`; el motor copia el fotograma a
   `biblioteca/looks/` e imita solo color, contraste, grano y brillo (D-Log antes por el LUT de DJI). «Copiar prompt» = prompt de la guía para Higgsfield.

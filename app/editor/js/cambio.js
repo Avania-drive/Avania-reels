@@ -11,7 +11,7 @@ import { nuevoDesde, pedidoJSON, pedidoMD, pintarLut, pintarSeleccion } from './
 import { enMarcha, ponerEstiloEnIndice } from './pedidos.js';
 import { seguimiento } from '/js/seguimiento.js';
 
-export const VISTAS_CAMBIO = ['cambiar', 'plantillas', 'estilos', 'letras', 'colores', 'iconos', 'musica'];
+export const VISTAS_CAMBIO = ['cambiar', 'plantillas', 'estilos', 'letras', 'colores', 'iconos', 'musica', 'looks'];
 const OPCIONES = ['densidad', 'color', 'subtitulos'];   // las de estilo (no muestra ni paradas)
 // Puestos del motor que rehace cada cosa: 4 subtítulos, 5 gráficos, 6 sonido, 7 color
 const PUESTO = { subtitulos: 4, graficos: 5, sonido: 6, color: 7 };

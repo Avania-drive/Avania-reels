@@ -11,7 +11,7 @@ import { vistaCambio, VISTAS_CAMBIO, avisoCambio } from './cambio.js';
 
 const VISTAS = {
   pedidos: Pd.vistaPedidos, pedido: Pd.vistaDetalle, nuevo: P.vistaNuevo, cambiar: vistaCambio,
-  plantillas: vistaPlantillas, estilos: L.vistaEstilos, letras: L.vistaLetras, colores: L.vistaColores, iconos: L.vistaIconos, musica: L.vistaMusica,
+  plantillas: vistaPlantillas, estilos: L.vistaEstilos, letras: L.vistaLetras, colores: L.vistaColores, iconos: L.vistaIconos, musica: L.vistaMusica, looks: P.vistaLooks,
   ajustes: vistaAjustes,
 };
 let vistaActual = null;
@@ -35,7 +35,7 @@ async function pintar() {
   try { vistaActual = (await VISTAS[nombre](caja, decodeURIComponent(arg || ''))) || null; }
   catch (e) { fallo(e); }
   avisoCambio(S.enCambio && nombre !== 'cambiar');
-  P.pintarBarra(['nuevo', 'cambiar', 'plantillas', 'estilos', 'letras', 'colores', 'iconos', 'musica'].includes(nombre));
+  P.pintarBarra(['nuevo', 'cambiar', 'plantillas', 'estilos', 'letras', 'colores', 'iconos', 'musica', 'looks'].includes(nombre));
   P.pintarSeleccion();
 }
 export { pintar };

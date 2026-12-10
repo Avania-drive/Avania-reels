@@ -145,6 +145,7 @@ const ES_LUT = /\.(cube|3dl)$/i, ES_EJEMPLO = /\.ejemplo\.(jpe?g|png|webp)$/i;
 const baseLut = n => n.replace(/\.[^.]+$/, '');
 const SIN_LUTS = 'Aún no hay LUTs en la carpeta «09 LUTs». Impórtalos con «Importar LUT».';
 let luts = null;   // { lista: [{ id, name, ejemplo }] }
+let repintarLuts = () => pintarLut();   // la galería que se ve ahora (pedido o Librerías › Looks)
 async function cargarLuts(forzar = false) {
   if (luts?.lista && !forzar) return luts.lista;
   const todo = await D.listar(await carpeta('luts'));
@@ -159,16 +160,21 @@ export function pintarLut() {
   if (b.opciones.color === 'Look de película') return pintarLook(sec, b);
   if (b.opciones.color === PLANA) { sec.innerHTML = `<p class="muted peq lut-plana">Para vídeos grabados en log (imagen gris y lavada) cuando no se sabe con qué cámara ni hay LUT. El motor mira si la cámara está en los datos del vídeo y, si hay un LUT de esa marca en «09 LUTs», lo usa; si no, hace una corrección fuerte a ojo (contraste, color y piel) comparando fotogramas antes de aplicarla a todo.</p>`; return; }
   if (b.opciones.color !== 'Aplicar LUT') { sec.innerHTML = ''; return; }
+  pintarLutEn(sec, b);
+}
+// Galería de LUTs en una caja: la del pedido (con «Aplicar LUT») o la de Librerías › Looks (`alElegir` repinta la vista entera).
+function pintarLutEn(sec, b, alElegir = null) {
+  const enLib = !!alElegir, elegido = () => b.opciones.color === 'Aplicar LUT';
   const pinta = (lista, msg = '') => {
-    const sel = b.opciones.lut || null;
-    sec.innerHTML = `<div class="opc lut-cab"><b>LUT</b><div class="fila"><select id="lutSel"><option value="">Automático (el de la cámara de cada bruto)</option>${(lista || []).map(l => `<option value="${l.id}" ${sel?.id === l.id ? 'selected' : ''}>${esc(baseLut(l.name))}</option>`).join('')}${sel && lista && !lista.some(l => l.id === sel.id) ? `<option value="${esc(sel.id)}" selected>${esc(baseLut(sel.nombre))} (ya no está en la carpeta)</option>` : ''}</select>
+    const sel = elegido() ? b.opciones.lut || null : null;
+    sec.innerHTML = `<div class="opc lut-cab"><b>LUT</b><div class="fila"><select id="lutSel">${enLib && !elegido() ? '<option value="-" selected>Sin LUT</option>' : ''}<option value="">Automático (el de la cámara de cada bruto)</option>${(lista || []).map(l => `<option value="${l.id}" ${sel?.id === l.id ? 'selected' : ''}>${esc(baseLut(l.name))}</option>`).join('')}${sel && lista && !lista.some(l => l.id === sel.id) ? `<option value="${esc(sel.id)}" selected>${esc(baseLut(sel.nombre))} (ya no está en la carpeta)</option>` : ''}</select>
         <button type="button" class="btn ghost peq" id="lutImp">Importar LUT</button></div></div>
       ${msg ? `<p class="muted peq">${msg}</p>` : ''}
       ${lista?.length ? `<div class="lut-galeria">${lista.map(l => `<div class="lut ${sel?.id === l.id ? 'on' : ''}" data-lut="${l.id}" role="button" tabindex="0" title="Usar este LUT">
           ${l.ejemplo ? `<img src="${medio(l.ejemplo)}" alt="" loading="lazy">` : `<span class="lut-sin">Sin imagen de ejemplo</span>`}
           <span class="lut-n">${esc(baseLut(l.name))}</span>
           <button type="button" class="btn ghost peq" data-lutej="${l.id}">${l.ejemplo ? 'Cambiar ejemplo' : 'Añadir ejemplo'}</button></div>`).join('')}</div>` : ''}
-      <p class="muted peq">Automático: el motor lee la marca, el modelo y el perfil (D-Log, S-Log3, C-Log, V-Log…) de cada bruto al recibirlo y, si está grabado en log y hay un LUT de esa cámara aquí, lo usa; los brutos normales no llevan LUT. Si eliges uno, lo aplica a todos los brutos del pedido.</p>`;
+      <p class="muted peq">${enLib ? 'Al elegir un LUT, «Color de la imagen» del pedido pasa a «Aplicar LUT». ' : ''}Automático: el motor lee la marca, el modelo y el perfil (D-Log, S-Log3, C-Log, V-Log…) de cada bruto al recibirlo y, si está grabado en log y hay un LUT de esa cámara aquí, lo usa; los brutos normales no llevan LUT. Si eliges uno, lo aplica a todos los brutos del pedido.</p>`;
     $('#lutSel', sec).onchange = e => elegir(e.target.value, lista);
     $$('[data-lut]', sec).forEach(x => {
       x.onclick = ev => { if (!ev.target.closest('[data-lutej]')) elegir(x.dataset.lut, lista); };
@@ -178,14 +184,17 @@ export function pintarLut() {
     $('#lutImp', sec).onclick = () => dialogoLut(null);
   };
   const elegir = (id, lista) => {
+    if (id === '-') return;
     const l = (lista || []).find(y => y.id === id);
     b.opciones.lut = l ? { id: l.id, nombre: l.name } : (id && b.opciones.lut?.id === id ? b.opciones.lut : null);
-    guardarBorrador(); pinta(lista, lista?.length ? '' : SIN_LUTS);
+    b.opciones.color = 'Aplicar LUT';
+    guardarBorrador(); alElegir ? alElegir() : pinta(lista, lista?.length ? '' : SIN_LUTS);
   };
+  repintarLuts = () => pintarLutEn(sec, b, alElegir);
   if (!S.drive) return pinta(null, 'Conecta Google Drive en Ajustes para ver tus LUTs.');
   if (luts?.lista) return pinta(luts.lista, luts.lista.length ? '' : SIN_LUTS);
   pinta(null, 'Cargando LUTs…');
-  cargarLuts().then(l => { if (B().opciones.color === 'Aplicar LUT') pinta(l, l.length ? '' : SIN_LUTS); })
+  cargarLuts().then(l => { if (sec.isConnected && (enLib || B().opciones.color === 'Aplicar LUT')) pinta(l, l.length ? '' : SIN_LUTS); })
     .catch(e => pinta(null, `<span class="mal-txt">${esc(e.message)}</span>`));
 }
 // Lo que va en pedido.json → opciones.look: el motor copia el fotograma a biblioteca/looks/ y usa grade/evitar como receta.
@@ -193,8 +202,8 @@ const lookJSON = b => { const l = b.opciones.color === 'Look de película' && K.
 // «Look de película» (9-dic): galería de los 10 looks de la guía con su fotograma, nombre y paleta. Antes del look el motor pasa
 // siempre los brutos D-Log por el LUT de DJI (si no, el look sale lavado). «Copiar prompt» = el prompt de la guía para Higgsfield.
 const urlLook = l => '/editor/looks/' + encodeURIComponent(l.imagen);
-function pintarLook(sec, b) {
-  const sel = b.opciones.look || '';
+function pintarLook(sec, b, alElegir = null) {
+  const sel = b.opciones.color === 'Look de película' ? b.opciones.look || '' : '';
   sec.innerHTML = `<div class="opc lut-cab"><b>Look</b><div class="fila"><select id="lookSel"><option value="">Elige una película…</option>${K.LOOKS.map(l => `<option value="${l.id}" ${sel === l.id ? 'selected' : ''}>${esc(l.pelicula)} · ${esc(l.nombre)}</option>`).join('')}</select></div></div>
     <div class="lut-galeria look-galeria">${K.LOOKS.map(l => `<div class="lut look ${sel === l.id ? 'on' : ''}" data-look="${l.id}" role="button" tabindex="0" title="Usar el look de ${esc(l.pelicula)}">
         <img src="${urlLook(l)}" alt="Fotograma de ${esc(l.pelicula)}" loading="lazy">
@@ -202,8 +211,12 @@ function pintarLook(sec, b) {
         <span class="lut-n">${esc(l.pelicula)}</span><span class="look-es">${esc(l.nombre)}</span>
         <span class="look-txt">${esc(l.es)}</span>
         <button type="button" class="btn ghost peq" data-lookp="${l.id}" title="Copia el prompt de la guía (en inglés) para pegarlo en una herramienta de IA que reilumina vídeo, como Higgsfield Relight">Copiar prompt</button></div>`).join('')}</div>
-    <p class="muted peq">El motor imita el color, el contraste, el grano y el brillo de la película (no cambia de dónde viene la luz ni añade nada). Los brutos en D-Log pasan antes por el LUT de DJI. La piel se mantiene natural.</p>`;
-  const elegir = id => { b.opciones.look = K.lookPorId(id) ? id : null; guardarBorrador(); pintarLook(sec, b); };
+    <p class="muted peq">${alElegir ? 'Al elegir un look, «Color de la imagen» del pedido pasa a «Look de película». ' : ''}El motor imita el color, el contraste, el grano y el brillo de la película (no cambia de dónde viene la luz ni añade nada). Los brutos en D-Log pasan antes por el LUT de DJI. La piel se mantiene natural.</p>`;
+  const elegir = id => {
+    b.opciones.look = K.lookPorId(id) ? id : null;
+    if (b.opciones.look) b.opciones.color = 'Look de película';
+    guardarBorrador(); alElegir ? alElegir() : pintarLook(sec, b);
+  };
   $('#lookSel', sec).onchange = e => elegir(e.target.value);
   $$('[data-look]', sec).forEach(x => {
     x.onclick = ev => { if (!ev.target.closest('[data-lookp]')) elegir(x.dataset.look); };
@@ -213,6 +226,25 @@ function pintarLook(sec, b) {
     try { await navigator.clipboard.writeText(K.promptLook(K.lookPorId(x.dataset.lookp))); aviso('Prompt copiado.', 'ok'); }
     catch { aviso('No se ha podido copiar: el navegador no lo permite.', 'error'); }
   });
+}
+// ───────── Librerías › Looks (10-dic, pedido de Pascual) ─────────
+// Looks de película y LUTs en una sola página del menú. Elegir uno cambia «Color de la imagen» del pedido (o del cambio de estilo).
+export function vistaLooks(caja) {
+  const pinta = () => {
+    const b = B(), c = b.opciones.color, lk = c === 'Look de película' && K.lookPorId(b.opciones.look);
+    const ahora = lk ? `Look de película · ${esc(lk.pelicula)} (${esc(lk.nombre)})` : c === 'Aplicar LUT' ? `LUT · ${b.opciones.lut ? esc(baseLut(b.opciones.lut.nombre)) : 'automático (el de la cámara)'}` : esc(c || K.OPCIONES.color.def);
+    caja.innerHTML = `<div class="ed-cab"><h1>Looks</h1><p class="muted">Looks de película y LUTs para el color del vídeo. El que elijas se usa en ${S.enCambio ? 'el cambio de estilo' : 'el pedido'} que estás preparando.</p></div>
+      <div class="looks-ahora"><span class="muted">Ahora:</span> <b id="lkAhora">${ahora}</b>
+        ${lk || c === 'Aplicar LUT' ? '<button type="button" class="btn ghost peq" id="lkQuitar">Quitar (color como se grabó)</button>' : ''}</div>
+      <h2 class="looks-tit">Looks de película</h2><div id="lkPeli"></div>
+      <h2 class="looks-tit">LUTs</h2><div id="lkLut"></div>`;
+    pintarLook($('#lkPeli', caja), b, refrescar);
+    pintarLutEn($('#lkLut', caja), b, refrescar);
+    const q = $('#lkQuitar', caja); if (q) q.onclick = () => { b.opciones.color = K.OPCIONES.color.def; b.opciones.look = null; b.opciones.lut = null; refrescar(); };
+  };
+  const refrescar = () => { guardarBorrador(); pinta(); pintarSeleccion(); };
+  pinta();
+  return { salir: () => { repintarLuts = () => pintarLut(); } };
 }
 // Imagen de ejemplo reducida a 960 px por el lado largo (JPEG), para que la galería cargue rápido.
 async function reducir(f) {
@@ -230,9 +262,9 @@ function dialogoLut(existente) {
   const dlg = $('#dlg'), form = $('#dlgForm');
   const txtOk = existente ? 'Guardar imagen' : 'Importar';
   form.innerHTML = `<h2>${existente ? 'Imagen de ejemplo del LUT' : 'Importar LUT'}</h2>
-    ${existente ? `<p class="muted peq">${esc(existente.name)}</p>` : `<p class="muted peq">Archivo .cube o .3dl y una imagen que enseñe cómo queda (por ejemplo, una captura de un vídeo con el LUT puesto). Se guardan en la carpeta «09 LUTs» de Drive.</p>
+    ${existente ? `<p class="muted peq">${esc(existente.name)}</p>` : `<p class="muted peq">Archivo .cube o .3dl y, si quieres, una imagen que enseñe cómo queda (por ejemplo, una captura de un vídeo con el LUT puesto); se puede añadir después. Se guardan en la carpeta «09 LUTs» de Drive.</p>
     <label class="ancho">Archivo del LUT<input type="file" id="lutF" accept=".cube,.3dl"></label>`}
-    <label class="ancho">Imagen de ejemplo<input type="file" id="lutE" accept="image/jpeg,image/png,image/webp"></label>
+    <label class="ancho">Imagen de ejemplo${existente ? '' : ' <span class="muted">(opcional)</span>'}<input type="file" id="lutE" accept="image/jpeg,image/png,image/webp"></label>
     <div class="lut-previa" id="lutPrev"></div>
     <div class="dlg-pie"><button value="no" class="btn ghost">Cancelar</button><button type="button" class="btn" id="lutOk">${txtOk}</button></div>`;
   $('#lutE', form).onchange = e => { const f = e.target.files[0]; $('#lutPrev', form).innerHTML = f ? `<img src="${URL.createObjectURL(f)}" alt="">` : ''; };
@@ -240,7 +272,7 @@ function dialogoLut(existente) {
     const lf = existente ? null : $('#lutF', form).files[0], ef = $('#lutE', form).files[0];
     if (!existente && !lf) return aviso('Elige el archivo del LUT (.cube o .3dl).', 'error');
     if (lf && !ES_LUT.test(lf.name)) return aviso('El LUT tiene que ser un archivo .cube o .3dl.', 'error');
-    if (!ef) return aviso('Elige la imagen de ejemplo.', 'error');
+    if (existente && !ef) return aviso('Elige la imagen de ejemplo.', 'error');
     const btn = $('#lutOk', form), listo = () => { btn.disabled = false; btn.textContent = txtOk; };
     btn.disabled = true; btn.textContent = 'Subiendo…';
     try {
@@ -251,11 +283,13 @@ function dialogoLut(existente) {
         nombre = (await D.subir(lf, cid)).name;
       }
       const viejo = existente?.ejemplo;
-      await D.subir(await reducir(ef), cid, { nombre: baseLut(nombre) + '.ejemplo.jpg' });
-      if (viejo) await D.aPapelera(viejo).catch(() => { });
+      if (ef) {
+        await D.subir(await reducir(ef), cid, { nombre: baseLut(nombre) + '.ejemplo.jpg' });
+        if (viejo) await D.aPapelera(viejo).catch(() => { });
+      }
       const nueva = await cargarLuts(true);
-      if (lf) { const l = nueva.find(x => x.name === nombre); if (l) { B().opciones.lut = { id: l.id, nombre: l.name }; guardarBorrador(); } }
-      dlg.close(); aviso(lf ? `LUT «${baseLut(nombre)}» importado y elegido para este pedido.` : 'Imagen de ejemplo guardada.', 'ok'); pintarLut();
+      if (lf) { const l = nueva.find(x => x.name === nombre); if (l) { B().opciones.lut = { id: l.id, nombre: l.name }; B().opciones.color = 'Aplicar LUT'; guardarBorrador(); } }
+      dlg.close(); aviso(lf ? `LUT «${baseLut(nombre)}» importado y elegido para este pedido.` : 'Imagen de ejemplo guardada.', 'ok'); repintarLuts(); pintarSeleccion();
     } catch (e) { listo(); fallo(e); }
   };
   dlg.showModal();
@@ -578,6 +612,7 @@ export function pintarSeleccion() {
   $('#selColores').innerHTML = b.colores.paleta ? (paleta(b.colores.paleta)?.colores || []).slice(0, 3).map(c => `<i style="background:${c.hex}"></i>`).join('') : '';
   $('#selIconos').textContent = b.iconos.modelo || '';
   $('#selMusica').textContent = b.musica.sin ? 'sin' : b.musica.pista ? '♪' : '';
+  { const s = $('#selLooks'); if (s) s.textContent = b.opciones.color === 'Look de película' && b.opciones.look ? '🎞' : b.opciones.color === 'Aplicar LUT' ? 'LUT' : ''; }
   { const pl = PL.plantilla(b.plantilla), s = $('#selPlantilla'); if (s) { s.textContent = pl ? (PL.conCambios(b, pl) ? '★*' : '★') : ''; s.title = pl ? pl.nombre + (PL.conCambios(b, pl) ? ' (con cambios)' : '') : ''; } }
   pintarBarra(!$('#barraPedido').hidden);
 }
