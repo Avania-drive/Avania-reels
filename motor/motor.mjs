@@ -26,6 +26,11 @@ import { spawn, execFileSync } from 'node:child_process';
 const HOME = process.env.HOME || '/root';
 const F_EQUIPO = process.env.MOTOR_EQUIPO || path.join(HOME, 'AvaniaReels', '.motor', 'equipo.json');
 const EQUIPO = fs.existsSync(F_EQUIPO) ? JSON.parse(fs.readFileSync(F_EQUIPO, 'utf8')) : null;   // { servidor, nombre } (un Mac)
+// En los Mac, si está «ffmpeg-full» de Homebrew (el completo, con zscale para el HDR), va delante en el PATH para todo (motor y Claude):
+// al instalarlo, Homebrew puede dejar roto el «ffmpeg» normal (librerías actualizadas) y ffprobe fallaba con cualquier bruto. 15-dic-2026.
+if (EQUIPO) for (const d of ['/opt/homebrew/opt/ffmpeg-full/bin', '/usr/local/opt/ffmpeg-full/bin']) {
+  if (fs.existsSync(path.join(d, 'ffmpeg')) && !String(process.env.PATH).split(':').includes(d)) { process.env.PATH = d + ':' + (process.env.PATH || ''); break; }
+}
 const NOMBRE_EQ = EQUIPO?.nombre || 'Mac';
 const DATOS = process.env.MOTOR_DATOS || (EQUIPO ? path.dirname(F_EQUIPO) : '/var/lib/avania-reels-editor');   // servidor: lo comparte con el contenedor del Editor
 const TRABAJO = process.env.MOTOR_TRABAJO || (EQUIPO ? path.join(HOME, 'AvaniaReels') : '/srv/avania-reels');
@@ -771,8 +776,13 @@ async function prepararCarpeta(A, av, carpetaPedido, crono = null) {
     }
     // Comprobar que se leen (ffprobe); un bruto roto se dice ya, no a mitad de edición
     for (const f of fs.readdirSync(dir).filter(f => !f.startsWith('.') && fs.statSync(path.join(dir, f)).isFile())) {   // en el Mac aparecen carpetas ocultas (.claude…): no son brutos
-      try { execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path.join(dir, f)], { timeout: 60e3 }); }
-      catch { throw new Fallo(`El bruto «${f.slice(3)}» no se puede leer (¿está dañado o a medio ${EQUIPO ? 'copiar' : 'subir'}?).`, EQUIPO ? 'Compruébalo en la carpeta Brutos del Mac (o súbelo desde la web) y pulsa «Reintentar».' : 'Súbelo otra vez desde la web y envía el pedido de nuevo.'); }
+      try { execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path.join(dir, f)], { timeout: 60e3, stdio: ['ignore', 'pipe', 'pipe'] }); }
+      catch (e) {
+        const causa = String(e.stderr || e.message || '').trim().split('\n').filter(Boolean).slice(-2).join(' · ').slice(0, 300);
+        log(`  ffprobe no lee «${f}»: ${causa}`);
+        let sano = true; try { execFileSync('ffprobe', ['-version'], { timeout: 30e3, stdio: 'ignore' }); } catch { sano = false; }
+        if (!sano) throw new Fallo(`El ffprobe de ${EQUIPO ? '«' + NOMBRE_EQ + '»' : 'este equipo'} no arranca (el vídeo no tiene la culpa): ${causa}`, EQUIPO ? 'En el Terminal del Mac escribe «brew reinstall ffmpeg ffmpeg-full» y pulsa «Reintentar».' : 'Avisa a Claude para que repare ffmpeg y pulsa «Reintentar».');
+        throw new Fallo(`El bruto «${f.slice(3)}» no se puede leer (¿está dañado o a medio ${EQUIPO ? 'copiar' : 'subir'}?). Detalle: ${causa}`, EQUIPO ? 'Compruébalo en la carpeta Brutos del Mac (o súbelo desde la web) y pulsa «Reintentar».' : 'Súbelo otra vez desde la web y envía el pedido de nuevo.'); }
     }
   }
   // Bruto de la carpeta «Brutos» del Mac: copia APFS (clon: instantánea y sin ocupar más disco). El original no se toca.

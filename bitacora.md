@@ -548,3 +548,6 @@
   el del PATH o el de `…/opt/ffmpeg-full/bin/` de Homebrew. No recuerda el «no», para que «Reintentar» funcione tras instalarlo con el motor encendido.
 - Aviso nuevo: «En el Mac, abre Terminal y escribe brew install ffmpeg-full… y pulsa Reintentar» (pasar al servidor solo si los brutos no son del Mac).
 - `deploy/instalar-mac.sh` instala `ffmpeg-full` si el ffmpeg no trae zscale.
+- Después, el MacBook dijo que un bruto «no se puede leer» y era falso: al instalar `ffmpeg-full`, Homebrew deja roto el `ffmpeg` normal
+  (librerías actualizadas). Ahora, en los Mac, si existe `ffmpeg-full` su carpeta va delante en el PATH para todo (motor y Claude), y si ffprobe
+  falla, el motor mira si ffprobe arranca: si no, lo dice (con el error real) en vez de culpar al bruto. El aviso del bruto lleva el detalle.
