@@ -540,3 +540,11 @@
 - Eliminados (a petición de Pascual) 3 pedidos repetidos del lote, enviados dos veces con el mismo bruto: copias de las 9:04-9:05 de PRISAS 01 MAD, PRISAS 01 MAD 2 y PRISAS 05 PROF. Cancelados y eliminados en el servidor (colas y Mac), su salida y su carpeta de pedido a la papelera de Drive y fuera del tablero. Se quedan las copias de las 9:02. PRISAS 05 MAD(1) no es copia (otro archivo).
 - Nueva orden `avania-reels-motor drive quitar <id>` (salida y carpeta del pedido a la papelera de Drive y fuera de pedidos.json).
 - El MacBook no se actualiza solo (en Ajustes sale «actualizado: no»; el Mac mini sí): su `git pull --ff-only` falla en silencio. Por eso sigue con el motor viejo (sin la prioridad de los avisos manuales ni la comprobación del modelo) y los 7 «Reintentar» de MAD-015 siguen detrás del lote. Pedido a Pascual: actualizarlo a mano en el Terminal. Nueva orden `avania-reels-motor drive avisos <trozo>`.
+
+## 15-dic-2026 · HDR del iPhone en los Mac: ffmpeg-full
+
+- El MacBook paraba un pedido con «le falta zscale». Desde 2025 el `ffmpeg` de Homebrew viene sin zimg y `brew reinstall ffmpeg` no lo
+  arregla; el completo es `ffmpeg-full`. El motor (`ffmpegHDR()` en `motor.mjs`) usa para pasar a SDR el primer ffmpeg con zscale y tonemap:
+  el del PATH o el de `…/opt/ffmpeg-full/bin/` de Homebrew. No recuerda el «no», para que «Reintentar» funcione tras instalarlo con el motor encendido.
+- Aviso nuevo: «En el Mac, abre Terminal y escribe brew install ffmpeg-full… y pulsa Reintentar» (pasar al servidor solo si los brutos no son del Mac).
+- `deploy/instalar-mac.sh` instala `ffmpeg-full` si el ffmpeg no trae zscale.

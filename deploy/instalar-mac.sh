@@ -31,6 +31,10 @@ if ! command -v brew >/dev/null; then
 fi
 BREW="$(brew --prefix)"
 for p in node ffmpeg python@3.12 git; do brew list --versions "$p" >/dev/null 2>&1 || brew install "$p"; done
+# El «ffmpeg» de Homebrew viene sin zimg (zscale) desde 2025; para pasar a SDR los vídeos HDR del iPhone hace falta «ffmpeg-full».
+if ! ffmpeg -hide_banner -filters 2>/dev/null | grep -q ' zscale '; then
+  brew list --versions ffmpeg-full >/dev/null 2>&1 || brew install ffmpeg-full || echo "Aviso: no se pudo instalar ffmpeg-full; los vídeos HDR del iPhone no se podrán editar en este Mac."
+fi
 PY="$BREW/opt/python@3.12/bin/python3.12"
 
 paso "2/7 · Motor de Avania Reels en $T"

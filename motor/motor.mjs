@@ -211,18 +211,25 @@ function lutDeCamara(c, luts) {
   };
   return deCam.map(l => [l, puntos(l)]).filter(([, p]) => p > 0).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
 }
-let _filtrosHDR = null;
-function filtrosHDR() {
-  if (_filtrosHDR === null) { try { const t = execFileSync('ffmpeg', ['-hide_banner', '-filters'], { encoding: 'utf8', timeout: 30e3 }); _filtrosHDR = /\szscale\s/.test(t) && /\stonemap\s/.test(t); } catch { _filtrosHDR = false; } }
-  return _filtrosHDR;
+// ffmpeg que sabe pasar HDR a SDR (zscale + tonemap). En los Mac, desde 2025 el «ffmpeg» de Homebrew viene sin zimg: el completo es
+// «ffmpeg-full» (en su propia carpeta de Homebrew); se usa ese solo para esta conversión. 15-dic-2026, MacBook de Pascual.
+let _ffmpegHDR;
+function ffmpegHDR() {
+  if (!_ffmpegHDR) {   // sin caché del «no»: el motor del Mac no se apaga y se puede instalar ffmpeg-full con él en marcha
+    for (const bin of ['ffmpeg', '/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg', '/usr/local/opt/ffmpeg-full/bin/ffmpeg']) {
+      try { const t = execFileSync(bin, ['-hide_banner', '-filters'], { encoding: 'utf8', timeout: 30e3, stdio: ['ignore', 'pipe', 'ignore'] }); if (/\szscale\s/.test(t) && /\stonemap\s/.test(t)) { _ffmpegHDR = bin; break; } } catch {}
+    }
+  }
+  return _ffmpegHDR;
 }
+const filtrosHDR = () => !!ffmpegHDR();
 // Vídeo H.264 de alta calidad (crf 16), mismo tamaño, fotogramas y audio (copiado; si el contenedor no lo admite, AAC).
 // Enderezado según la rotación del móvil. Dos hilos: el servidor es compartido con los clientes.
 function aSDR(origen, destino, progreso) {
   const fmt = /\.(mp4|m4v)$/i.test(origen) ? 'mp4' : 'mov';
   const correr = audio => new Promise((ok, mal) => {
     fs.rmSync(destino, { force: true });
-    const h = spawn('ffmpeg', ['-hide_banner', '-v', 'error', '-nostdin', '-y', '-i', origen, '-map', '0:v:0', '-map', '0:a?', '-vf', cadenaSDR(LADO_SDR),
+    const h = spawn(ffmpegHDR() || 'ffmpeg', ['-hide_banner', '-v', 'error', '-nostdin', '-y', '-i', origen, '-map', '0:v:0', '-map', '0:a?', '-vf', cadenaSDR(LADO_SDR),
       '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
       ...audio, '-threads', '2', '-movflags', '+faststart', '-progress', 'pipe:1', '-f', fmt, destino], { stdio: ['ignore', 'pipe', 'pipe'] });
     let err = '';
@@ -797,7 +804,7 @@ async function prepararCarpeta(A, av, carpetaPedido, crono = null) {
       const h = hdrDe(path.join(dir, f)); if (h) pend.push({ f, h });
     }
     if (!pend.length) return 0;
-    if (!filtrosHDR()) throw new Fallo(`Hay ${pend.length === 1 ? 'un bruto' : pend.length + ' brutos'} en HDR (iPhone) y el ffmpeg de ${EQUIPO ? '«' + NOMBRE_EQ + '»' : 'este equipo'} no sabe pasarlos a color normal (le falta zscale).`, EQUIPO ? 'Pasa el pedido al servidor («Dónde se edita» en la sala) o instala ffmpeg con zimg en el Mac (brew reinstall ffmpeg) y pulsa «Reintentar».' : 'Avisa a Claude para que instale ffmpeg con zimg y pulsa «Reintentar».');
+    if (!filtrosHDR()) throw new Fallo(`Hay ${pend.length === 1 ? 'un bruto' : pend.length + ' brutos'} en HDR (iPhone) y el ffmpeg de ${EQUIPO ? '«' + NOMBRE_EQ + '»' : 'este equipo'} no sabe pasarlos a color normal (le falta zscale).`, EQUIPO ? 'En el Mac, abre Terminal y escribe «brew install ffmpeg-full» (tarda unos minutos); después pulsa «Reintentar». Si los brutos no son del Mac, también puedes pasar el pedido al servidor («Dónde se edita» en la sala).' : 'Avisa a Claude para que instale ffmpeg con zimg y pulsa «Reintentar».');
     for (const [i, { f, h }] of pend.entries()) {
       const orig = path.join(dir, f), tam = fs.statSync(orig).size, dur = duracionDe(orig);
       const tmp = path.join(dir, '.sdr-' + f), t0 = Date.now();
