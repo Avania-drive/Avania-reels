@@ -108,6 +108,11 @@ function aplicarPareja(par) {
   b.letras.pareja = par.id; b.letras.cuantas = Math.min(3, par.fuentes.length);
   b.letras.fuentes = par.fuentes.map((f, i) => ({ rol: K.ROLES_FUENTE[i], ...f }));
 }
+// Parejas propias (16-dic-2026, Pascual): las que se guardan con «Añadir a parejas recomendadas». Van en los ajustes de Drive
+// (como las tipografías importadas), así se ven desde cualquier ordenador.
+const propias = () => S.ajustes?.parejasPropias || [];
+const parejas = () => [...K.PAREJAS, ...propias().map(p => ({ ...p, propia: true }))];
+const firma = fs => fs.map(f => `${f.familia}|${+f.peso || 400}|${f.cursiva ? 1 : 0}`).join('·');
 const familias = () => [...K.FUENTES.map(f => f.f), ...(S.ajustes?.fuentesImportadas || []).map(f => f.familia)];
 const pesosDe = fam => K.FUENTES.find(f => f.f === fam)?.pesos || [400, 700];
 async function cargarImportadas() {
@@ -124,10 +129,12 @@ export async function vistaLetras(caja) {
       <div class="fila"><b>¿Cuántas?</b><div class="seg">${[1, 2, 3].map(n => `<button type="button" data-n="${n}" class="${L.cuantas === n ? 'on' : ''}">${n}</button>`).join('')}</div>
         <label class="ancho-auto">Texto de ejemplo<input id="lMuestra" value="${esc(muestra)}"></label></div>
       <div class="ed-fuentes" id="lSlots"></div>
+      <div class="fila" id="lGuardarPar"></div>
     </section>
-    <section class="col ed-card"><h2>Parejas recomendadas</h2><div class="ed-parejas">${K.PAREJAS.map(p => `<button type="button" class="pareja ${L.pareja === p.id ? 'on' : ''}" data-p="${p.id}">
+    <section class="col ed-card"><h2>Parejas recomendadas</h2><div class="ed-parejas">${parejas().map(p => `<button type="button" class="pareja ${L.pareja === p.id ? 'on' : ''}" data-p="${p.id}">
       <b>${esc(p.nombre)}</b>${p.fuentes.map(f => `<span style="${css(f)}">${esc(f.familia)}</span>`).join('')}
-      <span class="muted peq">${esc([p.estilos.join(', '), p.nota].filter(Boolean).join(' · '))}</span></button>`).join('')}</div></section>
+      <span class="muted peq">${esc([(p.estilos || []).join(', '), p.propia ? 'Añadida por ti' : '', p.nota].filter(Boolean).join(' · '))}</span>
+      ${p.propia ? `<span class="pareja-quitar" role="button" tabindex="0" data-quitar="${p.id}" title="Quitar de las parejas recomendadas">Quitar</span>` : ''}</button>`).join('')}</div></section>
     <section class="col ed-card"><h2>Importar tipografía</h2><p class="muted">Archivos .ttf u .otf. Se copian a la carpeta de tipografías para que el motor los use.</p>
       <label class="btn ghost">Elegir archivo<input type="file" id="lImp" accept=".ttf,.otf,font/ttf,font/otf" hidden></label>
       ${(S.ajustes?.fuentesImportadas || []).length ? `<p class="peq">Importadas: ${S.ajustes.fuentesImportadas.map(f => esc(f.familia) + (f.licencia === 'con licencia' ? ' (con licencia)' : '')).join(', ')}</p>` : ''}</section>`;
@@ -142,9 +149,30 @@ export async function vistaLetras(caja) {
       <div class="vista-letra" style="${css(f)}">${esc(t)}</div></div>`).join('');
     $$('.slot').forEach(s => {
       const f = L.fuentes[+s.dataset.i];
-      const upd = () => { f.rol = $('.sRol', s).value; f.familia = $('.sFam', s).value; f.peso = +$('.sPeso', s).value; f.cursiva = $('.sCur', s).checked; L.pareja = null; cambio(); slots(); };
+      const upd = () => { f.rol = $('.sRol', s).value; f.familia = $('.sFam', s).value; f.peso = +$('.sPeso', s).value; { const ps = pesosDe(f.familia).map(Number); if (!ps.includes(f.peso)) f.peso = ps.reduce((a, x) => Math.abs(x - f.peso) < Math.abs(a - f.peso) ? x : a, ps[0]); } f.cursiva = $('.sCur', s).checked; L.pareja = null; cambio(); slots(); };
       $$('select,input', s).forEach(c => c.onchange = upd);
     });
+    botonPareja();
+  }
+  // «Añadir a parejas recomendadas»: con dos o más tipografías elegidas que no sean ya una pareja de la lista
+  function botonPareja() {
+    const fs = L.fuentes.slice(0, L.cuantas), ya = parejas().find(p => firma(p.fuentes) === firma(fs));
+    $('#lGuardarPar').innerHTML = L.cuantas < 2 ? '' : ya
+      ? `<span class="muted peq">Esta combinación ya está en las parejas recomendadas («${esc(ya.nombre)}»).</span>`
+      : `<button type="button" class="btn ghost" id="lAddPar">＋ Añadir a parejas recomendadas</button>`;
+    const btn = $('#lAddPar'); if (!btn) return;
+    btn.onclick = async () => {
+      const nombre = (prompt('Nombre de la pareja:', fs.map(f => f.familia).filter((x, i, a) => a.indexOf(x) === i).join(' + ')) || '').trim().slice(0, 60);
+      if (!nombre) return;
+      if (parejas().some(p => p.nombre.toLowerCase() === nombre.toLowerCase())) return aviso(`Ya hay una pareja llamada «${nombre}».`, 'error');
+      const nueva = { id: 'propia-' + uid(), nombre, fuentes: fs.map(f => ({ familia: f.familia, peso: +f.peso || 400, cursiva: !!f.cursiva })), estilos: [], cuando: new Date().toISOString() };
+      btn.disabled = true;
+      try {
+        S.ajustes.parejasPropias = [...propias(), nueva];
+        await guardarAjustes();
+        L.pareja = nueva.id; cambio(); aviso(`Pareja «${nombre}» añadida a las recomendadas.`, 'ok'); vistaLetras(caja);
+      } catch (e) { S.ajustes.parejasPropias = propias().filter(p => p.id !== nueva.id); btn.disabled = false; fallo(e); }
+    };
   }
   $$('[data-n]', caja).forEach(x => x.onclick = () => {
     L.cuantas = +x.dataset.n;
@@ -152,8 +180,22 @@ export async function vistaLetras(caja) {
     cambio(); vistaLetras(caja);
   });
   $('#lMuestra').oninput = e => { localStorage.setItem('editor-muestra', e.target.value); $$('.vista-letra').forEach(v => v.textContent = e.target.value); };
+  $$('[data-quitar]', caja).forEach(x => {
+    const quitar = async ev => {
+      ev.stopPropagation(); ev.preventDefault();
+      const p = propias().find(y => y.id === x.dataset.quitar);
+      if (!p || !confirm(`¿Quitar «${p.nombre}» de las parejas recomendadas? Los pedidos que ya la usan no cambian.`)) return;
+      const antes = propias();
+      try {
+        S.ajustes.parejasPropias = antes.filter(y => y.id !== p.id); await guardarAjustes();
+        if (L.pareja === p.id) { L.pareja = null; cambio(); }
+        aviso(`«${p.nombre}» quitada.`, 'ok'); vistaLetras(caja);
+      } catch (e) { S.ajustes.parejasPropias = antes; fallo(e); }
+    };
+    x.onclick = quitar; x.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') quitar(ev); };
+  });
   $$('[data-p]', caja).forEach(x => x.onclick = () => {
-    const p = K.PAREJAS.find(y => y.id === x.dataset.p);
+    const p = parejas().find(y => y.id === x.dataset.p);
     if (p.id === 'clinical-nueva' && !confirm('La nueva marca de AVANIA Clinical (Space Grotesk + Space Mono) aún está por confirmar. ¿Usarla en este pedido?')) return;
     aplicarPareja(p); cambio(); vistaLetras(caja);
   });

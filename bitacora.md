@@ -551,3 +551,12 @@
 - Después, el MacBook dijo que un bruto «no se puede leer» y era falso: al instalar `ffmpeg-full`, Homebrew deja roto el `ffmpeg` normal
   (librerías actualizadas). Ahora, en los Mac, si existe `ffmpeg-full` su carpeta va delante en el PATH para todo (motor y Claude), y si ffprobe
   falla, el motor mira si ffprobe arranca: si no, lo dice (con el error real) en vez de culpar al bruto. El aviso del bruto lleva el detalle.
+
+## 16-dic-2026 · Tipografías: «Añadir a parejas recomendadas»
+
+- Pedido de Pascual. En Librerías › Tipografías, con 2 o 3 letras elegidas que no sean ya una pareja de la lista, sale el botón
+  «＋ Añadir a parejas recomendadas» (pide un nombre). Si ya existe, dice cuál. Las parejas propias van en `ajustes.json` de Drive
+  (`parejasPropias`, como las tipografías importadas), salen al final con «Añadida por ti» y un «Quitar». Código: `botonPareja()`,
+  `parejas()` en `app/editor/js/librerias.js`. Sirve también en «Cambiar estilo».
+- Arreglo de paso: al cambiar de familia, el peso se ajusta al más cercano que tenga la nueva (antes podía quedar uno que no existía).
+- Probado en Chromium (1360, 390 y oscuro) con el Drive de mentira: 16 comprobaciones.
