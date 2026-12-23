@@ -5,7 +5,7 @@
 //  - Usuarios dados de alta en la página «Usuarios»: /datos/usuarios.json (solo root). Contraseña con scrypt; nunca en claro.
 //    Se les da un enlace de un solo uso (7 días) para crear su contraseña. Sus sesiones llevan «u» y la versión de su contraseña:
 //    al desactivarlos, borrarlos o cambiar la contraseña, la sesión deja de valer en la siguiente petición.
-// nginx pregunta en cada página: /acceso/comprobar?app=editor|revisor|admin → 204 (sí), 401 (sin sesión) o 403 (sin permiso).
+// nginx pregunta en cada página y función: /acceso/comprobar?app=editor|revisor|admin|alguna → 204 (sí), 401 (sin sesión) o 403 (sin permiso).
 // Sin dependencias. Corre en el contenedor avania-reels-acceso.
 import http from 'node:http';
 import crypto from 'node:crypto';
@@ -135,7 +135,8 @@ http.createServer(async (req, res) => {
   if (ruta === '/acceso/comprobar') {
     if (!yo) { res.writeHead(401); return res.end(); }
     const app = url.searchParams.get('app');
-    const vale = !app || (app === 'admin' ? yo.admin : yo.apps[app] === true);
+    // app=alguna: funciones comunes a las dos apps (las del Editor que usa también el Revisor)
+    const vale = !app || (app === 'admin' ? yo.admin : app === 'alguna' ? (yo.apps.editor || yo.apps.revisor) : yo.apps[app] === true);
     res.writeHead(vale ? 204 : 403, vale ? { 'X-Usuario': yo.email } : {});
     return res.end();
   }

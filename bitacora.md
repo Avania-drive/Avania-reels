@@ -568,7 +568,7 @@
 - nginx comprueba el permiso de cada app en sus páginas; sin permiso, la entrada manda a la que sí tiene. La barra solo enseña las apps activadas.
 - La entrada de siempre (fichero de claves) queda como propietario, con todo y sin poder quitárselo. Usuarios en `/var/lib/avania-reels/usuarios.json` (solo root, contraseñas con scrypt).
 - Probado en una copia local (Chromium, 1360 y 390): 25 comprobaciones bien (enlaces falsos y usados, apps quitadas, desactivar, borrar, otro origen).
-- Límite: las API del Editor siguen abiertas a cualquier usuario con sesión (las usa también el Revisor).
+- Límite (resuelto el mismo día, ver más abajo): las API del Editor seguían abiertas a cualquier usuario con sesión.
 
 ## 23-dic-2026 — Revisiones por usuario, de 10 en 10 y borrado por selección
 - Pascual: las revisiones de todos los usuarios se mezclaban. Ahora cada uno ve solo las suyas, en el servidor (`003_revisiones_por_usuario.sql`, aplicado el 23-dic: las existentes pasan a quien las guardó; 5 de Pascual y 1 de marketing) y en el navegador (copias con `dueno`).
@@ -580,3 +580,7 @@
 - Pascual: en el Archivo, poder borrar de uno en uno o todos. Eligió «eliminar del todo» (como «Eliminar pedido» de la sala: Drive para siempre, servidor, revisiones y carpeta del motor).
 - Botón «Eliminar» en cada pedido archivado y «Eliminar los N» arriba (respeta la búsqueda y el cliente elegido). Inventario, lista y casilla de confirmación antes de borrar.
 - Probado con el Drive de mentira (13 comprobaciones: uno, todos, cancelar no borra, el pedido activo no se toca).
+
+## 23-dic-2026 — Funciones del Editor cerradas por usuario
+- Pascual: cerrar también las funciones internas del Editor. Las que usa el Revisor (ajustes, revisiones, correcciones, aprobar, seguimiento, abrir el vídeo de Drive) piden Editor o Revisor; todas las demás (pedidos, motor, Google Drive, equipos, cancelar, eliminar…) solo el Editor. Sin ninguna app: nada.
+- Probado en la copia de prueba con usuarios solo Revisor, solo Editor y sin apps.

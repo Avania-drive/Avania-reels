@@ -217,7 +217,10 @@ vídeo y la web enseña la «sala de edición» (10 puestos; el 10, «Actualizar
   scrypt, el enlace guardado como sha256). El servicio de acceso mira los permisos en **cada petición**: nginx pregunta
   `/acceso/comprobar?app=editor|revisor|admin` (`/_sesion_editor`, `/_sesion_revisor`, `/_sesion_admin`) en `/editor/`, en
   `/` + `/index.html` y en `/usuarios`; 403 → `/entrar?sin-acceso`, que manda a la app que sí tiene o explica que no tiene
-  ninguna. Las API (`/editor/api/`) y los archivos comunes siguen pidiendo solo sesión (las usan las dos apps).
+  ninguna. Las API (23-dic, cerradas por app): las que usa también el Revisor (`ajustes`, `aprobar`, `correcciones`,
+  `revisiones`, `seguimiento`, `video-version`, `video`, `medio`: regex en `nginx.conf`) piden cualquiera de las dos apps
+  (`/_sesion_alguna`, `app=alguna`); el resto de `/editor/api/` solo con el Editor. **Una ruta nueva del Editor que use el
+  Revisor hay que añadirla a esa regex.** Los archivos comunes (`/js`, `/css`) piden solo sesión.
   `app/js/apps.js` quita de la barra la app que no tiene y pone «Usuarios» encima de «Salir» a los administradores.
   El **propietario** es quien entra con el htpasswd: sesión sin `u`, todo activado, no se puede quitar desde la web.
 - Usuario y contraseña del propietario: `/etc/avania-reels/htpasswd` (fuera de git). Los pone Pascual con
