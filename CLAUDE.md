@@ -80,6 +80,10 @@ vídeo y la web enseña la «sala de edición» (10 puestos; el 10, «Actualizar
   «▶ Ver» (usa `tiempoPrevia`, si no `tiempo`).
 - **Tablero y archivo** (7-dic): `vistaPedidos()` en `pedidos.js`: columnas por `columnaDe(estado)` (Enviados, En edición,
   Te toca, Terminados); archivar = `archivado` + `final` en `pedidos.json` (solo lo escribe la web); los archivados no se leen.
+- **Eliminar desde el Archivo** (23-dic, Pascual): en cada pedido archivado «Eliminar» y arriba «Eliminar los N» (los que se ven
+  con la búsqueda o el cliente elegido). `eliminarVarios()` en `vistaPedidos()`: inventario de cada uno, una confirmación con
+  casilla y lista, y borra uno tras otro con `inventarioDe(p)`/`eliminarDe(p, inv)` (las mismas de «Eliminar pedido» de la sala,
+  ahora a nivel de módulo). Borra para siempre en Drive, como la sala.
 - **Lotes y «Procesar»** (7-dic): «Cómo se envía» en el pedido nuevo (`pintarEnvio()`, `b.lote`, `b.procesar`); `enviarYa()`
   crea un pedido por bruto con `crearPedido()`. «Procesar: No» = `estado.json` «En espera» sin aviso; el interruptor del
   tablero y «Procesar ahora» de la sala usan `procesarPedido()` (`pedidos.js`); apagar = `/editor/api/retirar`. El motor

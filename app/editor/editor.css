@@ -585,3 +585,8 @@ html.ed-sencillo .icono3d *, html.ed-sencillo .mIC2 > span { animation: none !im
 .looks-ahora { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; margin-bottom: 6px; }
 .looks-tit { font-size: 16px; margin: 18px 0 8px; }
 #lkLut, #lkPeli { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+
+/* Archivo (23-dic): «Sacar del archivo» y «Eliminar» en cada pedido; «Eliminar los N» junto a Abrir/Cerrar todos */
+.ped-arch-acc { display: flex; flex-wrap: wrap; gap: 6px; justify-self: start; }
+#arElimTodos { margin-left: 10px; }
+#dlgForm .elim-lista { max-height: 40vh; overflow: auto; }

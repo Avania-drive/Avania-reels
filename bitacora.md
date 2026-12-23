@@ -575,3 +575,8 @@
 - Dos personas pueden revisar el mismo vídeo sin pisarse.
 - «Revisiones guardadas»: 10 por página con flechas, casillas, elegir página o todas y «Borrar seleccionadas».
 - Probado en copia local con base de prueba (17 comprobaciones bien).
+
+## 23-dic-2026 — Eliminar pedidos desde el Archivo
+- Pascual: en el Archivo, poder borrar de uno en uno o todos. Eligió «eliminar del todo» (como «Eliminar pedido» de la sala: Drive para siempre, servidor, revisiones y carpeta del motor).
+- Botón «Eliminar» en cada pedido archivado y «Eliminar los N» arriba (respeta la búsqueda y el cliente elegido). Inventario, lista y casilla de confirmación antes de borrar.
+- Probado con el Drive de mentira (13 comprobaciones: uno, todos, cancelar no borra, el pedido activo no se toca).
