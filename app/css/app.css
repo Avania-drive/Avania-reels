@@ -81,6 +81,7 @@ kbd { font: 600 11px/1 ui-monospace, Menlo, monospace; padding: 3px 5px; border-
   html.side-min .side-toggle { position: static; margin: 0 auto 10px; }
   html.side-min .side-toggle svg { transform: rotate(180deg); }
   html.side-min #sidebar .side-brand { display: none; }
+  html.side-min #menuUsuarios { font-size: 0; justify-content: center; gap: 0; padding-left: 0; padding-right: 0; }
   html.side-min #menu button { font-size: 0 !important; justify-content: center; gap: 0; padding-left: 0 !important; padding-right: 0 !important; }
   html.side-min #menu button svg:first-child { width: 22px; height: 22px; }
   html.side-min #menu .chev, html.side-min #menu .acct-txt, html.side-min #menu .acct-switch .upd, html.side-min #menu .side-list { display: none !important; }
@@ -437,3 +438,9 @@ html.side-min .apps a { font-size: 10px; padding: 4px 0; }
 @media (max-width: 640px) { .adj-lista li { grid-template-columns: auto 1fr auto; } .adj-t { display: none; } }
 /* Móvil (8-dic): con «✓ Aprobar» no caben título y botones en una línea; el título va arriba entero */
 @media (max-width: 640px) { .card-head .ficha { flex-basis: 100%; } .card-head #bAprobar { margin-left: auto; } }
+
+/* Usuarios (23-dic): enlace abajo del menú para administradores, con el aspecto de los botones del menú; barra con una sola app */
+#menuUsuarios { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 28px; padding: 4px 8px; border-radius: 8px; color: var(--muted); font-size: 13px; font-weight: 500; line-height: 1.3; text-decoration: none; white-space: nowrap; overflow: hidden; }
+#menuUsuarios:hover { background: var(--menu-hover); color: var(--ink); }
+#menuUsuarios > svg { flex: none; width: 22px; height: 22px; padding: 4px; border-radius: 7px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); }
+.apps.una { grid-template-columns: 1fr; }

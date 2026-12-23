@@ -560,3 +560,12 @@
   `parejas()` en `app/editor/js/librerias.js`. Sirve también en «Cambiar estilo».
 - Arreglo de paso: al cambiar de familia, el peso se ajusta al más cercano que tenga la nueva (antes podía quedar uno que no existía).
 - Probado en Chromium (1360, 390 y oscuro) con el Drive de mentira: 16 comprobaciones.
+
+## 23-dic-2026 — Usuarios y permisos por app
+- Pedido de Pascual: administración de usuarios con interruptores para usar el Editor o el Revisor, y alta de marketing@avania.es.
+- Página **Usuarios** (`/usuarios`, en el menú encima de «Salir», solo administradores): alta con Editor / Revisor / Administrador,
+  enlace de un solo uso (7 días) para crear la contraseña, nueva contraseña, desactivar y borrar. Los cambios valen al momento.
+- nginx comprueba el permiso de cada app en sus páginas; sin permiso, la entrada manda a la que sí tiene. La barra solo enseña las apps activadas.
+- La entrada de siempre (fichero de claves) queda como propietario, con todo y sin poder quitárselo. Usuarios en `/var/lib/avania-reels/usuarios.json` (solo root, contraseñas con scrypt).
+- Probado en una copia local (Chromium, 1360 y 390): 25 comprobaciones bien (enlaces falsos y usados, apps quitadas, desactivar, borrar, otro origen).
+- Límite: las API del Editor siguen abiertas a cualquier usuario con sesión (las usa también el Revisor).

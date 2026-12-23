@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Usuarios · Avania Reels</title>
+<link rel="icon" href="/brand/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+<script src="/js/tema.js"></script>
+<link rel="stylesheet" href="/css/avania-ui.css">
+<link rel="stylesheet" href="/css/tema.css">
+<link rel="stylesheet" href="/css/usuarios.css">
+</head>
+<body>
+<header class="us-top">
+  <span class="brand" title="Avania Reels"><img class="logo-light" src="/brand/avania-light.png" alt="avania"><img class="logo-dark" src="/brand/avania-dark.png" alt="avania"><b>REELS</b></span>
+  <nav class="us-nav" aria-label="Aplicaciones"><a href="/editor/" id="irEditor">Editor</a><a href="/" id="irRevisor">Revisor</a><a href="/usuarios" class="on" aria-current="page">Usuarios</a></nav>
+  <button type="button" class="btn ghost" id="salir">Salir</button>
+</header>
+<main class="us-main">
+  <div class="us-cab">
+    <h1>Usuarios</h1>
+    <p class="muted">Quién puede entrar en Avania Reels y qué app puede usar cada uno. Los cambios valen al momento: si le quitas una app, deja de verla en cuanto cambie de página.</p>
+  </div>
+
+  <section class="card us-alta">
+    <h2>Dar de alta</h2>
+    <form id="alta">
+      <label>Email<input name="email" type="email" required placeholder="nombre@empresa.es" autocomplete="off"></label>
+      <label>Nombre<input name="nombre" placeholder="Opcional" autocomplete="off"></label>
+      <div class="us-sw">
+        <label class="av-switch"><input type="checkbox" name="editor" checked><i></i>Editor</label>
+        <label class="av-switch"><input type="checkbox" name="revisor" checked><i></i>Revisor</label>
+        <label class="av-switch" title="Puede entrar aquí y gestionar usuarios"><input type="checkbox" name="admin"><i></i>Administrador</label>
+      </div>
+      <button class="btn" type="submit">Dar de alta</button>
+    </form>
+    <div class="err" id="altaErr"></div>
+  </section>
+
+  <div class="us-enlace card" id="enlace" hidden>
+    <p><b id="enlaceQuien"></b>: envíale este enlace para que cree su contraseña. Vale 7 días y una sola vez.</p>
+    <div class="us-copiar"><input id="enlaceUrl" readonly><button class="btn" type="button" id="copiar">Copiar</button></div>
+  </div>
+
+  <section class="card">
+    <h2>Con acceso</h2>
+    <div id="lista" class="us-lista"><p class="muted">Cargando…</p></div>
+  </section>
+</main>
+<script type="module" src="/js/usuarios.js"></script>
+</body>
+</html>

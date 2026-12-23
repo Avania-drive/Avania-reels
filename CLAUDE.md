@@ -200,7 +200,17 @@ vídeo y la web enseña la «sala de edición» (10 puestos; el 10, «Actualizar
   `avania-reels-acceso`, Node sin dependencias) que comprueba la clave preguntando al nginx interno (:8081, `auth_basic`
   contra el htpasswd) y da una cookie firmada de 30 días. nginx protege todo con `auth_request`; públicos solo `/entrar`
   y lo que necesita para pintarse. Freno: 8 fallos en 15 min por IP. Clave de firma en `/var/lib/avania-reels/sesion.key`.
-- Usuario y contraseña: `/etc/avania-reels/htpasswd` (fuera de git). Los pone Pascual con
+- **Usuarios y permisos por app** (23-dic, pedido de Pascual): página `/usuarios` (`app/usuarios.html`, `app/js/usuarios.js`,
+  `app/css/usuarios.css`), solo administradores. Alta con email, nombre e interruptores Editor / Revisor / Administrador;
+  da un **enlace de un solo uso (7 días)** `/clave?t=…` (`app/clave.html`, `app/js/clave.js`) para que cree su contraseña
+  (mínimo 10). También «Nueva contraseña», Desactivar y Borrar. Datos en `/var/lib/avania-reels/usuarios.json` (solo root;
+  scrypt, el enlace guardado como sha256). El servicio de acceso mira los permisos en **cada petición**: nginx pregunta
+  `/acceso/comprobar?app=editor|revisor|admin` (`/_sesion_editor`, `/_sesion_revisor`, `/_sesion_admin`) en `/editor/`, en
+  `/` + `/index.html` y en `/usuarios`; 403 → `/entrar?sin-acceso`, que manda a la app que sí tiene o explica que no tiene
+  ninguna. Las API (`/editor/api/`) y los archivos comunes siguen pidiendo solo sesión (las usan las dos apps).
+  `app/js/apps.js` quita de la barra la app que no tiene y pone «Usuarios» encima de «Salir» a los administradores.
+  El **propietario** es quien entra con el htpasswd: sesión sin `u`, todo activado, no se puede quitar desde la web.
+- Usuario y contraseña del propietario: `/etc/avania-reels/htpasswd` (fuera de git). Los pone Pascual con
   `sh /var/www/avania-reels/deploy/cambiar-clave.sh`. Usuario: correo, como en Avania Setex
   (`pascual.vila@avania.es`). **No leer ni pedir la contraseña.**
 
