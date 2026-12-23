@@ -68,4 +68,13 @@ export async function borrar(id) {
   try { await fetch(`${API}/${encodeURIComponent(id)}`, { method: 'DELETE' }); } catch { }
 }
 
+/** Borra varias del servidor de una vez (23-dic). Devuelve cuántas ha borrado. */
+export async function borrarVarias(ids) {
+  for (const id of ids) pendientes.delete(id);
+  const r = await fetch(`${API}/borrar`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.ok) throw new Error(j.error || 'No he podido borrarlas en el servidor. Prueba otra vez.');
+  return j.borradas;
+}
+
 window.addEventListener('online', () => vaciar());

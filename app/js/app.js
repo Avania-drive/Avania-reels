@@ -97,12 +97,21 @@ function estadoMenu() {
   $('#menuAv').textContent = ((hay ? S.rec.cliente || S.rec.nombre : 'R') || 'R').trim().charAt(0).toUpperCase();
   $('#menuAcct').classList.toggle('single', !hay);
 }
+// Quién usa el Revisor (23-dic): cada usuario ve y sube solo sus revisiones. En este navegador cada copia lleva `dueno`;
+// las de antes, sin dueño, son del propietario (Pascual era el único usuario).
+let yoP = null;
+function yo() {
+  yoP ??= fetch('/acceso/yo', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json()).then(j => (j.ok ? j : {})).catch(() => ({}));
+  return yoP;
+}
 async function quienSoy() {
-  try {
-    const r = await fetch('/acceso/yo', { credentials: 'same-origin', cache: 'no-store' });
-    const j = await r.json();
-    if (j.ok && j.email) $('#menuUser').textContent = j.email;
-  } catch { }
+  const j = await yo();
+  if (j.email) $('#menuUser').textContent = j.email;
+}
+const esMia = (r, j) => (r?.dueno ? r.dueno === j.email : !!j.propietario);
+async function misLocales() {
+  const j = await yo();
+  return (await db.all('videos')).filter(r => esMia(r, j));
 }
 function verInicio(si) {
   if (si && !v.paused) v.pause();
@@ -197,6 +206,7 @@ function guardar() {
 function guardarYa() {
   clearTimeout(tGuardar); tGuardar = null;
   if (!S.rec) return Promise.resolve();
+  if (!S.rec.dueno && yoP) yoP.then(j => { if (j.email && S.rec && !S.rec.dueno) S.rec.dueno = j.email; });
   const rec = structuredClone(S.rec);
   nube.subir(rec);   // también al servidor (solo marcas y textos)
   return db.put('videos', rec).catch(e => aviso('No se ha podido guardar: ' + e.message, 'error'));
@@ -225,7 +235,7 @@ async function subirLocales() {
   // así no queda copia y no se vuelven a subir. Si aquí hay cambios posteriores al borrado, se respetan.
   let fuera = new Map(), quitadas = 0; try { fuera = await nube.borradas(); } catch { }
   try {
-    for (const r of await db.all('videos')) {
+    for (const r of await misLocales()) {
       if (!r?.id || !Array.isArray(r.anotaciones)) continue;
       if (fuera.has(r.id) && (+r.actualizado || 0) <= fuera.get(r.id)) { await quitarLocal(r); quitadas++; continue; }
       nube.subir(r);
@@ -275,13 +285,15 @@ async function abrirArchivo(file, handle) {
   const id = await huella(file);
   S.file = file;
   if (handle) db.put('accesos', { id, handle }).catch(() => { });
+  const quien = await yo();
   let rec = await db.get('videos', id);
+  if (rec && !esMia(rec, quien)) rec = null;   // es de otro usuario de este navegador: se empieza la propia
   // ¿Está en el servidor una versión más reciente (hecha en otro ordenador)?
   const enNube = await nube.leer(id);
   // Borrada en otro ordenador o al eliminar su pedido: la copia de este navegador también se va (si no tiene cambios posteriores)
   if (rec && enNube?.borrado && (rec.actualizado || 0) <= (enNube.borradoEn || 0)) { await quitarLocal(rec); rec = null; }
   if (enNube?.revision && (!rec || (enNube.revision.actualizado || 0) > (rec.actualizado || 0))) {
-    rec = enNube.revision;
+    rec = { ...enNube.revision, dueno: quien.email || enNube.revision.dueno };
     await db.put('videos', structuredClone(rec)).catch(() => { });
   }
   const nuevo = !rec;
@@ -289,6 +301,7 @@ async function abrirArchivo(file, handle) {
     rec.archivo = { nombre: file.name, tamano: file.size };
     rec.duracion = v.duration;
   } else rec = nuevoRec(id, file);
+  if (quien.email) rec.dueno = quien.email;
   if (S.preset?.pedido) rec.pedido = S.preset.pedido;
   if (S.preset?.drive) rec.drive = S.preset.drive;   // para reabrirla desde «Revisiones guardadas» (6-dic)
   S.rec = rec; S.filtro = ''; S.onda = null; S.fps = rec.fps || 30;
@@ -369,24 +382,59 @@ function entrarRevision() {
 
 // ---------------------------------------------------------------- recientes
 let enServidor = new Map();   // id → resumen de las revisiones del servidor
+// Revisiones guardadas (23-dic): de 10 en 10 con flechas, casillas para elegir y «Borrar seleccionadas».
+const POR_PAGINA = 10;
+const R = { pagina: 0, elegidas: new Set(), lista: [] };
 async function pintarRecientes() {
   const pintar = locales => {
     const todas = new Map();
     for (const r of enServidor.values()) todas.set(r.id, { id: r.id, nombre: r.nombre, cliente: r.cliente, version: r.version, n: r.correcciones, actualizado: r.actualizado, otro: true, salidaId: r.salidaId, archivo: r.archivo });
     for (const r of locales) { const s = todas.get(r.id); if (!s || (r.actualizado || 0) >= (s.actualizado || 0)) todas.set(r.id, { id: r.id, nombre: r.nombre, cliente: r.cliente, version: r.version, n: r.anotaciones.length, actualizado: r.actualizado, otro: false, salidaId: r.pedido?.salidaId || r.drive?.salidaId || null, archivo: r.archivo?.nombre || '' }); }
-    const recs = [...todas.values()].sort((a, b) => (b.actualizado || 0) - (a.actualizado || 0)).slice(0, 12);
+    R.lista = [...todas.values()].sort((a, b) => (b.actualizado || 0) - (a.actualizado || 0));
+    for (const id of [...R.elegidas]) if (!todas.has(id)) R.elegidas.delete(id);
+    const paginas = Math.max(1, Math.ceil(R.lista.length / POR_PAGINA));
+    R.pagina = Math.min(R.pagina, paginas - 1);
+    const recs = R.lista.slice(R.pagina * POR_PAGINA, (R.pagina + 1) * POR_PAGINA);
     const el = $('#recientes');
     if (!recs.length) { el.innerHTML = ''; return; }
-    el.innerHTML = '<h3>Revisiones guardadas</h3>' + recs.map(r => `
-    <div class="reciente${r.otro ? ' otro' : ''}" data-id="${esc(r.id)}">
+    const nSel = R.elegidas.size, todasPag = recs.every(r => R.elegidas.has(r.id));
+    el.innerHTML = '<h3>Revisiones guardadas</h3>'
+      + `<div class="rec-barra"><label class="rec-todas"><input type="checkbox" data-todas ${todasPag ? 'checked' : ''}> Elegir las de esta página</label>
+        ${R.lista.length > recs.length ? `<button type="button" class="btn ghost" data-sel-todas>Elegir todas (${R.lista.length})</button>` : ''}
+        ${nSel ? `<button type="button" class="btn danger" data-borrar-sel>Borrar ${nSel === 1 ? 'la seleccionada' : `las ${nSel} seleccionadas`}</button><button type="button" class="btn ghost" data-ninguna>Quitar selección</button>` : ''}</div>`
+      + recs.map(r => `
+    <div class="reciente${r.otro ? ' otro' : ''}${R.elegidas.has(r.id) ? ' elegida' : ''}" data-id="${esc(r.id)}">
+      <input type="checkbox" class="r-sel" data-sel="${esc(r.id)}" ${R.elegidas.has(r.id) ? 'checked' : ''} aria-label="Elegir «${esc(r.nombre)}»">
       <div class="r-tit"><b>${esc(r.nombre)}</b><span>${esc(r.cliente)} · ${esc(r.version)} · ${r.n} correcciones · ${new Date(r.actualizado).toLocaleDateString('es-ES')}</span>
         <small class="r-donde">${r.salidaId ? `Vídeo en Google Drive (pedido «${esc(r.nombre)}», carpeta finales) · <a href="https://drive.google.com/drive/folders/${encodeURIComponent(r.salidaId)}" target="_blank" rel="noopener" data-fuera="1">Abrir la carpeta en Drive</a>` : `Vídeo en el ordenador${r.archivo ? `: «${esc(r.archivo)}»` : ''}`}</small></div>
       <button class="r-del" data-del="${esc(r.id)}" title="Borrar esta revisión">✕</button>
-    </div>`).join('');
+    </div>`).join('')
+      + (paginas > 1 ? `<div class="rec-pags"><button type="button" class="btn ghost" data-pag="-1" ${R.pagina ? '' : 'disabled'} aria-label="10 anteriores">‹</button>
+        <span>${R.pagina * POR_PAGINA + 1}–${R.pagina * POR_PAGINA + recs.length} de ${R.lista.length}</span>
+        <button type="button" class="btn ghost" data-pag="1" ${R.pagina < paginas - 1 ? '' : 'disabled'} aria-label="10 siguientes">›</button></div>` : '');
   };
-  const locales = await db.all('videos');
-  pintar(locales);
-  try { enServidor = new Map((await nube.lista()).map(r => [r.id, r])); pintar(await db.all('videos')); } catch { }
+  pintar(await misLocales());
+  try { enServidor = new Map((await nube.lista()).map(r => [r.id, r])); pintar(await misLocales()); } catch { }
+}
+
+async function borrarElegidas() {
+  const ids = [...R.elegidas];
+  if (!ids.length) return;
+  const n = ids.length;
+  if (!confirm(`¿Borrar ${n === 1 ? 'esta revisión' : `estas ${n} revisiones`}? Se pierden sus correcciones, también en el servidor y en tus demás ordenadores. Los vídeos no se tocan.`)) return;
+  try { await nube.borrarVarias(ids); } catch (e) { aviso(e.message, 'error'); return; }
+  for (const id of ids) {
+    enServidor.delete(id);
+    const r = await db.get('videos', id);
+    if (r) await quitarLocal(r);
+    if (S.rec && S.rec.id === id) cerrarRevisionBorrada();
+  }
+  R.elegidas.clear();
+  aviso(n === 1 ? 'Revisión borrada' : `${n} revisiones borradas`, 'ok');
+  pintarRecientes();
+}
+function cerrarRevisionBorrada() {
+  S.rec = null; v.pause(); v.removeAttribute('src'); v.load(); app.classList.add('vacio'); app.classList.remove('ver-inicio'); document.title = 'Avania Reels · Revisor'; estadoMenu();
 }
 
 async function abrirReciente(id) {
@@ -435,7 +483,8 @@ async function borrarReciente(id) {
   await nube.borrar(id); enServidor.delete(id);
   for (const a of r.anotaciones) await db.del('capturas', a.id);
   await db.del('videos', id); await db.del('ondas', id); await db.del('accesos', id);
-  if (S.rec && S.rec.id === id) { S.rec = null; v.pause(); v.removeAttribute('src'); v.load(); app.classList.add('vacio'); app.classList.remove('ver-inicio'); document.title = 'Avania Reels · Revisor'; estadoMenu(); }
+  if (S.rec && S.rec.id === id) cerrarRevisionBorrada();
+  R.elegidas.delete(id);
   pintarRecientes();
 }
 
@@ -1221,6 +1270,17 @@ function enlazar() {
   $('#recientes').addEventListener('click', e => {
     const del = e.target.closest('[data-del]');
     if (del) { e.stopPropagation(); borrarReciente(del.dataset.del); return; }
+    const sel = e.target.closest('[data-sel]');
+    if (sel) { e.stopPropagation(); sel.checked ? R.elegidas.add(sel.dataset.sel) : R.elegidas.delete(sel.dataset.sel); pintarRecientes(); return; }
+    const tp = e.target.closest('[data-todas]');
+    if (tp) { const pag = R.lista.slice(R.pagina * POR_PAGINA, (R.pagina + 1) * POR_PAGINA); for (const x of pag) tp.checked ? R.elegidas.add(x.id) : R.elegidas.delete(x.id); pintarRecientes(); return; }
+    if (e.target.closest('.rec-todas')) return;
+    if (e.target.closest('[data-sel-todas]')) { for (const x of R.lista) R.elegidas.add(x.id); pintarRecientes(); return; }
+    if (e.target.closest('[data-ninguna]')) { R.elegidas.clear(); pintarRecientes(); return; }
+    if (e.target.closest('[data-borrar-sel]')) { borrarElegidas(); return; }
+    const pg = e.target.closest('[data-pag]');
+    if (pg) { R.pagina = Math.max(0, R.pagina + Number(pg.dataset.pag)); pintarRecientes(); return; }
+    if (e.target.closest('.rec-barra, .rec-pags')) return;
     if (e.target.closest('[data-fuera]')) return;   // enlace a la carpeta de Drive: se abre en otra pestaña
     const r = e.target.closest('.reciente'); if (r) abrirReciente(r.dataset.id);
   });

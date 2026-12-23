@@ -569,3 +569,9 @@
 - La entrada de siempre (fichero de claves) queda como propietario, con todo y sin poder quitárselo. Usuarios en `/var/lib/avania-reels/usuarios.json` (solo root, contraseñas con scrypt).
 - Probado en una copia local (Chromium, 1360 y 390): 25 comprobaciones bien (enlaces falsos y usados, apps quitadas, desactivar, borrar, otro origen).
 - Límite: las API del Editor siguen abiertas a cualquier usuario con sesión (las usa también el Revisor).
+
+## 23-dic-2026 — Revisiones por usuario, de 10 en 10 y borrado por selección
+- Pascual: las revisiones de todos los usuarios se mezclaban. Ahora cada uno ve solo las suyas, en el servidor (`003_revisiones_por_usuario.sql`, aplicado el 23-dic: las existentes pasan a quien las guardó; 5 de Pascual y 1 de marketing) y en el navegador (copias con `dueno`).
+- Dos personas pueden revisar el mismo vídeo sin pisarse.
+- «Revisiones guardadas»: 10 por página con flechas, casillas, elegir página o todas y «Borrar seleccionadas».
+- Probado en copia local con base de prueba (17 comprobaciones bien).

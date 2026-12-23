@@ -451,7 +451,7 @@ http.createServer(async (req, res) => {
       const enColas = [];
       for (const dir of dirs) { let l = []; try { l = fs.readdirSync(dir).filter(x => x.endsWith('.json')); } catch { } for (const f of l) if (esDe(leer(path.join(dir, f), null))) enColas.push(path.join(dir, f)); }
       let sql = null; try { sql = await base(); } catch { }
-      const revs = sql && salidaId ? await sql`select id from revisiones where not borrado and datos->'pedido'->>'salidaId' = ${salidaId}` : [];
+      const revs = sql && salidaId ? await sql`select propietario, id from revisiones where not borrado and datos->'pedido'->>'salidaId' = ${salidaId}` : [];
       const eqs = listaEquipos();
       if (req.method === 'GET') return json(res, 200, { ok: true, cancelado, revisiones: revs.length, avisos: enColas.length, sinBase: !sql,
         equipos: Object.entries(eqs).map(([id, e]) => ({ id, nombre: e.nombre, conectado: !!vivos.get(id)?.res })) });
@@ -459,7 +459,7 @@ http.createServer(async (req, res) => {
       if (!cancelado) return json(res, 409, { ok: false, error: 'Solo se pueden eliminar pedidos cancelados. Cancélalo primero.' });
       for (const f of enColas) fs.rmSync(f, { force: true });
       // Revisiones del Revisor: se vacían y quedan marcadas como borradas (así ningún navegador las vuelve a subir y cada uno borra su copia)
-      if (revs.length) await sql`update revisiones set datos = '{}'::jsonb, borrado = true, actualizado = ${Date.now()}, cambiado = now(), usuario = ${usuario || null} where id in ${sql(revs.map(r => r.id))}`;
+      if (revs.length) await sql`update revisiones set datos = '{}'::jsonb, borrado = true, actualizado = ${Date.now()}, cambiado = now(), usuario = ${usuario || null} where not borrado and datos->'pedido'->>'salidaId' = ${salidaId}`;
       const d = leer(F_DESTINOS, {}); delete d[pedido]; if (salidaId) delete d['s:' + salidaId]; escribir(F_DESTINOS, d);
       { const c2 = leer(F_CANCELADOS, {}); delete c2[pedido]; if (salidaId) delete c2['s:' + salidaId]; escribir(F_CANCELADOS, c2); }
       for (const f of [F_ULTIMOS, path.join(DIR, 'motor-ultimo.json'), path.join(DIR, 'motor-ultimo-mac.json')]) {
@@ -618,15 +618,27 @@ http.createServer(async (req, res) => {
       const motor = encolar({ tipo: 'correcciones', pedido: String(d.pedido || '').slice(0, 140), carpetaSalida: salidaId, usuario, cuando: new Date().toISOString() });
       return json(res, 200, { ok: true, motor, aviso: motor ? ultimoAviso : null, cancelado: !motor });
     }
+    // Revisiones del Revisor: cada usuario las suyas (23-dic, columna propietario = el email de la sesión; deploy/sql/003).
+    if (p.startsWith('/revisiones') && !usuario) return json(res, 401, { ok: false, error: 'Sin usuario.' });
     if (p === '/revisiones' && req.method === 'GET' && url.searchParams.has('borradas')) {
       const sql = await base();
-      const filas = await sql`select id, actualizado from revisiones where borrado order by cambiado desc limit 2000`;
+      const filas = await sql`select id, actualizado from revisiones where borrado and propietario = ${usuario} order by cambiado desc limit 2000`;
       return json(res, 200, { ok: true, borradas: filas.map(r => [r.id, Number(r.actualizado)]) });
     }
     if (p === '/revisiones' && req.method === 'GET') {
       const sql = await base();
-      const filas = await sql`select id, datos, actualizado, borrado from revisiones where not borrado order by actualizado desc limit 200`;
+      const filas = await sql`select id, datos, actualizado, borrado from revisiones where not borrado and propietario = ${usuario} order by actualizado desc limit 2000`;
       return json(res, 200, { ok: true, revisiones: filas.map(resumenRev) });
+    }
+    // Borrar varias a la vez (23-dic: «Borrar seleccionadas» / todas las terminadas)
+    if (p === '/revisiones/borrar' && req.method === 'POST') {
+      const d = await cuerpo(req, 200_000);
+      const ids = (Array.isArray(d.ids) ? d.ids : []).map(String).filter(x => ID_REV.test(x)).slice(0, 2000);
+      if (!ids.length) return json(res, 400, { ok: false, error: 'No hay revisiones que borrar.' });
+      const sql = await base();
+      const filas = await sql`update revisiones set datos = '{}'::jsonb, borrado = true, actualizado = ${Date.now()}, cambiado = now(), usuario = ${usuario}
+        where propietario = ${usuario} and id in ${sql(ids)} returning id`;
+      return json(res, 200, { ok: true, borradas: filas.length });
     }
     const mr = p.match(/^\/revisiones\/([^/]+)$/);
     if (mr) {
@@ -634,7 +646,7 @@ http.createServer(async (req, res) => {
       if (!ID_REV.test(id)) return json(res, 400, { ok: false });
       const sql = await base();
       if (req.method === 'GET') {
-        const [r] = await sql`select datos, actualizado, borrado from revisiones where id = ${id}`;
+        const [r] = await sql`select datos, actualizado, borrado from revisiones where propietario = ${usuario} and id = ${id}`;
         return json(res, 200, { ok: true, revision: r && !r.borrado ? { ...r.datos, actualizado: Number(r.actualizado) } : null, borrado: !!r?.borrado, borradoEn: r?.borrado ? Number(r.actualizado) : null });
       }
       if (req.method === 'PUT') {
@@ -644,14 +656,14 @@ http.createServer(async (req, res) => {
         const act = Math.round(Number(rec.actualizado));
         // Solo se guarda si es igual o más nueva que la del servidor (y no resucita una borrada más tarde)
         const [r] = await sql`
-          insert into revisiones (id, datos, actualizado, usuario) values (${id}, ${sql.json(rec)}, ${act}, ${usuario || null})
-          on conflict (id) do update set datos = excluded.datos, actualizado = excluded.actualizado, usuario = excluded.usuario, borrado = false, cambiado = now()
+          insert into revisiones (propietario, id, datos, actualizado, usuario) values (${usuario}, ${id}, ${sql.json(rec)}, ${act}, ${usuario})
+          on conflict (propietario, id) do update set datos = excluded.datos, actualizado = excluded.actualizado, usuario = excluded.usuario, borrado = false, cambiado = now()
             where excluded.actualizado >= revisiones.actualizado
           returning actualizado`;
         return json(res, 200, { ok: true, guardada: !!r });
       }
       if (req.method === 'DELETE') {
-        await sql`update revisiones set borrado = true, actualizado = ${Date.now()}, cambiado = now(), usuario = ${usuario || null} where id = ${id}`;
+        await sql`update revisiones set datos = '{}'::jsonb, borrado = true, actualizado = ${Date.now()}, cambiado = now(), usuario = ${usuario} where propietario = ${usuario} and id = ${id}`;
         return json(res, 200, { ok: true });
       }
       return json(res, 405, { ok: false });

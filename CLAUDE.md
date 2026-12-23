@@ -28,6 +28,12 @@ el editor (motor de Avania Reels), marque errores por tiempo y exporte las corre
   el Editor, `sincronizarAjustes()` trae los más nuevos y sube los que solo estaban en el navegador (manda `t`, ms).
   Lo demás del Editor sigue en archivos de `/var/lib/avania-reels-editor` a propósito: permisos de Google y llaves de
   equipos (secretos, solo root) y colas/`cancelados.json`/`destinos.json` (los vigila el motor). Pedidos y estados, en Drive.
+- **Cada usuario, sus revisiones** (23-dic, Pascual: «se están mezclando todos»): en el servidor la revisión es de
+  `(propietario, huella)` (`deploy/sql/003_revisiones_por_usuario.sql`; `propietario` = email de la sesión, X-Usuario);
+  todas las rutas de `/editor/api/revisiones` filtran por él. En el navegador cada copia lleva `dueno`; las de antes sin
+  dueño son del propietario (`esMia()`/`misLocales()` en `app/js/app.js`), y solo se suben las propias. «Eliminar pedido» borra las de todos.
+- **Revisiones guardadas** (23-dic): de 10 en 10 con flechas ‹ ›, casilla por revisión, «Elegir las de esta página»,
+  «Elegir todas (N)» y «Borrar las N seleccionadas» (`POST /editor/api/revisiones/borrar`, `nube.borrarVarias`).
 - La huella del vídeo = SHA-256 de tamaño + primer y último mega (no lee el archivo entero).
 - Forma de onda (`app/js/onda.js`): en MP4/MOV lee el índice `moov` y el audio AAC por trozos del disco y lo descodifica
   con WebCodecs; con WebM < 700 MB usa `decodeAudioData`. Probado con 4,7 GB / 28 min sin colgarse.
